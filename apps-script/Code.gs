@@ -61,6 +61,7 @@ function doGet_(e) {
 function doPost(e) { try { return doPost_(e); } catch (err) { return json({ error: /lock|잠금|timed out/i.test(String(err)) ? '다른 저장이 진행 중이라 잠시 밀렸어요. 자동으로 다시 시도합니다.' : String(err.message || err), retry: true }); } }
 function doPost_(e) {
   var body = JSON.parse(e.postData.contents || '{}');
+  if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
   if (body.action === 'feedback') { try { return json(feedback_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 건의·제보
   if (body.action === 'memo') { try { return json(memo_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 개인 메모장(본인 것만)
@@ -969,7 +970,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-11-30.1'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-11-30.2'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
@@ -1253,4 +1254,56 @@ function notifRead_(me, b) {
   var v = sh.getRange(2, 1, n - 1, 6).getDisplayValues(), now = new Date().toISOString();
   v.forEach(function (r, i) { if (r[2] === me && !r[5] && (all || ids.indexOf(r[0]) >= 0)) sh.getRange(i + 2, 6).setValue(now); });
   return notifList_(me);
+}
+
+/* ---------- 자동화 루틴용: 고정 업무 아래 하위 업무 추가 ----------
+ * POST {action:'subtaskAdd', key, who, date?, section?, parent?, items:[...], replace?, dryRun?}
+ * 인증: 스크립트 속성 AUTOMATION_KEYS = {"키":"전성환"} (키마다 쓸 수 있는 사람 1명, 이 동작만 허용)
+ *       또는 그 사람 본인의 접속 코드(code)
+ * date 기본 오늘(KST), section 기본 '주간고정', parent 는 상위 업무 내용에 들어간 글자(기본 '주제 선정')
+ * 같은 내용의 하위 업무가 이미 있으면 건너뜀. replace:true 면 끝나지 않은 기존 하위 업무를 휴지통으로 보낸 뒤 추가 */
+function automationWho_(key) {
+  var raw = PropertiesService.getScriptProperties().getProperty('AUTOMATION_KEYS');
+  if (!raw || !key) return '';
+  try { var map = JSON.parse(raw); return Object.prototype.hasOwnProperty.call(map, key) ? String(map[key]) : ''; } catch (e) { return ''; }
+}
+// 순수 계산(시트 접근 없음): 그날 행들에서 상위 업무를 찾고 추가·삭제할 하위 업무를 정한다
+function subtaskPlan_(rows, o) {
+  var norm = function (t) { return String(t || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase(); };
+  var section = o.section || '주간고정', key = norm(o.parent || '주제 선정');
+  var parents = rows.filter(function (r) { return r.section === section && norm(r.text).indexOf(key) >= 0; });
+  if (!parents.length) throw new Error(o.date + ' ' + section + '에서 「' + (o.parent || '주제 선정') + '」 업무를 찾지 못했습니다. 있는 업무: ' + rows.filter(function (r) { return r.section === section; }).map(function (r) { return r.text; }).join(' / '));
+  if (parents.length > 1) throw new Error('「' + (o.parent || '주제 선정') + '」에 맞는 업무가 ' + parents.length + '개입니다: ' + parents.map(function (r) { return r.text; }).join(' / ') + ' — parent 를 더 길게 적어 주세요');
+  var p = parents[0], done = function (r) { return r.status === 'done' || r.status === '⭕'; };
+  var kids = rows.filter(function (r) { return r.section === '하위업무' && r.col === p.id; });
+  var remove = o.replace ? kids.filter(function (r) { return !done(r); }) : [];
+  var keep = kids.filter(function (r) { return remove.indexOf(r) < 0; }), seen = {};
+  keep.forEach(function (r) { seen[norm(r.text)] = 1; });
+  var items = (o.items || []).map(function (t) { return String(t == null ? '' : t).trim().slice(0, 500); }).filter(Boolean);
+  if (!items.length) throw new Error('items 에 넣을 내용이 없습니다');
+  if (items.length > 20) throw new Error('한 번에 20개까지 넣을 수 있습니다');
+  var add = [], skipped = [];
+  items.forEach(function (t) { if (seen[norm(t)]) skipped.push(t); else { seen[norm(t)] = 1; add.push(t); } });
+  var maxOrder = keep.reduce(function (m, r) { return Math.max(m, Number(r.order) || 0); }, 0) || keep.length;
+  return { parent: p, kids: kids, add: add, skipped: skipped, remove: remove, startOrder: maxOrder + 1 };
+}
+function subtaskAdd_(b) {
+  var who = String(b.who || ''), viaKey = automationWho_(b.key);
+  if (!(viaKey && viaKey === who) && !(memberFor_(b.code) && memberFor_(b.code) === who)) throw new Error('unauthorized');
+  if (!sheetIdFor(who) || who === '공통') throw new Error('no sheet for ' + who);
+  var d = String(b.date || todayKst_());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('date 는 YYYY-MM-DD 형식이어야 합니다');
+  if (!listRows(who, d, d).length) generateDay_(who, d, false); // 그날 보고서가 아직 없으면 먼저 만든다(이미 만든 날은 그대로)
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var plan = subtaskPlan_(listRows(who, d, d), { date: d, section: b.section, parent: b.parent, items: b.items, replace: b.replace === true });
+    var out = { ok: true, dryRun: b.dryRun === true, who: who, date: d, parent: { id: plan.parent.id, text: plan.parent.text }, existing: plan.kids.map(function (r) { return { id: r.id, text: r.text, status: r.status }; }), removed: plan.remove.map(function (r) { return r.text; }), skipped: plan.skipped, added: [] };
+    if (b.dryRun === true) { out.added = plan.add.map(function (t) { return { text: t }; }); return out; }
+    plan.remove.forEach(function (r) { deleteRow(who, d + '|' + r.id); });
+    plan.add.forEach(function (t, i) {
+      var row = { id: newId_(d, i), date: d, section: '하위업무', col: plan.parent.id, status: 'todo', text: t, start: '', end: '', order: String(plan.startOrder + i) };
+      upsertRow(who, row); out.added.push({ id: row.id, text: t });
+    });
+    return out;
+  } finally { lock.releaseLock(); }
 }
