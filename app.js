@@ -167,6 +167,29 @@
   }
   function updateRow(r, patch) { const prev = Object.fromEntries(Object.keys(patch).map(k => [k, r[k]])); record('수정', () => { Object.assign(r, prev); save([r], r._who); }); Object.assign(r, patch); save([r], r._who); if ('text' in patch || 'section' in patch) trialTimeline(r); }
   const deleteRow = r => deleteRows([r]);
+  // 완료일을 앞 날짜로 고치면 그날 보고서로 옮긴다: 그날 같은 업무(원본id)가 있으면 그 행을 완료로, 이후 날짜로 이어진 사본은 지움(서버 휴지통 14일)
+  // shortcut: Ctrl+Z 로는 되돌리지 않음(휴지통에서 복구), 필요해지면 undo 묶음에 넣기
+  async function moveDoneTo(r, d) {
+    const key = r.origin || r.id, KID = ['하위업무', '프로젝트'];
+    let rows; try { rows = (await api.get({ who: state.person, from: d, to: r.date })).rows; } catch (e) { return toast('옮기기 실패: ' + e.message); }
+    const same = rows.filter(x => (x.origin || x.id) === key && x.id !== r.id && !KID.includes(x.section) && x.section !== '타임라인');
+    const target = same.find(x => x.date === d), between = same.filter(x => x.date > d && x.date < r.date);
+    const kidsOf = id => [...rows, ...state.rows].filter((x, i, a) => x.col === id && KID.includes(x.section) && a.findIndex(y => y.id === x.id) === i);
+    const myKids = kidsOf(r.id), gone = [...between, ...between.flatMap(x => kidsOf(x.id))], put = [];
+    if (target) {
+      put.push({ ...target, status: 'done', completed: d, section: placeFor(target, 'done') });
+      kidsOf(target.id).forEach(k => { const m = myKids.find(c => (c.origin || c.id) === (k.origin || k.id)); if (m && (m.status !== k.status || m.completed !== k.completed)) put.push({ ...k, status: m.status, completed: m.completed || '' }); });
+      gone.push(r, ...myKids);
+    } else {
+      const moved = [r, ...myKids].map(x => ({ ...x, date: d, ...(x === r && { completed: d }) }));
+      if (d.slice(0, 7) !== r.date.slice(0, 7)) gone.push(r, ...myKids); // 월 탭이 바뀌면 옛 탭에서 지우고 새 탭에 저장
+      put.push(...moved);
+    }
+    state.rows = state.rows.filter(x => !gone.some(g => g.id === x.id) && !put.some(p => p.id === x.id));
+    if (gone.length) await removeIds(gone.map(x => x.date + '|' + x.id));
+    await save(put.map(({ _who, ...x }) => x));
+    toast(`${d.slice(5).replace('-', '/')} 보고서로 옮겼습니다 (완료일 ${d.slice(5).replace('-', '/')})`); render(); loadDone();
+  }
   // 화면에서 바로 빼고 5초 뒤 시트에서 지운다(서버가 휴지통에 14일 보관). 되돌리기를 누르면 시트는 건드리지 않는다.
   // shortcut: 5초 안에 창을 닫으면 삭제가 전송되지 않아 항목이 남음(안전한 쪽)
   function deleteRows(list) {
@@ -275,7 +298,7 @@
     if (r.section === '원장님리스트' && r.col === '릴스촬영') row.append(linkBtn(r)); // 촬영 레퍼런스 링크(아이콘 누르면 바로 열림)
     if (isDone(r) && !opts.noStatus && (isTaskSec(r.section) || r.section === '원장님리스트' || ['공통업무', '공통반복'].includes(r.section))) { // 완료일: 연한 회색, 눌러서 날짜 수정
       const c = String(r.completed || r.date).slice(0, 10), dd = el(`<label class="done-date" title="완료일 수정">${c.slice(5).replace('-', '/')}<input type="date" value="${c}" max="${todayKst()}" aria-label="완료일 수정"></label>`);
-      dd.querySelector('input').onchange = e => { if (!e.target.value) return; updateRow(r, { completed: e.target.value }); toast(`완료일을 ${e.target.value.slice(5).replace('-', '/')}로 바꿨습니다`); render(); loadDone(); };
+      dd.querySelector('input').onchange = e => { const v = e.target.value; if (!v) return; if (!r._who && v < r.date) return moveDoneTo(r, v); updateRow(r, { completed: v }); toast(`완료일을 ${v.slice(5).replace('-', '/')}로 바꿨습니다`); render(); loadDone(); };
       row.append(dd);
     }
     if (NESTABLE.has(r.section)) { // 하위 업무 입력칸만 열고, 실제로 하나 입력해야 프로젝트가 된다 (Esc·빈칸으로 벗어나면 취소)
