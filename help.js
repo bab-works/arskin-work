@@ -3,8 +3,18 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ls = (k, v) => { try { if (v === undefined) return localStorage[k]; localStorage[k] = v; } catch {} };
-  // 공지: 맨 위가 최신. id 는 날짜순으로 커지게(새 공지 점 표시에 씀)
-  const NOTICES = [
+  // 공지: 맨 위가 최신. id 는 날짜순으로 커지게(새 공지 점 표시에 씀). admin: true 는 관리자(미스타전)에게만 보임
+  const ALL_NOTICES = [
+    { id: '2026-11-30c', date: '11월 30일', admin: true, title: '[관리자] 설정 아이콘 · 관리자 공지 분리', items: [
+      '사이드바 아래 설정(⚙) 아이콘이 사이드바 밖으로 밀려나 있던 문제를 고쳐, 「메뉴 순서 편집 · 로그아웃」 줄 안에 들어가요.',
+      '공지사항을 관리자용과 사용자용으로 나눴어요. 「관리자」 표시가 붙은 공지는 관리자 계정에만 보이고, 다른 사람에게는 보이지 않아요(새 공지 빨간 점도 각자 볼 공지 기준).'] },
+    { id: '2026-11-30b', date: '11월 30일', title: '타임라인 퇴근선 · 캘린더 공용 일정 · 반복 표시', items: [
+      '타임라인이 마지막 블록이 끝나는 시각까지 보여요(예: 23시까지 일한 날은 23:00 칸까지).',
+      '마케터 타임라인 19:00 자리에 연한 빨간 「퇴근 19:00」 선이 보여요. 원장님 화면에는 보이지 않아요.',
+      '공용 캘린더 일정에 「담당」을 고를 수 있어요. 「마케팅 공용 (모두)」로 넣은 일정은 써니·미스타전·쩡이 누구를 눌러도 보이고, 사람을 고른 일정은 그 사람 캘린더에만 보여요. 새 일정은 지금 보고 있는 사람(전체면 공용)으로 들어가요.',
+      '이미 있던 일정은 등록한 사람 것으로 남아 있어요. 모두에게 보여야 하는 일정은 눌러서 담당을 「마케팅 공용」으로 바꿔 주세요.',
+      '캘린더 일정의 반복(↻) 표시는 일정 오른쪽 위 모서리로, 외부·내부 배지는 시간 바로 옆으로 옮겼어요(칸이 아주 좁을 때만 배지가 다음 줄로 내려가요).',
+      '홈 화면 뒤 아르스킨 로고를 화면 가운데에 더 크고 연하게 배치했어요.'] },
     { id: '2026-11-30a', date: '11월 30일', title: '타임라인 글자 맞춤 · 시간대 자동 늘림 · 주간고정 하위 업무', items: [
       '타임라인 블록 글자가 블록 높이·폭에 맞춰 보여요(길면 줄바꿈·말줄임, 짧은 블록은 한 줄, 좁으면 제목만). 마우스를 올리면 전체 내용이 보여요.',
       '타임라인은 기본으로 20:00 칸까지 보이고, 그보다 늦게(또는 7시 전에) 잡힌 블록이 있으면 그만큼 자동으로 늘어나요.',
@@ -108,7 +118,8 @@
     ['메모 · 회의록', ['사이드바(휴대폰은 하단 탭) 「메모」로 떠 있는 창을 열고 닫아요. 뒤 화면은 그대로 써요.', '목록 아이콘으로 목록을 열고 닫아요. 폴더 옆 ✎로 이름·색을 바꾸고, 메모를 폴더로 끌어 정리해요.', '줄 맨 앞 # · - · 1. · [] · > 뒤에 띄어쓰기를 하면 서식이 바뀌어요. Ctrl+B 굵게, Tab 들여쓰기.', '내 접속 코드로만 열리는 개인 메모예요.']],
     ['연월차 · 매출 · 원장님', ['아르스킨 연월차 캘린더 맨 위 사람별 카드에서 남은 연차를 보고, 카드를 누르면 캘린더가 그 사람만 보여줘요. 날짜 +로 연월차를 등록하고, 등록한 칸을 누르면 취소해요.', '월간 매출표는 매출 비밀번호가 필요해요. ☰ 메뉴에서 일일마감 파일을 올려요.', '원장님 워크시트에서 숙제를 확인하고, 홈의 재촉 버튼으로 원장님께 알림을 보내요.']],
   ];
-  const latest = NOTICES[0].id, unseen = () => (ls('noticeSeen') || '') < latest;
+  const isAdmin = () => document.documentElement.classList.contains('is-admin');
+  const notices = () => ALL_NOTICES.filter(n => !n.admin || isAdmin()), latestId = () => notices()[0].id, unseen = () => (ls('noticeSeen') || '') < latestId();
   const markDots = () => document.querySelectorAll('.help-dot').forEach(d => d.hidden = !unseen());
   const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: ls('accessCode') || '', action: 'feedback', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
   const when = s => { const d = new Date(s); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -131,8 +142,8 @@
     const body = dlg.querySelector('.hp-body');
     if (tab === 'notice') {
       const seen = ls('noticeSeen') || '';
-      body.innerHTML = NOTICES.map(n => `<article class="hp-note"><header><time>${esc(n.date)}</time>${n.id > seen ? '<em>NEW</em>' : ''}<b>${esc(n.title)}</b></header><ul>${n.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></article>`).join('');
-      ls('noticeSeen', latest); markDots();
+      body.innerHTML = notices().map(n => `<article class="hp-note${n.admin ? ' hp-admin-note' : ''}"><header><time>${esc(n.date)}</time>${n.admin ? '<em class="hp-adm">관리자</em>' : ''}${n.id > seen ? '<em>NEW</em>' : ''}<b>${esc(n.title)}</b></header><ul>${n.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></article>`).join('');
+      ls('noticeSeen', latestId()); markDots();
     } else if (tab === 'guide') {
       body.innerHTML = GUIDE.map(([h, items], i) => `<details class="hp-guide"${i === 0 ? ' open' : ''}><summary>${esc(h)}</summary><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`).join('') + `<p class="hp-more">찾는 내용이 없으면 「건의 · 제보」 탭에 질문을 남겨 주세요.</p>`;
     } else paintFb(body);
@@ -158,5 +169,5 @@
   const toast = m => { const t = $('appToast'); if (!t) return; t.textContent = m; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 2600); };
   window.HelpHub = { open, markDots };
   document.querySelectorAll('[data-help]').forEach(b => b.onclick = () => open());
-  markDots();
+  markDots(); addEventListener('adminchange', markDots);
 })();

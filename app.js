@@ -1045,9 +1045,10 @@
     box.append(el(`<div class="tl-head"><span>타임라인 <small>${esc(state.sel.slice(5))}</small></span><button id="tlAdd" class="more">+ 블록</button></div>`));
     { const evs = [...(isDirector() ? state.teamTL || [] : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && r.end), ...rowsFor(state.sel, '타임라인')]
         .flatMap(r => [toMin(r.start), toMin(r.end)]).filter(m => isFinite(m));
-      H0 = Math.max(0, Math.min(C.TIMELINE[0], ...evs.map(m => Math.floor(m / 60)))); H1 = Math.min(24, Math.max(21, ...evs.map(m => Math.ceil(m / 60)))); }
+      H0 = Math.max(0, Math.min(C.TIMELINE[0], ...evs.map(m => Math.floor(m / 60)))); H1 = Math.min(24, Math.max(21, ...evs.map(m => Math.floor(m / 60) + 1))); }
     const grid = el('<div class="tl-grid"></div>'); grid.style.height = (H1 - H0) * PX + 'px';
     for (let h = H0; h < H1; h++) grid.append(el(`<div class="tl-hour"><span>${pad(h)}:00</span></div>`));
+    if (!isDirector() && state.dir.me !== DIRECTOR_WHO && H0 <= 19 && H1 > 19) { const o = el('<div class="tl-off" aria-hidden="true"><span>퇴근 19:00</span></div>'); o.style.top = (19 - H0) * PX + 'px'; grid.append(o); } // 마케터만: 퇴근 시각 표시
     if (state.sel === todayKst()) { const n = el('<div class="tl-now" aria-hidden="true"><i></i><b></b></div>'); grid.append(n); moveNow(n); }
     // 공용 캘린더의 회의(시간 있는 일정)는 모두의 타임라인에 같은 색으로 표시, 수정은 공용 일정 편집기로
     if (isDirector()) { // 원장님 워크시트: 마케터 개인 타임라인은 숨기고 마케팅 공용 회의(시간 있는 일정)만
@@ -1156,6 +1157,7 @@
     $('beColorWrap').hidden = !isTl && !isEv;
     if (isTl || isEv) { const cur = (isTl ? String(r.col || '').replace('c:', '') : evColor(r)) || 'blue'; $('beColorWrap').innerHTML = '색 ' + Object.entries(TL_COLORS).map(([k, c]) => `<label title="${k}"><input type="radio" name="beColor" value="${k}"${k === cur ? ' checked' : ''}><span style="background:${c[0]};border-color:${c[1]}"></span></label>`).join(''); }
     $('beRepeatWrap').hidden = !isEv; $('beExtWrap').hidden = !isEv; $('beRepeat').value = isEv ? ruleOf(r) : ''; $('beExt').checked = isEv && isExt(r); $('beInt').checked = isEv && isInt(r);
+    $('beWhoWrap').hidden = r.section !== '일정'; if (r.section === '일정') $('beWho').innerHTML = ['공용', ...marketers().map(p => p.name)].map(n => `<option value="${esc(n)}"${n === (r.col || '공용') ? ' selected' : ''}>${n === '공용' ? '마케팅 공용 (모두)' : esc(disp(n))}</option>`).join(''); // 공용은 모든 담당자 필터에 보임
     $('beCopyWrap').hidden = !!isNew; $('beCopyDate').value = shiftDate(r.date, 7);
     const a = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2 - 130, top: innerHeight / 2 - 80, width: 0 };
     p.style.left = Math.max(8, Math.min(innerWidth - 350, a.left - 350)) + 'px';
@@ -1188,6 +1190,7 @@
     if (['일정', '원장님일정'].includes(editing.r.section)) { const p = parseTimeText(text); if (p) t = { text: p.text, start: p.start, end: p.end }; } // "09시 내부회의" → 09:00~10:00 내부회의
     const pick = document.querySelector('input[name=beColor]:checked')?.value || 'blue';
     if (editing.r.section === '타임라인') t.col = 'c:' + pick;
+    if (editing.r.section === '일정') t.col = $('beWho').value;
     if (['일정', '원장님일정'].includes(editing.r.section)) t.order = [$('beRepeat').value, $('beExt').checked && 'ext', $('beInt').checked && 'int', pick !== 'blue' && 'c:' + pick].filter(Boolean).join(' ') || '-'; // shortcut: 일정 행은 '순서' 칸에 반복 규칙(w/2w/m)을 저장, 일정 정렬은 시각으로 하므로 겹치지 않음
     if (editing.isNew) addRow({ ...editing.r, ...t }); else updateRow(editing.r, t);
     state.ext = null; // 대시보드 외부 미팅 다시 받기
@@ -1538,8 +1541,8 @@
       };
       if (state.holidays[d] || dt.getDay() === 0) col.classList.add('holiday'); if (dt.getDay() === 6) col.classList.add('sat');
       if (!outside) {
-        [...state.shared.filter(r => r.section === EV && r.date === d && (dir || !state.calWho || r.col === state.calWho)), ...(dir ? (state.mktEvents || []).filter(r => r.date === d) : [])].sort((a, b) => (a.start || '').localeCompare(b.start || '')).forEach(r => {
-          const wrap = el(`<div class="sc-ev-wrap${isDone(r) ? ' done' : ''}${isExt(r) ? ' ext' : ''}"><input type="checkbox" aria-label="${esc(r.text)} 완료"${isDone(r) ? ' checked' : ''}><button class="sc-ev"><small>${esc(r.start || '시간 미정')}${r.end ? '–' + esc(r.end) : ''}${ruleOf(r) ? ' <span class="rep" title="반복 일정">↻</span>' : ''}${isExt(r) ? ' <em class="ext-badge">외부</em>' : ''}${isInt(r) ? ' <em class="int-badge">내부</em>' : ''}</small><span>${esc(r.text)}</span></button></div>`);
+        [...state.shared.filter(r => r.section === EV && r.date === d && (dir || !state.calWho || r.col === state.calWho || r.col === '공용')), ...(dir ? (state.mktEvents || []).filter(r => r.date === d) : [])].sort((a, b) => (a.start || '').localeCompare(b.start || '')).forEach(r => {
+          const wrap = el(`<div class="sc-ev-wrap${isDone(r) ? ' done' : ''}${isExt(r) ? ' ext' : ''}"><input type="checkbox" aria-label="${esc(r.text)} 완료"${isDone(r) ? ' checked' : ''}><button class="sc-ev"><small>${esc(r.start || '시간 미정')}${r.end ? '–' + esc(r.end) : ''}${isExt(r) ? '<em class="ext-badge">외부</em>' : ''}${isInt(r) ? '<em class="int-badge">내부</em>' : ''}</small>${ruleOf(r) ? '<b class="rep" title="반복 일정" aria-label="반복 일정">↻</b>' : ''}<span>${esc(r.text)}</span></button></div>`);
           const ev = wrap.querySelector('.sc-ev'), ec = TL_COLORS[evColor(r)];
           if (dir && r._who === SHARED) wrap.classList.add('from-mkt'); if (ec) Object.assign(ev.style, { background: ec[0], color: ec[1] });
           ev.title = `${r.start || ''}${r.end ? '~' + r.end : ''} ${r.text}${r.col ? ' · ' + disp(r.col) : ''}`;
@@ -1549,7 +1552,7 @@
           col.append(wrap);
         });
         const add = el(`<button class="sc-add" title="${d} 일정 추가" aria-label="${d} 일정 추가">+</button>`);
-        add.onclick = () => openEditor({ date: d, section: EV, col: dir ? '' : state.person, ...nearSlot(), text: '', _who: OWNER }, add, true);
+        add.onclick = () => openEditor({ date: d, section: EV, col: dir ? '' : state.calWho || '공용', ...nearSlot(), text: '', _who: OWNER }, add, true);
         col.append(add);
       }
       grid.append(col);
@@ -1678,7 +1681,7 @@
   function applyBoot(j) {
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
     document.querySelectorAll('[data-team="check"]').forEach(b => { b.hidden = j.me === DIRECTOR_WHO; });
-    state.dir = { tasks: j.tasks || [], me: j.me || '' }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); document.querySelector('.gear').hidden = !state.admin; // 설정은 관리자(미스타전)만
+    state.dir = { tasks: j.tasks || [], me: j.me || '' }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); document.querySelector('.gear').hidden = !state.admin; document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
   }
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });

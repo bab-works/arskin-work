@@ -1574,3 +1574,21 @@ html.printing .ver-bar{display:none!important}
 .tl-block.tl-min{flex-direction:row;align-items:center;padding:0 6px;font-size:11px}
 .tl-block.tl-min .tl-t{-webkit-line-clamp:1;display:block;white-space:nowrap;text-overflow:ellipsis}.tl-block.tl-min small{display:none}
 @container (max-width:110px){.tl-block small{display:none}.tl-block .tl-t{font-size:11px}}
+/* 마케터 타임라인 퇴근(19:00) 표시 */
+.tl-off{position:absolute;left:40px;right:0;height:0;border-top:2px solid #f3b8b8;pointer-events:none;z-index:0}
+.tl-off span{position:absolute;right:4px;top:-17px;font-size:11px;color:#d27070;background:#fdf0f0;border-radius:4px;padding:0 5px}
+/* 캘린더 일정: 반복(↻)은 우측 상단, 외부·내부 배지는 시간 옆 한 줄 */
+.sc-ev{position:relative;overflow:visible!important}
+.sc-ev small{display:flex;flex-wrap:wrap;align-items:center;gap:2px 3px;white-space:nowrap;overflow:visible;letter-spacing:-.3px}
+.sc-ev .rep{position:absolute;top:-6px;right:-5px;width:16px;height:16px;display:grid;place-items:center;border-radius:50%;background:var(--card);box-shadow:0 0 0 1px var(--grey100),0 1px 2px rgba(0,0,0,.08);font-size:10px;line-height:1;font-weight:800;color:var(--blue-text);z-index:1}
+.sc-ev .ext-badge,.sc-ev .int-badge{flex:none;margin-left:0;font-size:10.5px;line-height:15px;padding:0 3px;letter-spacing:0}
+/* 사이드바 아래 줄: 설정 아이콘이 사이드바 밖으로 밀려나지 않게 */
+.sidefoot-row{min-width:0}.sidefoot-row .nav-edit{width:auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sidefoot-row .gear{width:36px;height:36px;border-radius:8px}
+.hp-note .hp-adm{background:#5b3cc4!important;color:#fff!important}
+/* 홈 배경 로고: 대시보드 한가운데, 3배 크기로 아주 연하게 */
+.home{position:relative;isolation:isolate}
+.home .home-cards{position:static;isolation:auto}
+.home .home-cards .home-logo{position:absolute;z-index:-1;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1830px,calc(100vw - var(--side) - 64px));max-width:none;margin:0}
+.home .home-cards .deboss{width:100%;opacity:.02}
+@media (max-width:900px){.home .home-cards .home-logo{width:calc(100vw - 24px)}}
