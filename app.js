@@ -1426,7 +1426,7 @@
     const anchor = state.sharedAnchor || state.sel, ws = weekStart(anchor);
     const monthEnd = iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7), 0));
     const dir = isDirector(), owner = dir ? DIRECTOR_WHO : SHARED;
-    const from = ['2026-10-01', ws].sort()[0], to = [monthEnd, shiftDate(ws, 6), todayKst()].sort().pop();
+    const from = ['2026-10-01', ws].sort()[0], to = [shiftDate(weekStart(monthEnd), 6), shiftDate(ws, 6), todayKst()].sort().pop(); // 월간 보기 마지막 줄(다음 달 앞 며칠)까지
     const requested = anchor;
 
     const sk = `shared:${owner}:${from}:${to}`, sc = cacheGet(sk);
@@ -1451,7 +1451,7 @@
       if (!ghost) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) cancel(); return; } // 누르는 중 움직이면 취소(스크롤)
       ev.preventDefault();
       ghost.style.left = ev.clientX - 20 + 'px'; ghost.style.top = ev.clientY - 14 + 'px';
-      ghost.hidden = true; const day = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.sc-day[data-date]:not(.sc-outside)'); ghost.hidden = false;
+      ghost.hidden = true; const day = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.sc-day[data-date]'); ghost.hidden = false;
       if (over !== day) { over?.classList.remove('drop-on'); over = day; over?.classList.add('drop-on'); }
     };
     const up = () => {
@@ -1540,7 +1540,7 @@
         state.sel = d; render(); $('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
       if (state.holidays[d] || dt.getDay() === 0) col.classList.add('holiday'); if (dt.getDay() === 6) col.classList.add('sat');
-      if (!outside) {
+      { // 월간 보기의 앞뒤 달 날짜도 일정 표시
         [...state.shared.filter(r => r.section === EV && r.date === d && (dir || !state.calWho || r.col === state.calWho || r.col === '공용')), ...(dir ? (state.mktEvents || []).filter(r => r.date === d) : [])].sort((a, b) => (a.start || '').localeCompare(b.start || '')).forEach(r => {
           const wrap = el(`<div class="sc-ev-wrap${isDone(r) ? ' done' : ''}${isExt(r) ? ' ext' : ''}"><input type="checkbox" aria-label="${esc(r.text)} 완료"${isDone(r) ? ' checked' : ''}><button class="sc-ev"><small>${esc(r.start || '시간 미정')}${r.end ? '–' + esc(r.end) : ''}${isExt(r) ? '<em class="ext-badge">외부</em>' : ''}${isInt(r) ? '<em class="int-badge">내부</em>' : ''}</small>${ruleOf(r) ? '<b class="rep" title="반복 일정" aria-label="반복 일정">↻</b>' : ''}<span>${esc(r.text)}</span></button></div>`);
           const ev = wrap.querySelector('.sc-ev'), ec = TL_COLORS[evColor(r)];

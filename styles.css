@@ -1592,3 +1592,4 @@ html.printing .ver-bar{display:none!important}
 .home .home-cards .home-logo{position:absolute;z-index:-1;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1830px,calc(100vw - var(--side) - 64px));max-width:none;margin:0}
 .home .home-cards .deboss{width:100%;opacity:.02}
 @media (max-width:900px){.home .home-cards .home-logo{width:calc(100vw - 24px)}}
+.sharedcal .sc-outside,#sharedcal .sc-outside{opacity:.75;background:transparent}
