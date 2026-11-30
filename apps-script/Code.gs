@@ -606,17 +606,30 @@ function isWorkday_(d, who) { // 마케터 월~금, 원장님 월~토 (공휴일
   return wd !== 0 && (wd !== 6 || who === DIRECTOR) && !holidays_(false).some(function (h) { return h.date === d; });
 }
 // 멱등: 같은 사람·날짜는 한 번만 자동 생성 (사용자가 그날 행을 지워도 다시 만들지 않음). force 는 '전일 가져오기' 버튼.
-// shortcut: 생성 기록을 스크립트 속성에 쌓음, 수천 건이 되면 오래된 키 정리 필요
+// 생성 기록은 스크립트 속성 GEN_MARKS 하나(JSON)에 최근 60일만 보관. 예전 방식(GEN_사람_날짜 키 하나씩)은 처음 실행 때 옮기고 지운다.
+function genMarks_() {
+  var P = PropertiesService.getScriptProperties(), all = P.getProperties(), marks = {}, old = [];
+  try { marks = JSON.parse(all.GEN_MARKS || '{}'); } catch (e) {}
+  Object.keys(all).forEach(function (k) { if (k.indexOf('GEN_') === 0 && k !== 'GEN_MARKS') { marks[k.slice(4)] = 1; old.push(k); } });
+  if (old.length) { genMarksSave_(marks); old.forEach(function (k) { P.deleteProperty(k); }); }
+  return marks;
+}
+function genMarksSave_(marks) {
+  var cut = shiftKst_(todayKst_(), -60), keep = {};
+  Object.keys(marks).forEach(function (k) { if (k.slice(-10) >= cut) keep[k] = 1; });
+  PropertiesService.getScriptProperties().setProperty('GEN_MARKS', JSON.stringify(keep));
+}
 function generateDay_(who, d, force) {
   if (!sheetIdFor(who) || who === '공통') throw new Error('no sheet for ' + who);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d))) throw new Error('날짜 형식이 올바르지 않습니다');
-  var props = PropertiesService.getScriptProperties(), mark = 'GEN_' + who + '_' + d;
+  var mark = who + '_' + d;
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    if (!force && (props.getProperty(mark) || listRows(who, d, d).length)) return { rows: [], skipped: true };
+    var marks = genMarks_(), setMark = function () { marks[mark] = 1; genMarksSave_(marks); };
+    if (!force && (marks[mark] || listRows(who, d, d).length)) return { rows: [], skipped: true };
     var prev = listRows(who, shiftKst_(d, -30), shiftKst_(d, -1));
     var src = prev.map(function (r) { return r.date; }).sort().pop();
-    if (!src) { props.setProperty(mark, '1'); return { rows: [], src: '' }; }
+    if (!src) { setMark(); return { rows: [], src: '' }; }
     var srcRows = prev.filter(function (r) { return r.date === src; });
     var isDone = function (r) { return r.status === 'done' || r.status === '⭕'; };
     // 이월 규칙: 데일리=매일 시작 전으로 / 주간=같은 주엔 상태 유지, 새 주엔 시작 전으로 / 그 외 업무=완료되면 끝
@@ -649,7 +662,7 @@ function generateDay_(who, d, force) {
         return [o.id, o.date, o.section, o.col, o.status, o.text, o.start, o.end, now, o.created, o.completed || '', o.origin, o.order || ''];
       }));
     }
-    props.setProperty(mark, '1');
+    setMark();
     return { rows: copies, src: src };
   } finally { lock.releaseLock(); }
 }
@@ -660,6 +673,7 @@ function copyOf_(r, id, d, status, col) {
 // 트리거 진입점: 평일(공휴일 제외) 00:05 KST 에 모든 사람의 그날 보고서 생성
 function dailyGenerate() {
   var d = todayKst_();
+  try { genMarks_(); } catch (e) { console.error('genMarks', e); } // 예전 GEN_ 속성 정리
   Object.keys(REPORT_SHEETS).forEach(function (who) { if (who !== '공통' && isWorkday_(d, who)) try { generateDay_(who, d, false); } catch (e) { console.error(who, e); } });
   try { trialSync_(d); } catch (e) { console.error('trialSync', e); } // 체험단·리얼모델 예약 → 미스타전 변동업무
 }
@@ -970,7 +984,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-11-30.3'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-11-30.4'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
