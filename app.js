@@ -354,7 +354,7 @@
   const NESTABLE = new Set([...SUBTASKABLE, '주간고정']); // 하위 업무를 가질 수 있는 칸 (주간고정은 제자리에 남음)
   // 자동 배치: 하위 업무가 있으면 팔로업, 시작 전이면 배치예정, 진행·완료면 변동업무 (데일리·주간·릴스는 제자리)
   const placeFor = (r, code) => !SUBTASKABLE.has(r.section) || isDirector() ? r.section : // 원장님 워크시트엔 팔로업만 있어 제자리
-    isProject(r) ? '팔로업' : code === 'todo' ? '배치예정' : '변동업무';
+    isProject(r) ? '팔로업' : code === 'todo' ? (r.section === '변동업무' && r._from !== '배치예정' ? '변동업무' : '배치예정') : '변동업무'; // 이미 변동업무에 배치한 건 시작 전으로 돌려도 제자리(배치예정에서 바로 완료했다 되돌린 건 배치예정으로)
   // 완료 축하: 작은 색종이가 잠깐 터지고 사라짐 (동작 줄이기 설정이면 생략)
   function confetti(at) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -367,7 +367,7 @@
       p.animate([{ transform: 'translate(-50%,-50%) scale(1) rotate(0)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy + 30}px)) scale(.6) rotate(${Math.random() * 540}deg)`, opacity: 0 }], { duration: 750 + Math.random() * 250, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => p.remove();
     }
   }
-  const setStatus = (r, code) => { if (code === 'done' && !isDone(r) && (isTaskSec(r.section) || String(r.section).startsWith('원장님'))) shareDone(r); updateRow(r, { status: code, section: placeFor(r, code), completed: code === 'done' ? (isDone(r) && r.completed || todayKst()) : '' }); if (isTaskSec(r.section) || r.section.startsWith('공통') || r.section.startsWith('원장님')) holdSort(r.id); render(); if (code === 'done') { const b = document.querySelector(`.st[data-rid="${CSS.escape(r.id)}"]`); b?.classList.add('just-done'); confetti(b); } };
+  const setStatus = (r, code) => { if (code === 'done' && !isDone(r)) r._from = r.section; if (code === 'done' && !isDone(r) && (isTaskSec(r.section) || String(r.section).startsWith('원장님'))) shareDone(r); updateRow(r, { status: code, section: placeFor(r, code), completed: code === 'done' ? (isDone(r) && r.completed || todayKst()) : '' }); if (isTaskSec(r.section) || r.section.startsWith('공통') || r.section.startsWith('원장님')) holdSort(r.id); render(); if (code === 'done') { const b = document.querySelector(`.st[data-rid="${CSS.escape(r.id)}"]`); b?.classList.add('just-done'); confetti(b); } };
   const isProject = r => state.rows.some(x => x.section === '하위업무' && x.col === r.id && x.date === r.date); // 하위 업무가 1개 이상일 때만 프로젝트
   function progressOf(r) {
     const children = childrenOf(r), done = children.filter(isDone).length;
