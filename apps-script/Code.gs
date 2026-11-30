@@ -615,6 +615,13 @@ function genMarks_() {
   if (old.length) { genMarksSave_(marks); old.forEach(function (k) { P.deleteProperty(k); }); }
   return marks;
 }
+// 편집기에서 직접 실행용(함수 목록에서 고르고 ▶ 실행): 예전 GEN_ 속성을 GEN_MARKS 하나로 합치고 지운다
+function cleanupGenProps() {
+  var before = Object.keys(PropertiesService.getScriptProperties().getProperties()).filter(function (k) { return k.indexOf('GEN_') === 0 && k !== 'GEN_MARKS'; }).length;
+  genMarks_();
+  var after = Object.keys(PropertiesService.getScriptProperties().getProperties()).length;
+  console.log('지운 GEN_ 속성: ' + before + '개, 남은 스크립트 속성: ' + after + '개');
+}
 function genMarksSave_(marks) {
   var cut = shiftKst_(todayKst_(), -60), keep = {};
   Object.keys(marks).forEach(function (k) { if (k.slice(-10) >= cut) keep[k] = 1; });
