@@ -1018,18 +1018,20 @@
   const PX = 48; // 1시간 높이
   const STEP = 30; // 타임라인 기본 단위(분)
   const TL_COLORS = { blue: ['#e8f3ff', '#1b64da'], green: ['#e6f6ee', '#0a7a4a'], orange: ['#fff3e6', '#b35300'], purple: ['#f0ebff', '#5b3cc4'], pink: ['#ffeef6', '#b0236a'], grey: ['#f2f4f6', '#4e5968'] };
-  const [H0, H1] = C.TIMELINE;
+  // 보이는 시간대: 기본 07:00~20:00(마지막 칸 20시), 그보다 이르거나 늦게 끝나는 블록이 있으면 그만큼 늘림
+  let H0 = C.TIMELINE[0], H1 = 21;
   const yToMin = (y, g) => Math.max(H0 * 60, Math.min(H1 * 60, Math.floor((H0 * 60 + (y / g.clientHeight) * (H1 - H0) * 60) / STEP) * STEP));
   const tlTip = el('<div class="tl-tip" role="tooltip" hidden></div>'); document.body.append(tlTip);
   document.addEventListener('mouseover', e => {
     const b = e.target.closest?.('.tl-block:not(.ghost)'); if (!b) { tlTip.hidden = true; return; }
-    const sm = b.querySelector('small'), title = [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+    const sm = b.querySelector('small'), title = (b.querySelector('.tl-t')?.textContent || [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('')).trim();
     tlTip.innerHTML = `<b>${esc(title || b.title)}</b>${sm ? `<span>${esc(sm.textContent.replace(/\n/g, ' '))}</span>` : ''}`; tlTip.hidden = false;
     const r = b.getBoundingClientRect(); tlTip.style.left = Math.max(8, Math.min(innerWidth - 288, r.left - 290 > 8 ? r.left - 290 : r.right + 8)) + 'px'; tlTip.style.top = Math.max(8, Math.min(innerHeight - 80, r.top)) + 'px';
   });
   function place(b, start, end) {
-    const s = toMin(start), e = toMin(end);
-    b.style.top = ((s - H0 * 60) / 60 * PX) + 'px'; b.style.height = Math.max(14, (e - s) / 60 * PX - 2) + 'px';
+    const s = toMin(start), e = toMin(end), h = Math.max(14, (e - s) / 60 * PX - 2);
+    b.style.top = ((s - H0 * 60) / 60 * PX) + 'px'; b.style.height = h + 'px';
+    b.classList.toggle('tl-min', h < 26); b.classList.toggle('tl-mid', h >= 26 && h < 44); // 높이에 맞춰 글자 배치(짧으면 한 줄)
   }
   // 현재 시각 선: 오늘 타임라인에만, 30초마다 따라 내려감
   function moveNow(n = document.querySelector('.tl-now')) {
@@ -1041,6 +1043,9 @@
   function renderTimeline() {
     const box = $('timeline'); box.innerHTML = '';
     box.append(el(`<div class="tl-head"><span>타임라인 <small>${esc(state.sel.slice(5))}</small></span><button id="tlAdd" class="more">+ 블록</button></div>`));
+    { const evs = [...(isDirector() ? state.teamTL || [] : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && r.end), ...rowsFor(state.sel, '타임라인')]
+        .flatMap(r => [toMin(r.start), toMin(r.end)]).filter(m => isFinite(m));
+      H0 = Math.max(0, Math.min(C.TIMELINE[0], ...evs.map(m => Math.floor(m / 60)))); H1 = Math.min(24, Math.max(21, ...evs.map(m => Math.ceil(m / 60)))); }
     const grid = el('<div class="tl-grid"></div>'); grid.style.height = (H1 - H0) * PX + 'px';
     for (let h = H0; h < H1; h++) grid.append(el(`<div class="tl-hour"><span>${pad(h)}:00</span></div>`));
     if (state.sel === todayKst()) { const n = el('<div class="tl-now" aria-hidden="true"><i></i><b></b></div>'); grid.append(n); moveNow(n); }
@@ -1053,14 +1058,12 @@
       }
     }
     (isDirector() ? state.teamTL : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && r.end).forEach(r => {
-      const b = el(`<div class="tl-block tl-shared${isDone(r) ? ' done' : ''}" title="공통 일정 ${esc(r.start)}~${esc(r.end)}">${esc(r.text)}<small>공통 · ${esc(r.start)}
-~${esc(r.end)}</small></div>`);
+      const b = el(`<div class="tl-block tl-shared${isDone(r) ? ' done' : ''}" title="공통 일정 ${esc(r.start)}~${esc(r.end)}"><span class="tl-t">${esc(r.text)}</span><small>공통 · ${esc(r.start)}~${esc(r.end)}</small></div>`);
       { const ec = TL_COLORS[evColor(r)]; if (ec) Object.assign(b.style, { background: ec[0], color: ec[1], borderLeftColor: ec[1] }); } // 캘린더에서 고른 색 그대로
       place(b, r.start, r.end); b.onclick = () => isDirector() || readOnly() ? bigPeek(`공통 · ${r.start}~${r.end}`, r.text) : openEditor(r, b); grid.append(b);
     });
     rowsFor(state.sel, '타임라인').forEach(r => {
-      const c = TL_COLORS[String(r.col).replace('c:', '')], b = el(`<div class="tl-block" title="${esc(r.start)}~${esc(r.end)} ${esc(r.text)}">${esc(r.text)}<small>${esc(r.start)}
-~${esc(r.end)}</small></div>`);
+      const c = TL_COLORS[String(r.col).replace('c:', '')], b = el(`<div class="tl-block" title="${esc(r.start)}~${esc(r.end)} ${esc(r.text)}"><span class="tl-t">${esc(r.text)}</span><small>${esc(r.start)}~${esc(r.end)}</small></div>`);
       if (c) Object.assign(b.style, { background: c[0], color: c[1], borderLeft: `3px solid ${c[1]}` });
       place(b, r.start, r.end); b._r = r;
       if (!readOnly()) { b.onpointerdown = e => startMove(e, r, b, grid); b.onclick = () => { if (!b.moved) openEditor(r, b); }; }
@@ -1105,7 +1108,7 @@
     b.onpointermove = ev => {
       const dm = Math.round(((ev.clientY - y0) / PX * 60) / STEP) * STEP;
       if (Math.abs(ev.clientY - y0) > 3) b.moved = true;
-      const s = Math.max(H0 * 60, Math.min(H1 * 60 - dur, s0 + dm)); b.dataset.s = s; place(b, toTime(s), toTime(s + dur)); b.querySelector('small').textContent = `${toTime(s)}\n~${toTime(s + dur)}`;
+      const s = Math.max(H0 * 60, Math.min(H1 * 60 - dur, s0 + dm)); b.dataset.s = s; place(b, toTime(s), toTime(s + dur)); b.querySelector('small').textContent = `${toTime(s)}~${toTime(s + dur)}`;
     };
     b.onpointerup = () => {
       b.onpointermove = b.onpointerup = null;
