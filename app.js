@@ -706,7 +706,15 @@
       state.reelPlan = state.reelPlan.filter(p => 'plan:' + p.row !== r.col);
       if (virtual) render(); else { deleteRows([r]); render(); }
     };
-    row.append(box, rejB, more);
+    const del = el(`<button type="button" class="del reel-del" title="삭제 (휴지통 14일)" aria-label="${esc(r.text)} 삭제">${icon('x', 14)}</button>`);
+    del.onclick = async () => { // 삭제: 영상 기획에서도 지움(기각과 별개). 휴지통에서 되살릴 수 있음
+      if (!(await ask(`"${r.text}"`, { title: '릴스 업무를 삭제할까요?', ok: '삭제', danger: true }))) return;
+      const planRow_ = String(r.col).slice(5);
+      state.reelPlan = state.reelPlan.filter(p => 'plan:' + p.row !== r.col); cacheSet('reelsPlan', state.reelPlan);
+      if (!virtual) deleteRows([r]); render();
+      api.post({ action: 'reelsDelete', row: planRow_ }).catch(e => toast('영상 기획 삭제 실패: ' + e.message));
+    };
+    row.append(box, rejB, more, del);
     // 릴스 줄은 × 대신 '기각'으로 뺀다(모든 줄 폭을 같게). 지우기는 줄 선택 후 Delete 키로도 가능
     return row;
   }
@@ -816,6 +824,9 @@
           if (it) b.onclick = () => setStatus(it.r, isDone(it.r) ? 'todo' : 'done');
           g.querySelector('.reel-steps').append(b);
         });
+        const gd = el(`<button type="button" class="del reel-del" title="삭제" aria-label="${esc(base)} 삭제">${icon('x', 14)}</button>`);
+        gd.onclick = async () => { if (!(await ask(`"${base}"`, { title: '릴스 업무를 삭제할까요?', ok: '삭제', danger: true }))) return; deleteRows(items.map(i => i.r)); render(); };
+        g.append(gd);
         items[0].n.before(g); items.forEach(i => i.n.remove());
       });
       node.querySelector('.sec-count').textContent = `${list.querySelectorAll(':scope > .row.done').length}/${list.querySelectorAll(':scope > .row').length}`; // 화면에 보이는 줄 기준(기획 미저장 항목 포함, 단계 묶음은 1줄)
