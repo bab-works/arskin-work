@@ -62,6 +62,7 @@ function doGet_(e) {
 function doPost(e) { try { return doPost_(e); } catch (err) { return json({ error: /lock|잠금|timed out/i.test(String(err)) ? '다른 저장이 진행 중이라 잠시 밀렸어요. 자동으로 다시 시도합니다.' : String(err.message || err), retry: true }); } }
 function doPost_(e) {
   var body = JSON.parse(e.postData.contents || '{}');
+  if (body.action === 'reelsRefAdd') { try { return json(reelsRefAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용: 단톡방 레퍼런스 → 영상 기획
   if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
   if (body.action === 'feedback') { try { return json(feedback_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 건의·제보
@@ -992,7 +993,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-11-30.4'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-01.1'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
@@ -1326,6 +1327,42 @@ function subtaskAdd_(b) {
       var row = { id: newId_(d, i), date: d, section: '하위업무', col: plan.parent.id, status: 'todo', text: t, start: '', end: '', order: String(plan.startOrder + i) };
       upsertRow(who, row); out.added.push({ id: row.id, text: t });
     });
+    return out;
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- 자동화 루틴용: 릴스 레퍼런스 링크를 영상 기획 시트에 추가 ----------
+ * POST {action:'reelsRefAdd', key, items:[{link, title?, kind?:'국내'|'영어', type?:'내부촬영'|'숙제'}], dryRun?}
+ * 인증: 스크립트 속성 AUTOMATION_KEYS 에 등록된 키(어느 사람 키든)
+ * 같은 링크(주소 뒤 ?·# 이후는 무시)가 O열(레퍼런스)에 이미 있거나 이번 요청 안에서 겹치면 건너뜀 */
+function refKey_(u) {
+  var m = String(u || '').trim().match(/^https?:\/\/([^\/?#]+)([^?#]*)/i);
+  return m ? m[1].toLowerCase().replace(/^www\./, '') + m[2].replace(/\/+$/, '') : '';
+}
+// 순수 계산: 기존 기획 행(J~P 값)과 요청 항목으로 추가할 행·건너뛸 항목을 정한다
+function reelsRefPlan_(planRows, items, today) {
+  if (!Array.isArray(items) || !items.length) throw new Error('items 에 넣을 링크가 없습니다');
+  if (items.length > 50) throw new Error('한 번에 50개까지 넣을 수 있습니다');
+  var seen = {}; planRows.forEach(function (r) { var k = refKey_(r.v[5]); if (k) seen[k] = r.row; });
+  var add = [], skipped = [], invalid = [];
+  items.forEach(function (it) {
+    it = typeof it === 'string' ? { link: it } : (it || {});
+    var link = String(it.link || '').trim(), k = refKey_(link);
+    if (!k) { invalid.push(link); return; }
+    if (seen[k]) { skipped.push({ link: link, row: seen[k] === true ? 0 : seen[k] }); return; }
+    seen[k] = true;
+    var title = String(it.title || '').trim().slice(0, 200) || '단톡방 레퍼런스 ' + today.slice(5).replace('-', '/');
+    add.push([it.kind === '영어' ? '영어' : '국내', it.type === '숙제' ? '숙제' : '내부촬영', title, '', '', link.slice(0, 2000), '']);
+  });
+  return { add: add, skipped: skipped, invalid: invalid };
+}
+function reelsRefAdd_(b) {
+  if (!automationWho_(b.key)) throw new Error('unauthorized');
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var plan = reelsRefPlan_(contentPlanRead(SpreadsheetApp.openById(CALENDAR_SS_ID)), b.items, todayKst_());
+    var out = { ok: true, dryRun: b.dryRun === true, added: plan.add.map(function (v) { return { title: v[2], link: v[5], kind: v[0], type: v[1] }; }), skipped: plan.skipped, invalid: plan.invalid };
+    if (!out.dryRun && plan.add.length) contentPlanAddMany_(plan.add, true);
     return out;
   } finally { lock.releaseLock(); }
 }
