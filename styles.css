@@ -1593,3 +1593,23 @@ html.printing .ver-bar{display:none!important}
 .home .home-cards .deboss{width:100%;opacity:.02}
 @media (max-width:900px){.home .home-cards .home-logo{width:calc(100vw - 24px)}}
 .sharedcal .sc-outside,#sharedcal .sc-outside{opacity:.75;background:transparent}
+/* 원장님 워크시트: 미배치 레퍼런스 */
+.ref-item{flex-wrap:wrap}.ref-acts{display:flex;gap:4px;margin-left:auto}
+.ref-acts button{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--grey100);color:var(--text-2);min-height:28px}
+.ref-acts button:hover{background:var(--blue-weak);color:var(--blue-text)}.ref-acts .ref-no{padding:3px 6px}.ref-acts .ref-no:hover{background:#fdecec;color:#c0392b}
+/* 끌어서 옮기기: 잡은 항목이 손에 들린 느낌 + 놓일 자리·칸 표시 */
+html.is-dragging,html.is-dragging *{cursor:grabbing!important;user-select:none}
+.drag-ghost.lifted{animation:liftUp .16s cubic-bezier(.2,0,0,1) forwards;box-shadow:0 18px 40px rgba(0,27,55,.22),0 0 0 2px var(--blue);opacity:.97}
+@keyframes liftUp{from{transform:none}to{transform:scale(1.03) rotate(-1.2deg)}}
+.dragging.drag-moved{display:none}
+.drop-ph{position:relative;border:2px dashed var(--blue);background:var(--blue-weak);animation:phPulse 1.2s ease-in-out infinite}
+.drop-ph::after{content:"여기에 놓기";position:absolute;inset:0;display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--blue-text)}
+@keyframes phPulse{50%{background:#dbeaff}}
+.drop-zone{box-shadow:inset 0 0 0 2px #a8cbff;background:rgba(49,130,246,.05);border-radius:var(--r-sm);transition:background .15s,box-shadow .15s}
+.card-col.drop-zone{border-radius:var(--r-lg)}
+.card-lift{transform-origin:center;box-shadow:0 22px 48px rgba(0,27,55,.24),0 0 0 2px var(--blue);opacity:.97}
+.card-ph{border:2px dashed var(--blue);animation:phPulse 1.2s ease-in-out infinite}
+.nav-lift{background:var(--card)!important;box-shadow:0 8px 22px rgba(0,27,55,.18),0 0 0 2px var(--blue);border-radius:10px;position:relative;z-index:5}
+.hw-item.dragging,.mm-item.dragging,[draggable].dragging{opacity:.4;outline:2px dashed var(--blue);outline-offset:-2px}
+.sc-drag-ghost{box-shadow:0 18px 40px rgba(0,27,55,.24),0 0 0 2px var(--blue)}
+@media (prefers-reduced-motion:reduce){.drag-ghost.lifted{animation:none;transform:none}.drop-ph,.card-ph{animation:none}}

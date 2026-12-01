@@ -79,6 +79,7 @@ function doPost_(e) {
   if (body.action === 'trashRestore') { var lk = LockService.getScriptLock(); lk.waitLock(10000); try { return json({ restored: trashRestore_(body.keys || []) }); } catch (err) { return json({ error: err.message }); } finally { lk.releaseLock(); } }
   if (body.action === 'reelsStep') { try { return json(reelsStep_(body.row, body.step, body.on === true)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsAdd') { try { return json(reelsAdd_(body.title, body.kind, body.type)); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'reelsType') { try { return json(reelsType_(body.row, body.type)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsReject') { try { return json({ ok: reelsShot_(body.row, '기각') }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsShot') { try { return json({ ok: reelsShot_(body.row, body.undo ? '' : undefined) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'leaveAdd' || body.action === 'leaveDelete') { try { return json({ leaves: leaveEdit_(body, memberFor_(body.code)) }); } catch (err) { return json({ error: err.message }); } }
@@ -993,7 +994,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-01.1'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-01.2'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
@@ -1332,7 +1333,8 @@ function subtaskAdd_(b) {
 }
 
 /* ---------- 자동화 루틴용: 릴스 레퍼런스 링크를 영상 기획 시트에 추가 ----------
- * POST {action:'reelsRefAdd', key, items:[{link, title?, kind?:'국내'|'영어', type?:'내부촬영'|'숙제'}], dryRun?}
+ * POST {action:'reelsRefAdd', key, items:[{link, title?, kind?:'국내'|'영어', type?:'미배치'(기본)|'내부촬영'|'숙제'}], dryRun?}
+ * 미배치: 원장님 워크시트 「미배치 레퍼런스」 카드에 모였다가 사람이 숙제·릴스 촬영 리스트·미스타전 촬영으로 배치
  * 인증: 스크립트 속성 AUTOMATION_KEYS 에 등록된 키(어느 사람 키든)
  * 같은 링크(주소 뒤 ?·# 이후는 무시)가 O열(레퍼런스)에 이미 있거나 이번 요청 안에서 겹치면 건너뜀 */
 function refKey_(u) {
@@ -1352,7 +1354,7 @@ function reelsRefPlan_(planRows, items, today) {
     if (seen[k]) { skipped.push({ link: link, row: seen[k] === true ? 0 : seen[k] }); return; }
     seen[k] = true;
     var title = String(it.title || '').trim().slice(0, 200) || '단톡방 레퍼런스 ' + today.slice(5).replace('-', '/');
-    add.push([it.kind === '영어' ? '영어' : '국내', it.type === '숙제' ? '숙제' : '내부촬영', title, '', '', link.slice(0, 2000), '']);
+    add.push([it.kind === '영어' ? '영어' : '국내', it.type === '숙제' || it.type === '내부촬영' ? it.type : '미배치', title, '', '', link.slice(0, 2000), '']);
   });
   return { add: add, skipped: skipped, invalid: invalid };
 }
@@ -1364,5 +1366,18 @@ function reelsRefAdd_(b) {
     var out = { ok: true, dryRun: b.dryRun === true, added: plan.add.map(function (v) { return { title: v[2], link: v[5], kind: v[0], type: v[1] }; }), skipped: plan.skipped, invalid: plan.invalid };
     if (!out.dryRun && plan.add.length) contentPlanAddMany_(plan.add, true);
     return out;
+  } finally { lock.releaseLock(); }
+}
+
+// 영상 기획 행의 방식(K열)만 바꾼다: 미배치 레퍼런스를 숙제/내부촬영/릴스촬영(원장님 릴스 촬영 리스트로 옮김)으로 배치
+var REEL_TYPES_ = ['미배치', '숙제', '내부촬영', '릴스촬영'];
+function reelsType_(row, type) {
+  row = Number(row); if (REEL_TYPES_.indexOf(type) < 0) throw new Error('방식을 확인해 주세요');
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = contentPlanSheet(SpreadsheetApp.openById(CALENDAR_SS_ID));
+    if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
+    sh.getRange(row, 11).setValue(type); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    return { ok: true };
   } finally { lock.releaseLock(); }
 }

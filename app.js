@@ -495,7 +495,7 @@
   function startCalDrag(e, node, r) {
     if (e.button !== 0) return; e.preventDefault();
     const box = node.getBoundingClientRect(), ghost = node.cloneNode(true), dx = e.clientX - box.left, dy = e.clientY - box.top; let day = null;
-    ghost.classList.add('drag-ghost'); Object.assign(ghost.style, { width: box.width + 'px', left: box.left + 'px', top: box.top + 'px' }); document.body.append(ghost); node.classList.add('dragging');
+    ghost.classList.add('drag-ghost', 'lifted'); Object.assign(ghost.style, { width: box.width + 'px', left: box.left + 'px', top: box.top + 'px' }); document.body.append(ghost); node.classList.add('dragging'); dragOn(true);
     const move = ev => {
       ghost.style.left = ev.clientX - dx + 'px'; ghost.style.top = ev.clientY - dy + 'px';
       ghost.hidden = true; const d = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#sharedcal .sc-day[data-date]'); ghost.hidden = false;
@@ -503,7 +503,7 @@
       if (ev.clientY < 80) scrollBy(0, -12); else if (ev.clientY > innerHeight - 80) scrollBy(0, 12);
     };
     const up = () => {
-      removeEventListener('pointermove', move); removeEventListener('pointerup', up); ghost.remove(); node.classList.remove('dragging');
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); ghost.remove(); node.classList.remove('dragging'); dragOn(false);
       if (!day) return; day.classList.remove('drop-hover');
       openEditor({ date: day.dataset.date, section: '일정', col: state.person, ...nearSlot(), text: r.text.replace(CAT_RE, '').trim() || r.text, _who: SHARED }, day, true);
       setTimeout(() => $('beStart').focus(), 0); toast('시간을 정하고 저장하세요 (예: 1400)');
@@ -540,6 +540,10 @@
     h.setAttribute('aria-label', '끌어서 옮기기, 화살표 위·아래로 순서 이동');
     return h;
   }
+  // 끄는 중 표시: 손 모양 커서 고정, 놓을 칸(목록) 강조
+  const dragOn = on => document.documentElement.classList.toggle('is-dragging', on);
+  let dropZone = null; const zoneOf = n => n?.closest('.task-list, .subtasks, .card-col') || null;
+  const markZone = z => { if (z === dropZone) return; dropZone?.classList.remove('drop-zone'); dropZone = z; dropZone?.classList.add('drop-zone'); };
   function startDrag(e, node, r, opts = {}) {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -550,24 +554,24 @@
     const dy = e.clientY - box.top, dx = e.clientX - box.left;
     let tlAt = null, nestTo = null, hold = null, calDay = null; const tlGhost = el('<div class="tl-block ghost tl-drop"><small></small></div>');
     const move = ev => {
-      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return; moved = true;
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return; if (!moved) { node.classList.add('drag-moved'); ghost.classList.add('lifted'); dragOn(true); } moved = true;
       ghost.style.top = ev.clientY - dy + 'px'; ghost.style.left = ev.clientX - dx + 'px';
       ghost.hidden = true; const under = document.elementFromPoint(ev.clientX, ev.clientY); ghost.hidden = false;
       // 원장님 워크시트: 원장님 캘린더 날짜 위에 놓으면 그날 완료로 배치
       const cd = isDirector() && !opts.tlOnly ? under?.closest('#sharedcal .sc-day[data-date]') : null;
       if (cd !== calDay) { calDay?.classList.remove('drop-hover'); calDay = cd; calDay?.classList.add('drop-hover'); }
-      if (cd) { ph.hidden = true; return; } ph.hidden = false;
+      if (cd) { ph.hidden = true; markZone(null); return; } ph.hidden = false;
       // 타임라인 위: 1시간 블록 미리보기 (원래 업무는 제자리에 남음)
       const tl = under?.closest('.tl-grid');
       if (tl) {
         const rc = tl.getBoundingClientRect(), s = Math.min(yToMin(ev.clientY - rc.top, tl), H1 * 60 - 60);
         tlAt = s; if (!tlGhost.isConnected) tl.append(tlGhost); place(tlGhost, toTime(s), toTime(s + 60));
-        tlGhost.firstChild.textContent = `${toTime(s)} ~ ${toTime(s + 60)} · ${r.text}`; return;
+        tlGhost.firstChild.textContent = `${toTime(s)} ~ ${toTime(s + 60)} · ${r.text}`; markZone(null); return;
       }
       tlAt = null; tlGhost.remove();
       if (opts.tlOnly) { // 하위 업무: 같은 목록 안에서는 순서 이동
         const st = under?.closest('.subtask[data-id]'); if (st && st !== node && st.parentElement === node.parentElement) { const t = st.getBoundingClientRect(); st[ev.clientY < t.top + t.height / 2 ? 'before' : 'after'](ph); }
-        if (ev.clientY < 80) scrollBy(0, -12); else if (ev.clientY > innerHeight - 80) scrollBy(0, 12); return; }
+        markZone(zoneOf(ph)); if (ev.clientY < 80) scrollBy(0, -12); else if (ev.clientY > innerHeight - 80) scrollBy(0, 12); return; }
       const target = under?.closest('.task-list .row[data-id], .task-list .project-card[data-id]');
       const list = under?.closest('.task-list');
       // 다른 업무 가운데에 0.7초 머무르면 그 업무의 하위 업무로 넣을 준비 (테두리 표시). 가장자리로 가면 순서 이동.
@@ -580,13 +584,14 @@
       clearNest();
       if (target && target !== node) { target[ev.clientY < t.top + t.height / 2 ? 'before' : 'after'](ph); }
       else if (list && !target) list.querySelector('.add')?.before(ph);
+      markZone(ph.isConnected && !ph.hidden ? zoneOf(ph) : null);
       if (ev.clientY < 80) scrollBy(0, -12); else if (ev.clientY > innerHeight - 80) scrollBy(0, 12);
     };
     const canNest = r.section !== '하위업무' && !isProject(r) && TASK_KEYS.has(r.section) && !String(r.col).startsWith('plan:');
     const clearNest = () => { if (hold) { clearTimeout(hold.timer); hold.el.classList.remove('nest-target'); } hold = null; nestTo = null; ph.hidden = false; };
     const up = () => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-      ghost.remove(); node.classList.remove('dragging');
+      ghost.remove(); node.classList.remove('dragging', 'drag-moved'); dragOn(false); markZone(null);
       if (nestTo) { // 하위 업무로 들어감: 부모의 진행률에 포함
         const parent = nestTo; clearNest(); ph.remove();
         changeSubtask(parent, r, { section: '하위업무', col: parent.id, date: parent.date, order: '' });
@@ -719,11 +724,11 @@
     pick.querySelector('.card-reset').onclick = () => { saveC(null); renderReport(); };
     h.append(pick);
     g.onpointerdown = e => { // 카드 끌어서 순서·칸 바꾸기
-      e.preventDefault(); const ph = el('<div class="card-ph"></div>'); ph.style.height = n.offsetHeight + 'px'; n.after(ph); n.classList.add('card-lift');
+      e.preventDefault(); const ph = el('<div class="card-ph"></div>'); ph.style.height = n.offsetHeight + 'px'; n.after(ph); n.classList.add('card-lift'); dragOn(true);
       const move = ev => { n.style.transform = `translateY(${ev.clientY - e.clientY}px)`; n.hidden = true; const t = document.elementFromPoint(ev.clientX, ev.clientY); n.hidden = false;
         const over = t?.closest('[data-card]'), col = t?.closest('.card-col');
-        if (over && over !== n) { const r = over.getBoundingClientRect(); over[ev.clientY < r.top + r.height / 2 ? 'before' : 'after'](ph); } else if (col && !over) col.append(ph); };
-      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); n.style.transform = ''; n.classList.remove('card-lift'); ph.replaceWith(n);
+        if (over && over !== n) { const r = over.getBoundingClientRect(); over[ev.clientY < r.top + r.height / 2 ? 'before' : 'after'](ph); } else if (col && !over) col.append(ph); markZone(zoneOf(ph)); };
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); n.style.transform = ''; n.classList.remove('card-lift'); dragOn(false); markZone(null); ph.replaceWith(n);
         const cols = n.closest('.card-cols'); setPref('cardLayout', { L: [...cols.querySelectorAll('[data-c="L"] > [data-card]')].map(x => x.dataset.card), R: [...cols.querySelectorAll('[data-c="R"] > [data-card]')].map(x => x.dataset.card) }); };
       addEventListener('pointermove', move); addEventListener('pointerup', up);
     };
@@ -750,7 +755,7 @@
     if (s.key === '릴스업무') { // 영상 기획에서 아직 촬영 안 한 항목: 오늘 행이 없으면 가상 행으로 보여주고 처음 누를 때 저장
       const have = new Set(all.map(r => r.col)), list = node.querySelector('.task-list'), add = list.querySelector(':scope > .add');
       const tkey = t => String(t).normalize('NFKC').replace(CAT_RE, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(), seenT = new Set(all.map(r => tkey(r.text)));
-      state.reelPlan.filter(p => !p.shot && !have.has('plan:' + p.row) && !seenT.has(tkey(p.title)) && seenT.add(tkey(p.title))).forEach(p => add.before(reelRow({ id: '', date: d, section: '릴스업무', col: 'plan:' + p.row, text: p.title, start: '', end: p.ref, status: 'todo' }, true)));
+      state.reelPlan.filter(p => !p.shot && !HIDE_REEL.has(p.type) && !have.has('plan:' + p.row) && !seenT.has(tkey(p.title)) && seenT.add(tkey(p.title))).forEach(p => add.before(reelRow({ id: '', date: d, section: '릴스업무', col: 'plan:' + p.row, text: p.title, start: '', end: p.ref, status: 'todo' }, true)));
       // 정리: 영상 기획 연동 항목(단계 버튼) 묶음 → 직접 추가한 릴스 업무 묶음
       const planRows = [...list.querySelectorAll(':scope > .row.reel')], manual = [...list.querySelectorAll(':scope > [data-id]:not(.reel)')];
       if (planRows.length) { // 원장님 영상 숙제 → 진행 중 → 완료, 아직 손대지 않은 기획은 '촬영 대기'로 접어 둠(고를 것 줄이기)
@@ -859,6 +864,7 @@
     });
     return g;
   }
+  const HIDE_REEL = new Set(['미배치', '릴스촬영']); // 미배치 레퍼런스·원장님 릴스 촬영 리스트로 간 기획은 미스타전 릴스 업무에서 뺌
   const DIR_COLS = [['원개블', '원개블'], ['그외', '추가 업무'], ['릴스촬영', '릴스 촬영 리스트']]; // 시트 열 값(원개블/그외/릴스촬영)은 그대로
   const planLink = (row, ref) => /^https?:/.test(ref || '') ? ref : `https://docs.google.com/spreadsheets/d/1onONNURdaBteNOeEP4VGANBYLQHlipe451M4rnKqBLo/edit#gid=1655414943&range=L${row}`;
   // 숙제 배치: 그날 원장님 시트에 행으로 기록(원장님숙제, '종료' 칸에 plan:행번호 연결)
@@ -866,6 +872,19 @@
     if (state.rows.some(r => r.date === state.sel && r.section === '원장님숙제' && r.end === 'plan:' + p.row)) return toast('이미 배치된 숙제입니다');
     addRow({ date: state.sel, section: '원장님숙제', col, text: p.title, status: 'todo', start: '', end: 'plan:' + p.row }); render();
     toast(`"${p.title}" 숙제로 배치했습니다`);
+  }
+  // 미배치 레퍼런스 배치: 숙제(오늘 숙제로 바로 배치) / 릴스촬영(원장님 릴스 촬영 리스트에 링크와 함께) / 내부촬영(미스타전 촬영 대기) / 기각
+  async function placeRef(p, t, col) {
+    const prev = p.type;
+    try {
+      if (t === '기각') { if (!await ask(`"${p.title}"`, { title: '이 레퍼런스를 기각할까요?', ok: '기각', danger: true })) return; await api.post({ action: 'reelsReject', row: p.row }); state.reelPlan = state.reelPlan.filter(x => x !== p); }
+      else { p.type = t; await api.post({ action: 'reelsType', row: p.row, type: t }); }
+      if (t === '숙제') assignHomework(p, col);
+      if (t === '릴스촬영') addRow({ date: state.sel, section: '원장님리스트', col: '릴스촬영', text: p.title, status: 'todo', start: '', end: /^https?:/.test(p.ref || '') ? p.ref : '' });
+      cacheSet('reelsPlan', state.reelPlan);
+      if (t !== '숙제') toast({ 기각: '기각했습니다', 릴스촬영: '릴스 촬영 리스트에 넣었습니다', 내부촬영: `${disp(C.REELS_OWNER || '')} 릴스 업무 「촬영 대기」로 보냈습니다` }[t]);
+      render();
+    } catch (e) { p.type = prev; toast('배치하지 못했어요: ' + e.message); render(); }
   }
   async function homeworkShot(p, on) {
     if ('shot' in p) p.shot = on; else { const x = state.reelPlan.find(y => String(y.row) === String(p.row)); if (x) x.shot = on; }
@@ -898,7 +917,7 @@
       c.append(itemList(d, '원장님숙제', col, { doneLast: true, defaultStatus: 'todo' }));
       c.ondragover = e => { if (e.dataTransfer.types.includes('text/hw')) { e.preventDefault(); c.classList.add('drop-on'); } };
       c.ondragleave = () => c.classList.remove('drop-on');
-      c.ondrop = e => { e.preventDefault(); c.classList.remove('drop-on'); const p = state.reelPlan.find(x => String(x.row) === e.dataTransfer.getData('text/hw')); if (p) assignHomework(p, col); };
+      c.ondrop = e => { e.preventDefault(); c.classList.remove('drop-on'); const p = state.reelPlan.find(x => String(x.row) === e.dataTransfer.getData('text/hw')); if (!p) return; if (p.type === '미배치') placeRef(p, '숙제', col); else assignHomework(p, col); };
       hw.append(c);
     });
     const assigned = new Set(state.rows.filter(r => r.date === d && r.section === '원장님숙제').map(r => r.end)), pool = state.reelPlan.filter(p => p.type === '숙제' && !p.shot && !assigned.has('plan:' + p.row));
@@ -912,16 +931,27 @@
     pool.forEach(p => {
       const it = el(`<div class="hw-item" draggable="true"><span class="drag" aria-hidden="true">${icon('drag', 16)}</span><a class="tx" target="_blank" rel="noopener"></a><small class="hw-kind">${esc(p.kind || '국내')}</small><button type="button" class="hw-assign">배치</button></div>`);
       const a = it.querySelector('a'); a.textContent = p.title; a.href = planLink(p.row, p.ref);
-      it.ondragstart = e => { e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; };
+      it.ondragstart = e => { e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging');
       it.querySelector('.hw-assign').onclick = () => assignHomework(p, colOf(p));
       back.append(it);
     });
     if (!pool.length) back.append(el('<p class="muted">배치할 숙제가 없습니다.</p>'));
     hw.append(back);
     cards.dhw = sec('원장님 숙제', hw);
+    // 미배치 레퍼런스: 자동 수집한 링크가 먼저 모이는 곳. 숙제·릴스 촬영 리스트·미스타전 촬영으로 골라 보낸다
+    const refs = state.reelPlan.filter(p => p.type === '미배치' && !p.shot), rb = el(`<div class="ref-pool"><p class="hw-how">인스타 레퍼런스방에서 모은 링크예요. 숙제 칸으로 끌어 놓거나 버튼으로 배치하세요.</p></div>`);
+    refs.forEach(p => {
+      const it = el(`<div class="hw-item ref-item" draggable="true"><span class="drag" aria-hidden="true">${icon('drag', 16)}</span><a class="tx" target="_blank" rel="noopener"></a><small class="hw-kind">${esc(p.kind || '국내')}</small><span class="ref-acts"><button type="button" data-t="숙제">숙제</button><button type="button" data-t="릴스촬영">릴스 촬영</button><button type="button" data-t="내부촬영">미스타전</button><button type="button" data-t="기각" class="ref-no" aria-label="기각">${icon('x', 14)}</button></span></div>`);
+      const a = it.querySelector('a'); a.textContent = p.title; a.href = planLink(p.row, p.ref);
+      it.ondragstart = e => { e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging');
+      it.querySelectorAll('[data-t]').forEach(b => b.onclick = () => placeRef(p, b.dataset.t, colOf(p)));
+      rb.append(it);
+    });
+    if (!refs.length) rb.append(el('<p class="muted">새로 들어온 레퍼런스가 없습니다.</p>'));
+    cards.dhwref = sec('미배치 레퍼런스', rb); cards.dhwref.querySelector('h3').insertAdjacentHTML('beforeend', ` <small class="sec-count">${refs.length}</small>`);
     const memo = sec('메모', textarea('memo', cellText(d, '메모', ''), v => setCellText(d, '메모', '', v), '메모')); memo.classList.add('memo-sec'); cards.dmemo = memo;
     Object.entries(cards).forEach(([k, n]) => { n.id = 'sec-' + k; });
-    box.append(cardColumns(cards, { L: ['dprog', 'dlist', 'dfu'], R: ['dhw', 'dmemo'] }));
+    box.append(cardColumns(cards, { L: ['dprog', 'dlist', 'dfu'], R: ['dhwref', 'dhw', 'dmemo'] }));
     box.querySelectorAll('textarea').forEach(autosize);
   }
 
@@ -1466,7 +1496,7 @@
     const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null;
     const cancel = () => { clearTimeout(timer); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
     const timer = setTimeout(() => {
-      wrap.dragged = true; wrap.classList.add('lifting'); navigator.vibrate?.(15);
+      wrap.dragged = true; wrap.classList.add('lifting'); dragOn(true); navigator.vibrate?.(15);
       ghost = wrap.cloneNode(true); ghost.className = 'sc-ev-wrap sc-drag-ghost'; const b = wrap.getBoundingClientRect();
       Object.assign(ghost.style, { width: b.width + 'px', left: b.left + 'px', top: b.top + 'px' }); document.body.append(ghost);
     }, 800);
@@ -1479,7 +1509,7 @@
     };
     const up = () => {
       cancel(); if (!ghost) return;
-      ghost.remove(); wrap.classList.remove('lifting'); over?.classList.remove('drop-on');
+      ghost.remove(); wrap.classList.remove('lifting'); dragOn(false); over?.classList.remove('drop-on');
       const to = over?.dataset.date;
       if (to && to !== r.date) {
         const from = r.date;
@@ -2346,7 +2376,7 @@
       if (!on) return;
       const g = el(`<span class="nav-grip" role="button" tabindex="0" aria-label="${b.textContent.trim()} 순서 이동 (끌거나 ↑↓)">${icon('drag', 16)}</span>`);
       g.onpointerdown = e => {
-        e.preventDefault(); e.stopPropagation();
+        e.preventDefault(); e.stopPropagation(); b.classList.add('nav-lift'); dragOn(true);
         const move = ev => {
           const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.nav > button[data-view]');
           if (!over || over === b) return;
@@ -2354,7 +2384,7 @@
           const before = ev.clientY < r.top + r.height / 2, anchor = before ? over : (over.nextElementSibling?.classList.contains('subnav') ? over.nextElementSibling : over).nextSibling;
           nav.insertBefore(b, anchor); if (sub) nav.insertBefore(sub, b.nextSibling);
         };
-        const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); saveNavOrder(); };
+        const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); b.classList.remove('nav-lift'); dragOn(false); saveNavOrder(); };
         addEventListener('pointermove', move); addEventListener('pointerup', up);
       };
       g.onclick = e => e.stopPropagation();

@@ -82,7 +82,7 @@
       const id = el.dataset.id;
       if (trash) { el.querySelector('[data-restore]').onclick = () => trashOp('restore', id); el.querySelector('[data-purge]').onclick = () => { if (confirm('이 메모를 영구 삭제할까요? 되돌릴 수 없어요.')) trashOp('purge', id); }; return; }
       const go = () => select(data.notes.find(n => n.id === id)); el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); };
-      el.ondragstart = e => { e.dataTransfer.setData('text/memo', id); e.dataTransfer.effectAllowed = 'move'; };
+      el.ondragstart = e => { e.dataTransfer.setData('text/memo', id); e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); }; el.ondragend = () => el.classList.remove('dragging');
     });
   }
   async function trashOp(op, id) { try { data = (await call({ op, id })).data; if (op === 'restore') toast('메모를 복원했어요'); paintFolders(); paintList(); } catch (e) { toast(e.message); } }
