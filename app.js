@@ -894,7 +894,7 @@
   const kindLabel = k => k === '영어' ? '글로벌' : '국내';
   // 별명: 제목 자리에서 바로 고치고 Enter 로 저장(영상 기획 시트의 영상 리스트 제목도 바뀜)
   function renameRef(p, a) {
-    const inp = el(`<input class="ref-name-in" maxlength="200" aria-label="별명">`); inp.value = p.title; a.replaceWith(inp); inp.focus(); inp.select();
+    const inp = el(`<input class="ref-name-in" maxlength="200" aria-label="별명">`); inp.placeholder = `별명 입력 (지금: ${p.title})`; a.replaceWith(inp); inp.focus(); // 빈 칸에서 시작: 쓰고 Enter 면 계정명 대신 별명
     let done = false; const finish = async ok => { if (done) return; done = true; const v = inp.value.trim();
       if (!ok || !v || v === p.title) return renderReport();
       const prev = p.title; p.title = v; renderReport();
