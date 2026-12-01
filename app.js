@@ -914,6 +914,13 @@
   // 미배치 레퍼런스 배치: 숙제(오늘 원장님 영상숙제로) / 릴스촬영(원장님 내부 촬영 리스트에 링크와 함께) / 기각. 누르는 즉시 목록에서 빼서 여러 번 눌러도 한 번만
   const kindLabel = k => k === '영어' ? '글로벌' : '국내';
   // 영상 기획 한 줄(숙제 리스트 · 미배치 레퍼런스): 내부 촬영 리스트와 같은 모양. 제목 바로 고치기(시트 제목도), 🔗 누르면 팝업, 끌어서 숙제 칸에 놓기
+  // 영상 기획에서 아예 지우기(기각과 별개). 휴지통에 14일 보관
+  async function deletePlan(p) {
+    if (!await ask(`"${p.title}"`, { title: '영상 기획에서 삭제할까요?', ok: '삭제', danger: true })) return;
+    const i = state.reelPlan.indexOf(p); if (i < 0) return; state.reelPlan.splice(i, 1); render();
+    try { await api.post({ action: 'reelsDelete', row: p.row }); cacheSet('reelsPlan', state.reelPlan); toast('삭제했습니다 (휴지통에서 되살릴 수 있어요)'); }
+    catch (e) { state.reelPlan.splice(i, 0, p); render(); toast('삭제하지 못했어요: ' + e.message); }
+  }
   function planRow(p, extra = '', o = {}) {
     const it = el(`<div class="row hw-item plan-row"${o.select ? '' : ' draggable="true"'}>${o.select ? '' : `<span class="drag" aria-hidden="true">${icon('drag', 16)}</span>`}</div>`);
     if (o.select) { const t = el('<div class="tx"></div>'); t.textContent = p.title; it.append(t); }
@@ -922,6 +929,7 @@
     const link = /^https?:/.test(p.ref || '') ? p.ref : planLink(p.row, '');
     it.append(el(`<span class="row-link"><a class="rl-open" href="${esc(link)}" target="_blank" rel="noopener" title="${esc(link)}" aria-label="${esc(p.title)} 링크 열기">${LINK_SVG}</a></span>`));
     it.insertAdjacentHTML('beforeend', `<small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small>${extra}`);
+    if (!o.select) { const del = el(`<button type="button" class="del plan-del" title="삭제 (휴지통 14일)" aria-label="${esc(p.title)} 삭제">${icon('x', 14)}</button>`); del.onclick = () => deletePlan(p); it.append(del); }
     if (!o.select) { it.ondragstart = e => { if (e.target.closest?.('.tx')) return e.preventDefault(); e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging'); }
     return it;
   }

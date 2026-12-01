@@ -1655,3 +1655,5 @@ html.is-dragging,html.is-dragging *{cursor:grabbing!important;user-select:none}
 @media (prefers-reduced-motion:reduce){.card-lift{animation:none}}
 .row.reel .reel-steps{display:flex!important;grid-template-columns:none}
 .row.reel .reel-steps .rs::after{display:none}
+.plan-row .plan-del{flex:none;opacity:.5}.plan-row:hover .plan-del{opacity:1}
+.plan-row{flex-wrap:wrap;row-gap:4px}.plan-row .tx{flex:1 1 120px;min-width:90px;word-break:keep-all;overflow-wrap:anywhere}
