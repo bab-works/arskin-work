@@ -544,6 +544,23 @@
   const dragOn = on => document.documentElement.classList.toggle('is-dragging', on);
   let dropZone = null; const zoneOf = n => n?.closest('.task-list, .subtasks, .card-col') || null;
   const markZone = z => { if (z === dropZone) return; dropZone?.classList.remove('drop-zone'); dropZone = z; dropZone?.classList.add('drop-zone'); };
+  // 릴스 링크는 새 창 대신 화면 위 팝업으로(배경·닫기·Esc 로 닫힘). Ctrl/⌘/가운데 클릭은 원래대로 새 탭
+  const reelEmbed = u => { const m = String(u).match(/instagram\.com\/(?:[\w.]+\/)?(reels?|p|tv)\/([\w-]+)/i); if (m) return `https://www.instagram.com/${m[1] === 'tv' ? 'tv' : m[1].startsWith('reel') ? 'reel' : 'p'}/${m[2]}/embed/`;
+    const y = String(u).match(/(?:youtube\.com\/(?:shorts\/|watch\?v=)|youtu\.be\/)([\w-]{6,})/i); return y ? `https://www.youtube.com/embed/${y[1]}` : ''; };
+  function openReel(u) {
+    const src = reelEmbed(u); if (!src) return false;
+    document.querySelector('.reel-pop')?.remove();
+    const m = el(`<div class="reel-pop" role="dialog" aria-modal="true" aria-label="영상 보기"><div class="reel-box"><div class="reel-bar"><a href="${esc(u)}" target="_blank" rel="noopener">원본에서 열기 ↗</a><button type="button" class="reel-x" aria-label="닫기">${icon('x', 18)}</button></div><iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen loading="lazy" title="영상"></iframe></div></div>`);
+    const close = () => { m.remove(); removeEventListener('keydown', esc_, true); }, esc_ = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    m.onclick = e => { if (e.target === m || e.target.closest('.reel-x')) close(); };
+    addEventListener('keydown', esc_, true); document.body.append(m); m.querySelector('.reel-x').focus();
+    return true;
+  }
+  document.addEventListener('click', e => {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest?.('a[href]'); if (!a || a.closest('.reel-pop')) return;
+    if (openReel(a.href)) e.preventDefault();
+  });
   function startDrag(e, node, r, opts = {}) {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -865,26 +882,35 @@
     return g;
   }
   const HIDE_REEL = new Set(['미배치', '릴스촬영']); // 미배치 레퍼런스·원장님 릴스 촬영 리스트로 간 기획은 미스타전 릴스 업무에서 뺌
-  const DIR_COLS = [['원개블', '원개블'], ['그외', '추가 업무'], ['릴스촬영', '릴스 촬영 리스트']]; // 시트 열 값(원개블/그외/릴스촬영)은 그대로
+  const DIR_COLS = [['원개블', '원개블'], ['그외', '추가 업무'], ['릴스촬영', '내부 촬영 리스트']]; // 시트 열 값(원개블/그외/릴스촬영)은 그대로
   const planLink = (row, ref) => /^https?:/.test(ref || '') ? ref : `https://docs.google.com/spreadsheets/d/1onONNURdaBteNOeEP4VGANBYLQHlipe451M4rnKqBLo/edit#gid=1655414943&range=L${row}`;
   // 숙제 배치: 그날 원장님 시트에 행으로 기록(원장님숙제, '종료' 칸에 plan:행번호 연결)
-  function assignHomework(p, col) {
-    if (state.rows.some(r => r.date === state.sel && r.section === '원장님숙제' && r.end === 'plan:' + p.row)) return toast('이미 배치된 숙제입니다');
-    addRow({ date: state.sel, section: '원장님숙제', col, text: p.title, status: 'todo', start: '', end: 'plan:' + p.row }); render();
+  function assignHomework(p, col, quiet) {
+    if (state.rows.some(r => r.date === state.sel && r.section === '원장님숙제' && r.end === 'plan:' + p.row)) return quiet || toast('이미 배치된 숙제입니다');
+    addRow({ date: state.sel, section: '원장님숙제', col, text: p.title, status: 'todo', start: '', end: 'plan:' + p.row }); if (quiet) return; render();
     toast(`"${p.title}" 숙제로 배치했습니다`);
   }
-  // 미배치 레퍼런스 배치: 숙제(오늘 숙제로 바로 배치) / 릴스촬영(원장님 릴스 촬영 리스트에 링크와 함께) / 내부촬영(미스타전 촬영 대기) / 기각
-  async function placeRef(p, t, col) {
-    const prev = p.type;
-    try {
-      if (t === '기각') { if (!await ask(`"${p.title}"`, { title: '이 레퍼런스를 기각할까요?', ok: '기각', danger: true })) return; await api.post({ action: 'reelsReject', row: p.row }); state.reelPlan = state.reelPlan.filter(x => x !== p); }
-      else { p.type = t; await api.post({ action: 'reelsType', row: p.row, type: t }); }
-      if (t === '숙제') assignHomework(p, col);
-      if (t === '릴스촬영') addRow({ date: state.sel, section: '원장님리스트', col: '릴스촬영', text: p.title, status: 'todo', start: '', end: /^https?:/.test(p.ref || '') ? p.ref : '' });
-      cacheSet('reelsPlan', state.reelPlan);
-      if (t !== '숙제') toast({ 기각: '기각했습니다', 릴스촬영: '릴스 촬영 리스트에 넣었습니다', 내부촬영: `${disp(C.REELS_OWNER || '')} 릴스 업무 「촬영 대기」로 보냈습니다` }[t]);
-      render();
-    } catch (e) { p.type = prev; toast('배치하지 못했어요: ' + e.message); render(); }
+  // 미배치 레퍼런스 배치: 숙제(오늘 원장님 영상숙제로) / 릴스촬영(원장님 내부 촬영 리스트에 링크와 함께) / 기각. 누르는 즉시 목록에서 빼서 여러 번 눌러도 한 번만
+  const kindLabel = k => k === '영어' ? '글로벌' : '국내';
+  async function placeRefs(list, t, colOf) {
+    list = list.filter(p => !p._busy && p.type === '미배치'); if (!list.length) return;
+    if (t === '기각' && !await ask(list.length > 1 ? `${list.length}개` : `"${list[0].title}"`, { title: '레퍼런스를 기각할까요?', ok: '기각', danger: true })) return;
+    list.forEach(p => { p._busy = true; p._prev = p.type; p.type = t === '기각' ? '기각' : t; state.refPick?.delete(p.row); });
+    render();
+    let ok = 0;
+    for (const p of list) {
+      try {
+        if (t === '기각') { await api.post({ action: 'reelsReject', row: p.row }); state.reelPlan = state.reelPlan.filter(x => x !== p); }
+        else await api.post({ action: 'reelsType', row: p.row, type: t });
+        if (t === '숙제') { p.type = '숙제'; assignHomework(p, colOf(p), true); }
+        if (t === '릴스촬영') addRow({ date: state.sel, section: '원장님리스트', col: '릴스촬영', text: p.title, status: 'todo', start: '', end: /^https?:/.test(p.ref || '') ? p.ref : '' });
+        ok++;
+      } catch (e) { p.type = p._prev; toast(`"${p.title}" 배치하지 못했어요: ${e.message}`); }
+      p._busy = false;
+    }
+    cacheSet('reelsPlan', state.reelPlan);
+    if (ok) toast(`${ok > 1 ? ok + '개를 ' : ''}${{ 기각: '기각했습니다', 릴스촬영: '내부 촬영 리스트에 넣었습니다', 숙제: '오늘 숙제로 배치했습니다' }[t]}`);
+    render();
   }
   async function homeworkShot(p, on) {
     if ('shot' in p) p.shot = on; else { const x = state.reelPlan.find(y => String(y.row) === String(p.row)); if (x) x.shot = on; }
@@ -910,26 +936,26 @@
     cards.dfu = taskSection(d, { key: '팔로업', L: '팔로업 리스트' }); // 일간보고서와 같은 방식(하위 업무·진행률·메모)
     addCustomCards(d, cards);
     // 원장님 숙제: 위 = 그날 배치된 숙제(시트 행, 미완료는 다음 날로 이월) / 아래 = 영상 기획 '숙제' 전체 목록(끌어 올리거나 '배치')
-    const HW_COLS = [['영어', '영상숙제(영어)'], ['영상', '영상숙제']], colOf = p => p.kind === '영어' ? '영어' : '영상';
+    const HW_COLS = [['영어', '영상숙제(글로벌)'], ['영상', '영상숙제']], colOf = p => p.kind === '영어' ? '영어' : '영상';
     const hw = el('<div class="dir-lists dir-stack dir-hw"></div>');
     HW_COLS.forEach(([col, label]) => {
       const c = el(`<div class="cell hw-drop" data-col="${col}"><h4>${esc(label)}</h4></div>`);
       c.append(itemList(d, '원장님숙제', col, { doneLast: true, defaultStatus: 'todo' }));
       c.ondragover = e => { if (e.dataTransfer.types.includes('text/hw')) { e.preventDefault(); c.classList.add('drop-on'); } };
       c.ondragleave = () => c.classList.remove('drop-on');
-      c.ondrop = e => { e.preventDefault(); c.classList.remove('drop-on'); const p = state.reelPlan.find(x => String(x.row) === e.dataTransfer.getData('text/hw')); if (!p) return; if (p.type === '미배치') placeRef(p, '숙제', col); else assignHomework(p, col); };
+      c.ondrop = e => { e.preventDefault(); c.classList.remove('drop-on'); const p = state.reelPlan.find(x => String(x.row) === e.dataTransfer.getData('text/hw')); if (!p) return; if (p.type === '미배치') placeRefs([p], '숙제', () => col); else assignHomework(p, col); };
       hw.append(c);
     });
     const assigned = new Set(state.rows.filter(r => r.date === d && r.section === '원장님숙제').map(r => r.end)), pool = state.reelPlan.filter(p => p.type === '숙제' && !p.shot && !assigned.has('plan:' + p.row));
     const back = el(`<div class="cell hw-pool"><h4>숙제 리스트 · 영상 기획 <small>${pool.length}개 · 위로 끌어 올리거나 '배치'를 누르세요</small></h4>
-      <form class="hw-new"><input name="title" placeholder="새 숙제 영상 제목 (영상 기획에 '숙제'로 추가돼요)" maxlength="200" aria-label="새 숙제 영상 제목" required><select name="kind" aria-label="타겟팅"><option>국내</option><option>영어</option></select><button class="primary">숙제 추가</button></form>
+      <form class="hw-new"><input name="title" placeholder="새 숙제 영상 제목 (영상 기획에 '숙제'로 추가돼요)" maxlength="200" aria-label="새 숙제 영상 제목" required><select name="kind" aria-label="타겟팅"><option value="국내">국내</option><option value="영어">글로벌</option></select><button class="primary">숙제 추가</button></form>
       <p class="hw-how">콘텐츠 스튜디오 → 영상 기획에서 <b>방식</b>을 「숙제」로 고른 영상(아직 촬영·업로드 전)도 여기에 모여요.</p></div>`);
     back.querySelector('.hw-new').onsubmit = async e => { e.preventDefault(); const f = e.target, btn = f.querySelector('button'); btn.disabled = true;
       try { const j = await api.post({ action: 'reelsAdd', title: f.title.value.trim(), kind: f.kind.value, type: '숙제' }); if (!j.row) throw new Error('기획 행을 찾지 못했습니다');
         state.reelPlan.push({ row: j.row, title: f.title.value.trim(), kind: f.kind.value, type: '숙제', shot: false, ref: '' }); cacheSet('reelsPlan', state.reelPlan); toast('영상 기획에 숙제로 추가했어요. 위로 끌어 올리거나 「배치」를 누르세요'); renderReport(); }
       catch (err) { toast('추가하지 못했어요: ' + err.message); btn.disabled = false; } };
     pool.forEach(p => {
-      const it = el(`<div class="hw-item" draggable="true"><span class="drag" aria-hidden="true">${icon('drag', 16)}</span><a class="tx" target="_blank" rel="noopener"></a><small class="hw-kind">${esc(p.kind || '국내')}</small><button type="button" class="hw-assign">배치</button></div>`);
+      const it = el(`<div class="hw-item" draggable="true"><span class="drag" aria-hidden="true">${icon('drag', 16)}</span><a class="tx" target="_blank" rel="noopener"></a><small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small><button type="button" class="hw-assign">배치</button></div>`);
       const a = it.querySelector('a'); a.textContent = p.title; a.href = planLink(p.row, p.ref);
       it.ondragstart = e => { e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging');
       it.querySelector('.hw-assign').onclick = () => assignHomework(p, colOf(p));
@@ -938,13 +964,22 @@
     if (!pool.length) back.append(el('<p class="muted">배치할 숙제가 없습니다.</p>'));
     hw.append(back);
     cards.dhw = sec('원장님 숙제', hw);
-    // 미배치 레퍼런스: 자동 수집한 링크가 먼저 모이는 곳. 숙제·릴스 촬영 리스트·미스타전 촬영으로 골라 보낸다
-    const refs = state.reelPlan.filter(p => p.type === '미배치' && !p.shot), rb = el(`<div class="ref-pool"><p class="hw-how">인스타 레퍼런스방에서 모은 링크예요. 숙제 칸으로 끌어 놓거나 버튼으로 배치하세요.</p></div>`);
+    // 미배치 레퍼런스: 자동 수집한 링크가 먼저 모이는 곳. 숙제·내부 촬영 리스트로 보내거나 기각(여러 개 골라 한 번에도)
+    const refs = state.reelPlan.filter(p => p.type === '미배치' && !p.shot), picked = state.refPick || (state.refPick = new Set());
+    [...picked].forEach(r => { if (!refs.some(p => p.row === r)) picked.delete(r); });
+    const rb = el(`<div class="ref-pool"><p class="hw-how">인스타 레퍼런스방에서 모은 링크예요. 제목을 누르면 영상이 떠요. 숙제 칸으로 끌어 놓거나 버튼으로 배치하세요.</p></div>`);
+    if (refs.length) {
+      const bar = el(`<div class="ref-bulk"><label><input type="checkbox" class="ref-all"${picked.size === refs.length ? ' checked' : ''}> 전체 선택</label><span class="ref-n">${picked.size ? picked.size + '개 선택' : ''}</span><span class="ref-acts"${picked.size ? '' : ' hidden'}><button type="button" data-t="숙제">숙제</button><button type="button" data-t="릴스촬영">내부 촬영</button><button type="button" data-t="기각" class="ref-no">기각</button></span></div>`);
+      bar.querySelector('.ref-all').onchange = e => { picked.clear(); if (e.target.checked) refs.forEach(p => picked.add(p.row)); renderReport(); };
+      bar.querySelectorAll('[data-t]').forEach(b => b.onclick = () => placeRefs(refs.filter(p => picked.has(p.row)), b.dataset.t, colOf));
+      rb.append(bar);
+    }
     refs.forEach(p => {
-      const it = el(`<div class="hw-item ref-item" draggable="true"><span class="drag" aria-hidden="true">${icon('drag', 16)}</span><a class="tx" target="_blank" rel="noopener"></a><small class="hw-kind">${esc(p.kind || '국내')}</small><span class="ref-acts"><button type="button" data-t="숙제">숙제</button><button type="button" data-t="릴스촬영">릴스 촬영</button><button type="button" data-t="내부촬영">미스타전</button><button type="button" data-t="기각" class="ref-no" aria-label="기각">${icon('x', 14)}</button></span></div>`);
+      const it = el(`<div class="hw-item ref-item" draggable="true"><input type="checkbox" class="ref-pick" aria-label="선택"${picked.has(p.row) ? ' checked' : ''}><span class="drag" aria-hidden="true">${icon('drag', 16)}</span><a class="tx" target="_blank" rel="noopener"></a><small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small><span class="ref-acts"><button type="button" data-t="숙제">숙제</button><button type="button" data-t="릴스촬영">내부 촬영</button><button type="button" data-t="기각" class="ref-no">기각</button></span></div>`);
       const a = it.querySelector('a'); a.textContent = p.title; a.href = planLink(p.row, p.ref);
+      it.querySelector('.ref-pick').onchange = e => { e.target.checked ? picked.add(p.row) : picked.delete(p.row); renderReport(); };
       it.ondragstart = e => { e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging');
-      it.querySelectorAll('[data-t]').forEach(b => b.onclick = () => placeRef(p, b.dataset.t, colOf(p)));
+      it.querySelectorAll('[data-t]').forEach(b => b.onclick = () => placeRefs([p], b.dataset.t, colOf));
       rb.append(it);
     });
     if (!refs.length) rb.append(el('<p class="muted">새로 들어온 레퍼런스가 없습니다.</p>'));
