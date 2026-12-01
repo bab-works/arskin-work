@@ -892,6 +892,16 @@
   }
   // 미배치 레퍼런스 배치: 숙제(오늘 원장님 영상숙제로) / 릴스촬영(원장님 내부 촬영 리스트에 링크와 함께) / 기각. 누르는 즉시 목록에서 빼서 여러 번 눌러도 한 번만
   const kindLabel = k => k === '영어' ? '글로벌' : '국내';
+  // 별명: 제목 자리에서 바로 고치고 Enter 로 저장(영상 기획 시트의 영상 리스트 제목도 바뀜)
+  function renameRef(p, a) {
+    const inp = el(`<input class="ref-name-in" maxlength="200" aria-label="별명">`); inp.value = p.title; a.replaceWith(inp); inp.focus(); inp.select();
+    let done = false; const finish = async ok => { if (done) return; done = true; const v = inp.value.trim();
+      if (!ok || !v || v === p.title) return renderReport();
+      const prev = p.title; p.title = v; renderReport();
+      try { await api.post({ action: 'reelsTitle', row: p.row, title: v }); cacheSet('reelsPlan', state.reelPlan); toast('별명을 붙였습니다'); } catch (e) { p.title = prev; renderReport(); toast('저장하지 못했어요: ' + e.message); } };
+    inp.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); finish(true); } if (e.key === 'Escape') finish(false); };
+    inp.onblur = () => finish(true);
+  }
   async function placeRefs(list, t, colOf) {
     list = list.filter(p => !p._busy && p.type === '미배치'); if (!list.length) return;
     if (t === '기각' && !await ask(list.length > 1 ? `${list.length}개` : `"${list[0].title}"`, { title: '레퍼런스를 기각할까요?', ok: '기각', danger: true })) return;
@@ -965,25 +975,31 @@
     hw.append(back);
     cards.dhw = sec('원장님 숙제', hw);
     // 미배치 레퍼런스: 자동 수집한 링크가 먼저 모이는 곳. 숙제·내부 촬영 리스트로 보내거나 기각(여러 개 골라 한 번에도)
-    const refs = state.reelPlan.filter(p => p.type === '미배치' && !p.shot), picked = state.refPick || (state.refPick = new Set());
+    const refs = state.reelPlan.filter(p => p.type === '미배치' && !p.shot), picked = state.refPick || (state.refPick = new Set()), selMode = !!state.refSelect;
     [...picked].forEach(r => { if (!refs.some(p => p.row === r)) picked.delete(r); });
-    const rb = el(`<div class="ref-pool"><p class="hw-how">인스타 레퍼런스방에서 모은 링크예요. 제목을 누르면 영상이 떠요. 숙제 칸으로 끌어 놓거나 버튼으로 배치하세요.</p></div>`);
-    if (refs.length) {
-      const bar = el(`<div class="ref-bulk"><label><input type="checkbox" class="ref-all"${picked.size === refs.length ? ' checked' : ''}> 전체 선택</label><span class="ref-n">${picked.size ? picked.size + '개 선택' : ''}</span><span class="ref-acts"${picked.size ? '' : ' hidden'}><button type="button" data-t="숙제">숙제</button><button type="button" data-t="릴스촬영">내부 촬영</button><button type="button" data-t="기각" class="ref-no">기각</button></span></div>`);
-      bar.querySelector('.ref-all').onchange = e => { picked.clear(); if (e.target.checked) refs.forEach(p => picked.add(p.row)); renderReport(); };
+    const rb = el(`<div class="ref-pool${selMode ? ' selecting' : ''}"><p class="hw-how">인스타 레퍼런스방에서 모은 링크예요. 제목을 누르면 영상이 떠요. ✎ 로 별명을 붙이고, 숙제 칸으로 끌어 놓거나 버튼으로 배치하세요.</p></div>`);
+    if (selMode && refs.length) {
+      const bar = el(`<div class="ref-bulk"><button type="button" class="ref-all">${picked.size === refs.length ? '전체 해제' : '전체 선택'}</button><span class="ref-n">${picked.size}개 선택</span><span class="ref-acts"><button type="button" data-t="숙제"${picked.size ? '' : ' disabled'}>숙제</button><button type="button" data-t="릴스촬영"${picked.size ? '' : ' disabled'}>내부 촬영</button><button type="button" data-t="기각" class="ref-no"${picked.size ? '' : ' disabled'}>기각</button></span></div>`);
+      bar.querySelector('.ref-all').onclick = () => { const all = picked.size === refs.length; picked.clear(); if (!all) refs.forEach(p => picked.add(p.row)); renderReport(); };
       bar.querySelectorAll('[data-t]').forEach(b => b.onclick = () => placeRefs(refs.filter(p => picked.has(p.row)), b.dataset.t, colOf));
       rb.append(bar);
     }
     refs.forEach(p => {
-      const it = el(`<div class="hw-item ref-item" draggable="true"><input type="checkbox" class="ref-pick" aria-label="선택"${picked.has(p.row) ? ' checked' : ''}><span class="drag" aria-hidden="true">${icon('drag', 16)}</span><a class="tx" target="_blank" rel="noopener"></a><small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small><span class="ref-acts"><button type="button" data-t="숙제">숙제</button><button type="button" data-t="릴스촬영">내부 촬영</button><button type="button" data-t="기각" class="ref-no">기각</button></span></div>`);
+      const on = picked.has(p.row), it = el(`<div class="hw-item ref-item${on ? ' picked' : ''}" draggable="${!selMode}">${selMode ? `<span class="ref-check" aria-hidden="true">${on ? '✓' : ''}</span>` : `<span class="drag" aria-hidden="true">${icon('drag', 16)}</span>`}<a class="tx" target="_blank" rel="noopener"></a>${selMode ? '' : '<button type="button" class="ref-rename" aria-label="별명 붙이기" title="별명 붙이기">✎</button>'}<small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small>${selMode ? '' : '<span class="ref-acts"><button type="button" data-t="숙제">숙제</button><button type="button" data-t="릴스촬영">내부 촬영</button><button type="button" data-t="기각" class="ref-no">기각</button></span>'}</div>`);
       const a = it.querySelector('a'); a.textContent = p.title; a.href = planLink(p.row, p.ref);
-      it.querySelector('.ref-pick').onchange = e => { e.target.checked ? picked.add(p.row) : picked.delete(p.row); renderReport(); };
-      it.ondragstart = e => { e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging');
-      it.querySelectorAll('[data-t]').forEach(b => b.onclick = () => placeRefs([p], b.dataset.t, colOf));
+      if (selMode) { it.setAttribute('role', 'checkbox'); it.setAttribute('aria-checked', String(on)); it.tabIndex = 0;
+        const toggle = e => { e.preventDefault(); on ? picked.delete(p.row) : picked.add(p.row); renderReport(); };
+        it.onclick = toggle; it.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') toggle(e); }; }
+      else {
+        it.ondragstart = e => { e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging');
+        it.querySelectorAll('[data-t]').forEach(b => b.onclick = () => placeRefs([p], b.dataset.t, colOf));
+        it.querySelector('.ref-rename').onclick = () => renameRef(p, a);
+      }
       rb.append(it);
     });
     if (!refs.length) rb.append(el('<p class="muted">새로 들어온 레퍼런스가 없습니다.</p>'));
     cards.dhwref = sec('미배치 레퍼런스', rb); cards.dhwref.querySelector('h3').insertAdjacentHTML('beforeend', ` <small class="sec-count">${refs.length}</small>`);
+    if (refs.length) { const sb = el(`<button type="button" class="ref-select${selMode ? ' on' : ''}" aria-pressed="${selMode}">${selMode ? '완료' : '선택'}</button>`); sb.onclick = () => { state.refSelect = !selMode; picked.clear(); renderReport(); }; cards.dhwref.querySelector('h3').append(sb); }
     const memo = sec('메모', textarea('memo', cellText(d, '메모', ''), v => setCellText(d, '메모', '', v), '메모')); memo.classList.add('memo-sec'); cards.dmemo = memo;
     Object.entries(cards).forEach(([k, n]) => { n.id = 'sec-' + k; });
     box.append(cardColumns(cards, { L: ['dprog', 'dlist', 'dfu'], R: ['dhwref', 'dhw', 'dmemo'] }));

@@ -79,6 +79,7 @@ function doPost_(e) {
   if (body.action === 'trashRestore') { var lk = LockService.getScriptLock(); lk.waitLock(10000); try { return json({ restored: trashRestore_(body.keys || []) }); } catch (err) { return json({ error: err.message }); } finally { lk.releaseLock(); } }
   if (body.action === 'reelsStep') { try { return json(reelsStep_(body.row, body.step, body.on === true)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsAdd') { try { return json(reelsAdd_(body.title, body.kind, body.type)); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'reelsTitle') { try { return json(reelsTitle_(body.row, body.title)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsType') { try { return json(reelsType_(body.row, body.type)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsReject') { try { return json({ ok: reelsShot_(body.row, '기각') }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsShot') { try { return json({ ok: reelsShot_(body.row, body.undo ? '' : undefined) }); } catch (err) { return json({ error: err.message }); } }
@@ -994,7 +995,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-01.2'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-01.3'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
@@ -1378,6 +1379,18 @@ function reelsType_(row, type) {
     var sh = contentPlanSheet(SpreadsheetApp.openById(CALENDAR_SS_ID));
     if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
     sh.getRange(row, 11).setValue(type); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+// 영상 기획 행의 제목(L열, 영상 리스트)만 바꾼다: 미배치 레퍼런스 별명 붙이기
+function reelsTitle_(row, title) {
+  row = Number(row); title = String(title || '').trim().slice(0, 200); if (!title) throw new Error('이름을 입력해 주세요');
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = contentPlanSheet(SpreadsheetApp.openById(CALENDAR_SS_ID));
+    if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
+    sh.getRange(row, 12).setValue(/^=/.test(title) ? "'" + title : title); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
