@@ -236,17 +236,32 @@
   function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
 
   const CAT_RE = /^[^\p{L}(]*?(\p{L}[^\s()]{0,11})\)\s*/u; // '(화)' 같은 날짜 괄호는 태그로 보지 않음 // 앞 장식 기호 + 12자 이내 분류 + ')'
-  // 원장님 숙제 한 줄: 상태 · 제목(레퍼런스 링크) · 오른쪽 연회색 'MM/DD 완료'
+  // 원장님 숙제 한 줄: 내부 촬영 리스트와 같은 방식(제목 바로 고치기 · 🔗 링크 · 완료일 · ⋯ 메뉴). 영상 기획과 연결된 숙제는 촬영 표시도 같이
   function hwRow(r) {
     const plan = String(r.end).startsWith('plan:') ? String(r.end).slice(5) : '', p = state.reelPlan.find(x => String(x.row) === plan);
+    if (!r.start && /^https?:/.test(p?.ref || '')) r.start = p.ref; // 기획 시트 레퍼런스를 링크로(고치면 이 행에 저장)
+    const setSt = code => { const was = isDone(r); setStatus(r, code); if (plan && was !== (code === 'done')) homeworkShot({ row: plan, title: r.text, ref: p?.ref || '' }, code === 'done'); };
     const row = el(`<div class="row hw-row${isDone(r) ? ' done' : ''}" data-id="${esc(r.id)}"></div>`);
-    row.append(dragHandle(r), statusButton(r, code => { const was = isDone(r); setStatus(r, code); if (plan && was !== (code === 'done')) homeworkShot({ row: plan, title: r.text, ref: p?.ref || '' }, code === 'done'); }));
-    if (plan) { const a = el('<a class="tx hw-link" target="_blank" rel="noopener" title="레퍼런스 열기"></a>'); a.textContent = r.text; a.href = planLink(plan, p?.ref); row.append(a); }
-    else { const tx = el('<div class="tx" contenteditable="plaintext-only"></div>'); tx.textContent = r.text; tx.onblur = () => { const v = tx.textContent.trim(); if (v && v !== r.text) updateRow(r, { text: v }); }; row.append(tx); }
-    row.append(linkBtn(r, 'start')); // 영상 링크(아이콘 누르면 새 탭)
-    if (isDone(r)) row.append(el(`<small class="hw-done">${(r.completed || r.date).slice(5).replace('-', '/')} 완료</small>`));
-    const del = el(`<button class="del" title="삭제" aria-label="삭제">${icon('x', 14)}</button>`); del.onclick = () => { deleteRow(r); render(); }; row.append(del);
+    row.append(dragHandle(r), statusButton(r, setSt));
+    row.append(editTitle(r.text, v => updateRow(r, { text: v })), linkBtn(r, 'start'));
+    if (isDone(r)) row.append(doneDate(r));
+    const del = el(`<button class="del" title="메뉴" aria-label="업무 메뉴: 상태 변경, 삭제" aria-haspopup="menu">${icon('more', 18)}</button>`);
+    del.onclick = () => statusMenu(del, statusCode(r.status), setSt, () => { deleteRow(r); render(); }); row.append(del);
     return row;
+  }
+  // 제목 바로 고치기(내부 촬영 리스트와 같은 방식): 누르면 편집, Enter 저장, Esc 취소
+  function editTitle(text, save, opts = {}) {
+    const tx = el('<div class="tx" contenteditable="plaintext-only"></div>'); tx.textContent = text;
+    if (opts.selectAll) tx.onfocus = () => requestAnimationFrame(() => getSelection().selectAllChildren(tx));
+    tx.onblur = () => { const v = tx.textContent.trim(); if (!v) { tx.textContent = text; return; } if (v !== text) { text = v; save(v); } };
+    tx.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); tx.blur(); } if (e.key === 'Escape') { tx.textContent = text; tx.blur(); } };
+    tx.ondragstart = e => e.preventDefault();
+    return tx;
+  }
+  function doneDate(r) {
+    const c = String(r.completed || r.date).slice(0, 10), dd = el(`<label class="done-date" title="완료일 수정">${c.slice(5).replace('-', '/')}<input type="date" value="${c}" max="${todayKst()}" aria-label="완료일 수정"></label>`);
+    dd.querySelector('input').onchange = e => { const v = e.target.value; if (!v) return; updateRow(r, { completed: v }); toast(`완료일을 ${v.slice(5).replace('-', '/')}로 바꿨습니다`); render(); loadDone(); };
+    return dd;
   }
   // '분류) 내용' → 칩 + 내용 (업무 행·팔로업 프로젝트 제목 공통)
   function paintCat(r, chip, tx) { const m0 = r.text.match(CAT_RE), m = m0 && !state.deletedTags.some(t => t.tag === m0[1]) ? m0 : null, rest = m && r.text.slice(m[0].length); chip.hidden = !rest; if (m) chip.dataset.tag = m[1]; chip.textContent = rest ? tagLabel(m[1]) : ''; chip.style.cssText = rest ? tagStyle(m[1]) : ''; chip.title = rest ? (state.tags[m[1]]?.desc || '') : ''; tx.textContent = rest || r.text; }
@@ -295,7 +310,7 @@
     const del = opts.noStatus ? el(`<button class="del" title="삭제" aria-label="삭제">${icon('x', 14)}</button>`) : el(`<button class="del" title="메뉴" aria-label="업무 메뉴: 상태 변경, 삭제" aria-haspopup="menu">${icon('more', 18)}</button>`);
     del.onclick = () => opts.noStatus ? (deleteRow(r), render()) : statusMenu(del, statusCode(r.status), code => setStatus(r, code), () => { deleteRow(r); render(); }, r.section === '공통업무' ? [{ label: '↻ 반복 업무로 옮기기', run: () => { updateRow(r, { section: '공통반복' }); toast('반복 업무로 옮겼습니다'); render(); } }] : r.section === '공통반복' ? [{ label: '→ 변동 업무로 옮기기', run: () => { updateRow(r, { section: '공통업무' }); toast('변동 업무로 옮겼습니다'); render(); } }] : []);
     row.append(chip, tx);
-    if (r.section === '원장님리스트' && r.col === '릴스촬영') row.append(linkBtn(r)); // 촬영 레퍼런스 링크(아이콘 누르면 바로 열림)
+    if ((r.section === '원장님리스트' && r.col === '릴스촬영') || (isDirector() && (r.section === '팔로업' || String(r.section).startsWith('카드:')))) row.append(linkBtn(r)); // 영상 링크(🔗+ 넣기, 🔗 누르면 팝업)
     if (isDone(r) && !opts.noStatus && (isTaskSec(r.section) || r.section === '원장님리스트' || ['공통업무', '공통반복'].includes(r.section))) { // 완료일: 연한 회색, 눌러서 날짜 수정
       const c = String(r.completed || r.date).slice(0, 10), dd = el(`<label class="done-date" title="완료일 수정">${c.slice(5).replace('-', '/')}<input type="date" value="${c}" max="${todayKst()}" aria-label="완료일 수정"></label>`);
       dd.querySelector('input').onchange = e => { const v = e.target.value; if (!v) return; if (!r._who && v < r.date) return moveDoneTo(r, v); updateRow(r, { completed: v }); toast(`완료일을 ${v.slice(5).replace('-', '/')}로 바꿨습니다`); render(); loadDone(); };
@@ -892,15 +907,17 @@
   }
   // 미배치 레퍼런스 배치: 숙제(오늘 원장님 영상숙제로) / 릴스촬영(원장님 내부 촬영 리스트에 링크와 함께) / 기각. 누르는 즉시 목록에서 빼서 여러 번 눌러도 한 번만
   const kindLabel = k => k === '영어' ? '글로벌' : '국내';
-  // 별명: 제목 자리에서 바로 고치고 Enter 로 저장(영상 기획 시트의 영상 리스트 제목도 바뀜)
-  function renameRef(p, a) {
-    const inp = el(`<input class="ref-name-in" maxlength="200" aria-label="별명">`); inp.placeholder = `별명 입력 (지금: ${p.title})`; a.replaceWith(inp); inp.focus(); // 빈 칸에서 시작: 쓰고 Enter 면 계정명 대신 별명
-    let done = false; const finish = async ok => { if (done) return; done = true; const v = inp.value.trim();
-      if (!ok || !v || v === p.title) return renderReport();
-      const prev = p.title; p.title = v; renderReport();
-      try { await api.post({ action: 'reelsTitle', row: p.row, title: v }); cacheSet('reelsPlan', state.reelPlan); toast('별명을 붙였습니다'); } catch (e) { p.title = prev; renderReport(); toast('저장하지 못했어요: ' + e.message); } };
-    inp.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); finish(true); } if (e.key === 'Escape') finish(false); };
-    inp.onblur = () => finish(true);
+  // 영상 기획 한 줄(숙제 리스트 · 미배치 레퍼런스): 내부 촬영 리스트와 같은 모양. 제목 바로 고치기(시트 제목도), 🔗 누르면 팝업, 끌어서 숙제 칸에 놓기
+  function planRow(p, extra = '', o = {}) {
+    const it = el(`<div class="row hw-item plan-row"${o.select ? '' : ' draggable="true"'}>${o.select ? '' : `<span class="drag" aria-hidden="true">${icon('drag', 16)}</span>`}</div>`);
+    if (o.select) { const t = el('<div class="tx"></div>'); t.textContent = p.title; it.append(t); }
+    else it.append(editTitle(p.title, async v => { const prev = p.title; p.title = v;
+      try { await api.post({ action: 'reelsTitle', row: p.row, title: v }); cacheSet('reelsPlan', state.reelPlan); toast('이름을 바꿨습니다'); } catch (e) { p.title = prev; renderReport(); toast('저장하지 못했어요: ' + e.message); } }, { selectAll: true }));
+    const link = /^https?:/.test(p.ref || '') ? p.ref : planLink(p.row, '');
+    it.append(el(`<span class="row-link"><a class="rl-open" href="${esc(link)}" target="_blank" rel="noopener" title="${esc(link)}" aria-label="${esc(p.title)} 링크 열기">${LINK_SVG}</a></span>`));
+    it.insertAdjacentHTML('beforeend', `<small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small>${extra}`);
+    if (!o.select) { it.ondragstart = e => { if (e.target.closest?.('.tx')) return e.preventDefault(); e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging'); }
+    return it;
   }
   async function placeRefs(list, t, colOf) {
     list = list.filter(p => !p._busy && p.type === '미배치'); if (!list.length) return;
@@ -965,9 +982,7 @@
         state.reelPlan.push({ row: j.row, title: f.title.value.trim(), kind: f.kind.value, type: '숙제', shot: false, ref: '' }); cacheSet('reelsPlan', state.reelPlan); toast('영상 기획에 숙제로 추가했어요. 위로 끌어 올리거나 「배치」를 누르세요'); renderReport(); }
       catch (err) { toast('추가하지 못했어요: ' + err.message); btn.disabled = false; } };
     pool.forEach(p => {
-      const it = el(`<div class="hw-item" draggable="true"><span class="drag" aria-hidden="true">${icon('drag', 16)}</span><a class="tx" target="_blank" rel="noopener"></a><small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small><button type="button" class="hw-assign">배치</button></div>`);
-      const a = it.querySelector('a'); a.textContent = p.title; a.href = planLink(p.row, p.ref);
-      it.ondragstart = e => { e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging');
+      const it = planRow(p, `<button type="button" class="hw-assign">배치</button>`);
       it.querySelector('.hw-assign').onclick = () => assignHomework(p, colOf(p));
       back.append(it);
     });
@@ -977,7 +992,7 @@
     // 미배치 레퍼런스: 자동 수집한 링크가 먼저 모이는 곳. 숙제·내부 촬영 리스트로 보내거나 기각(여러 개 골라 한 번에도)
     const refs = state.reelPlan.filter(p => p.type === '미배치' && !p.shot), picked = state.refPick || (state.refPick = new Set()), selMode = !!state.refSelect;
     [...picked].forEach(r => { if (!refs.some(p => p.row === r)) picked.delete(r); });
-    const rb = el(`<div class="ref-pool${selMode ? ' selecting' : ''}"><p class="hw-how">인스타 레퍼런스방에서 모은 링크예요. 제목을 누르면 영상이 떠요. ✎ 로 별명을 붙이고, 숙제 칸으로 끌어 놓거나 버튼으로 배치하세요.</p></div>`);
+    const rb = el(`<div class="ref-pool${selMode ? ' selecting' : ''}"><p class="hw-how">인스타 레퍼런스방에서 모은 링크예요. 제목을 눌러 별명으로 고치고(Enter), 🔗 를 누르면 영상이 떠요. 숙제 칸으로 끌어 놓거나 버튼으로 배치하세요.</p></div>`);
     if (selMode && refs.length) {
       const bar = el(`<div class="ref-bulk"><button type="button" class="ref-all">${picked.size === refs.length ? '전체 해제' : '전체 선택'}</button><span class="ref-n">${picked.size}개 선택</span><span class="ref-acts"><button type="button" data-t="숙제"${picked.size ? '' : ' disabled'}>숙제</button><button type="button" data-t="릴스촬영"${picked.size ? '' : ' disabled'}>내부 촬영</button><button type="button" data-t="기각" class="ref-no"${picked.size ? '' : ' disabled'}>기각</button></span></div>`);
       bar.querySelector('.ref-all').onclick = () => { const all = picked.size === refs.length; picked.clear(); if (!all) refs.forEach(p => picked.add(p.row)); renderReport(); };
@@ -985,16 +1000,12 @@
       rb.append(bar);
     }
     refs.forEach(p => {
-      const on = picked.has(p.row), it = el(`<div class="hw-item ref-item${on ? ' picked' : ''}" draggable="${!selMode}">${selMode ? `<span class="ref-check" aria-hidden="true">${on ? '✓' : ''}</span>` : `<span class="drag" aria-hidden="true">${icon('drag', 16)}</span>`}<a class="tx" target="_blank" rel="noopener"></a>${selMode ? '' : '<button type="button" class="ref-rename" aria-label="별명 붙이기" title="별명 붙이기">✎</button>'}<small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small>${selMode ? '' : '<span class="ref-acts"><button type="button" data-t="숙제">숙제</button><button type="button" data-t="릴스촬영">내부 촬영</button><button type="button" data-t="기각" class="ref-no">기각</button></span>'}</div>`);
-      const a = it.querySelector('a'); a.textContent = p.title; a.href = planLink(p.row, p.ref);
-      if (selMode) { it.setAttribute('role', 'checkbox'); it.setAttribute('aria-checked', String(on)); it.tabIndex = 0;
+      const on = picked.has(p.row), it = selMode ? planRow(p, '', { select: true }) : planRow(p, '<span class="ref-acts"><button type="button" data-t="숙제">숙제</button><button type="button" data-t="릴스촬영">내부 촬영</button><button type="button" data-t="기각" class="ref-no">기각</button></span>');
+      it.classList.add('ref-item'); it.classList.toggle('picked', on);
+      if (selMode) { it.prepend(el(`<span class="ref-check" aria-hidden="true">${on ? '✓' : ''}</span>`)); it.setAttribute('role', 'checkbox'); it.setAttribute('aria-checked', String(on)); it.tabIndex = 0;
         const toggle = e => { e.preventDefault(); on ? picked.delete(p.row) : picked.add(p.row); renderReport(); };
         it.onclick = toggle; it.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') toggle(e); }; }
-      else {
-        it.ondragstart = e => { e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging');
-        it.querySelectorAll('[data-t]').forEach(b => b.onclick = () => placeRefs([p], b.dataset.t, colOf));
-        it.querySelector('.ref-rename').onclick = () => renameRef(p, a);
-      }
+      else it.querySelectorAll('[data-t]').forEach(b => b.onclick = () => placeRefs([p], b.dataset.t, colOf));
       rb.append(it);
     });
     if (!refs.length) rb.append(el('<p class="muted">새로 들어온 레퍼런스가 없습니다.</p>'));
