@@ -1635,3 +1635,23 @@ html.is-dragging,html.is-dragging *{cursor:grabbing!important;user-select:none}
 .hw-item.dragging,.mm-item.dragging,[draggable].dragging{opacity:.4;outline:2px dashed var(--blue);outline-offset:-2px}
 .sc-drag-ghost{box-shadow:0 18px 40px rgba(0,27,55,.24),0 0 0 2px var(--blue)}
 @media (prefers-reduced-motion:reduce){.drag-ghost.lifted{animation:none;transform:none}.drop-ph,.card-ph{animation:none}}
+/* 릴스 업무: 한 줄에 '다음 단계' 하나만 눈에 띄게(힉의 법칙). 촬영 → 편집 → 업로드 진행 막대 */
+.row.reel .reel-steps,.row.reel.show-steps .reel-steps{display:flex!important;align-items:center;gap:0;margin-left:auto;flex:none}
+.row.reel .reel-steps .rs{min-height:24px;height:24px;min-width:0;width:auto;padding:0 9px;border-radius:999px;font-size:12px;line-height:1;font-weight:700;background:var(--grey100);color:#b0b8c1;border:1.5px solid transparent;white-space:nowrap}
+.row.reel .reel-steps .rs.on{background:#e6f6ee;color:#0a7a4a}
+.row.reel .reel-steps .rs.on:hover{background:#d3efe0}
+.row.reel .reel-steps .rs.next{background:var(--blue);color:#fff;box-shadow:0 2px 6px rgba(49,130,246,.35)}
+.row.reel .reel-steps .rs.next:hover{background:var(--blue-dark)}
+.row.reel .reel-steps .rs:disabled{opacity:1;cursor:default}
+.row.reel .reel-steps .rs-line{width:6px;height:2px;background:var(--grey200);flex:none}
+.row.reel .reel-steps .rs-line.on{background:#8fd3ae}
+.row.reel.done .reel-steps .rs.on{background:#0a7a4a;color:#fff}
+.row.reel .reel-rej{display:none;flex:none;min-height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;background:#ffe9ec;color:#d6304a}
+.row.reel.show-rej .reel-rej{display:inline-block}.row.reel .reel-rej:hover{background:#f04452;color:#fff}
+.row.reel .reel-more{min-width:28px;height:28px}
+@media (max-width:700px){.row.reel .reel-steps{width:100%;margin-left:44px}}
+.card-lift{animation:cardLift .16s cubic-bezier(.2,0,0,1) forwards;cursor:grabbing}
+@keyframes cardLift{to{transform:scale(1.02) rotate(-.8deg)}}
+@media (prefers-reduced-motion:reduce){.card-lift{animation:none}}
+.row.reel .reel-steps{display:flex!important;grid-template-columns:none}
+.row.reel .reel-steps .rs::after{display:none}

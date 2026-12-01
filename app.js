@@ -240,7 +240,7 @@
   function hwRow(r) {
     const plan = String(r.end).startsWith('plan:') ? String(r.end).slice(5) : '', p = state.reelPlan.find(x => String(x.row) === plan);
     if (!r.start && /^https?:/.test(p?.ref || '')) r.start = p.ref; // 기획 시트 레퍼런스를 링크로(고치면 이 행에 저장)
-    const setSt = code => { const was = isDone(r); setStatus(r, code); if (plan && was !== (code === 'done')) homeworkShot({ row: plan, title: r.text, ref: p?.ref || '' }, code === 'done'); };
+    const setSt = code => { const was = isDone(r); setStatus(r, code); if (was !== (code === 'done')) plan ? homeworkShot({ row: plan, title: r.text, ref: p?.ref || r.start || '' }, code === 'done') : reelShotSync(r, code === 'done'); };
     const row = el(`<div class="row hw-row${isDone(r) ? ' done' : ''}" data-id="${esc(r.id)}"></div>`);
     row.append(dragHandle(r), statusButton(r, setSt));
     row.append(editTitle(r.text, v => updateRow(r, { text: v })), linkBtn(r, 'start'));
@@ -382,7 +382,7 @@
       p.animate([{ transform: 'translate(-50%,-50%) scale(1) rotate(0)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy + 30}px)) scale(.6) rotate(${Math.random() * 540}deg)`, opacity: 0 }], { duration: 750 + Math.random() * 250, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => p.remove();
     }
   }
-  const setStatus = (r, code) => { if (code === 'done' && !isDone(r)) r._from = r.section; if (code === 'done' && !isDone(r) && (isTaskSec(r.section) || String(r.section).startsWith('원장님'))) shareDone(r); updateRow(r, { status: code, section: placeFor(r, code), completed: code === 'done' ? (isDone(r) && r.completed || todayKst()) : '' }); if (isTaskSec(r.section) || r.section.startsWith('공통') || r.section.startsWith('원장님')) holdSort(r.id); render(); if (code === 'done') { const b = document.querySelector(`.st[data-rid="${CSS.escape(r.id)}"]`); b?.classList.add('just-done'); confetti(b); } };
+  const setStatus = (r, code) => { if (r.section === '원장님리스트' && r.col === '릴스촬영' && isDone(r) !== (code === 'done')) reelShotSync(r, code === 'done'); if (code === 'done' && !isDone(r)) r._from = r.section; if (code === 'done' && !isDone(r) && (isTaskSec(r.section) || String(r.section).startsWith('원장님'))) shareDone(r); updateRow(r, { status: code, section: placeFor(r, code), completed: code === 'done' ? (isDone(r) && r.completed || todayKst()) : '' }); if (isTaskSec(r.section) || r.section.startsWith('공통') || r.section.startsWith('원장님')) holdSort(r.id); render(); if (code === 'done') { const b = document.querySelector(`.st[data-rid="${CSS.escape(r.id)}"]`); b?.classList.add('just-done'); confetti(b); } };
   const isProject = r => state.rows.some(x => x.section === '하위업무' && x.col === r.id && x.date === r.date); // 하위 업무가 1개 이상일 때만 프로젝트
   function progressOf(r) {
     const children = childrenOf(r), done = children.filter(isDone).length;
@@ -675,9 +675,12 @@
     const a = el(`<a class="tx reel-title" target="_blank" rel="noopener" title="영상 기획 열기"></a>`); a.href = reelLink(r); a.textContent = r.text; row.append(a);
     if (hw) row.append(el(`<span class="reel-hw${isDone(hw) ? ' ok' : ''}" title="원장님 워크시트 숙제">${isDone(hw) ? '원장님 촬영 완료' : '원장님 숙제'}</span>`));
     row.append(el(`<small class="reel-print">${steps.size ? REEL_STEPS.filter(x => steps.has(x)).join('·') + ' 완료' : ''}</small>`)); // 인쇄용 짧은 표시
-    const box = el('<div class="reel-steps" role="group" aria-label="진행 단계"></div>');
-    REEL_STEPS.forEach(st => {
-      const b = el(`<button type="button" aria-pressed="${steps.has(st)}">${st}</button>`);
+    // 힉의 법칙: 줄마다 눌러야 할 것은 '다음 단계' 하나만 파랗게. 끝낸 단계는 초록(눌러서 되돌리기), 그 뒤 단계는 잠김. 기각은 ⋯ 안에
+    const next = REEL_STEPS.find(x => !steps.has(x)), box = el('<div class="reel-steps" role="group" aria-label="진행 단계"></div>');
+    REEL_STEPS.forEach((st, i) => {
+      const on = steps.has(st), isNext = st === next, later = !on && !isNext;
+      if (i) box.append(el(`<i class="rs-line${on ? ' on' : ''}" aria-hidden="true"></i>`));
+      const b = el(`<button type="button" class="rs${on ? ' on' : ''}${isNext ? ' next' : ''}" aria-pressed="${on}"${later ? ' disabled' : ''} title="${on ? `${st} 완료 (누르면 되돌리기)` : isNext ? `${st} 완료로 표시` : `${next} 먼저 완료하세요`}">${on ? '✓ ' : ''}${st}</button>`);
       b.onclick = () => {
         let target = r;
         if (virtual) { const { id, ...rest } = r; target = addRow(rest); } // 처음 누를 때 오늘 행으로 저장
@@ -694,19 +697,16 @@
       };
       box.append(b);
     });
-    // 힉의 법칙: 줄마다 '다음 단계' 버튼 하나만 크게, 세 단계 버튼은 ⋯ 안에(고칠 때만)
-    const next = REEL_STEPS.find(x => !steps.has(x)), nb = el(`<button type="button" class="reel-next${next ? '' : ' fin'}">${next ? `${next} 완료` : '✓ 업로드까지 완료'}</button>`);
-    nb.onclick = () => { if (next) box.querySelectorAll('button')[REEL_STEPS.indexOf(next)].click(); else row.classList.toggle('show-steps'); };
-    const more = el('<button type="button" class="reel-more" aria-label="단계 고치기·기각" title="단계 고치기·기각">⋯</button>'); more.onclick = () => row.classList.toggle('show-steps');
-    const rej = el('<button type="button" class="reel-rej" title="기각: 내 목록에서 빼고 영상 기획에 기각 표시">기각</button>');
-    rej.onclick = async () => {
+    const more = el('<button type="button" class="reel-more" aria-label="더 보기: 기각" aria-expanded="false" title="기각">⋯</button>');
+    more.onclick = () => { const on = row.classList.toggle('show-rej'); more.setAttribute('aria-expanded', on); };
+    const rejB = el('<button type="button" class="reel-rej" title="기각: 내 목록에서 빼고 영상 기획에 기각 표시">기각</button>');
+    const rej = rejB.onclick = async () => {
       if (!(await ask(`"${r.text}"을(를) 기각할까요?`, { title: '릴스 기각', ok: '기각', danger: true }))) return;
       api.post({ action: 'reelsReject', row: String(r.col).slice(5) }).then(() => toast('기각했습니다')).catch(e => toast('기각 표시 실패: ' + e.message));
       state.reelPlan = state.reelPlan.filter(p => 'plan:' + p.row !== r.col);
       if (virtual) render(); else { deleteRows([r]); render(); }
     };
-    box.append(rej);
-    row.append(nb, more, box);
+    row.append(box, rejB, more);
     // 릴스 줄은 × 대신 '기각'으로 뺀다(모든 줄 폭을 같게). 지우기는 줄 선택 후 Delete 키로도 가능
     return row;
   }
@@ -755,12 +755,15 @@
     bi.onchange = fi.onchange = () => saveC({ border: bi.value, fill: fi.value });
     pick.querySelector('.card-reset').onclick = () => { saveC(null); renderReport(); };
     h.append(pick);
-    g.onpointerdown = e => { // 카드 끌어서 순서·칸 바꾸기
-      e.preventDefault(); const ph = el('<div class="card-ph"></div>'); ph.style.height = n.offsetHeight + 'px'; n.after(ph); n.classList.add('card-lift'); dragOn(true);
-      const move = ev => { n.style.transform = `translateY(${ev.clientY - e.clientY}px)`; n.hidden = true; const t = document.elementFromPoint(ev.clientX, ev.clientY); n.hidden = false;
-        const over = t?.closest('[data-card]'), col = t?.closest('.card-col');
-        if (over && over !== n) { const r = over.getBoundingClientRect(); over[ev.clientY < r.top + r.height / 2 ? 'before' : 'after'](ph); } else if (col && !over) col.append(ph); markZone(zoneOf(ph)); };
-      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); n.style.transform = ''; n.classList.remove('card-lift'); dragOn(false); markZone(null); ph.replaceWith(n);
+    g.onpointerdown = e => { // 카드 끌어서 순서·칸 바꾸기: 카드가 손을 따라 떠다니고(좌우 칸 포함), 들어갈 자리는 점선 칸으로
+      e.preventDefault(); const r0 = n.getBoundingClientRect(), dx = e.clientX - r0.left, dy = e.clientY - r0.top;
+      const ph = el('<div class="card-ph"></div>'); ph.style.height = r0.height + 'px'; n.after(ph);
+      Object.assign(n.style, { position: 'fixed', left: r0.left + 'px', top: r0.top + 'px', width: r0.width + 'px', zIndex: 90, pointerEvents: 'none' }); n.classList.add('card-lift'); dragOn(true);
+      const move = ev => { n.style.left = ev.clientX - dx + 'px'; n.style.top = ev.clientY - dy + 'px';
+        const t = document.elementFromPoint(ev.clientX, ev.clientY), over = t?.closest('[data-card]'), col = t?.closest('.card-col');
+        if (over && over !== n) { const r = over.getBoundingClientRect(); over[ev.clientY < r.top + r.height / 2 ? 'before' : 'after'](ph); } else if (col && !over) col.append(ph); markZone(zoneOf(ph));
+        if (ev.clientY < 80) scrollBy(0, -14); else if (ev.clientY > innerHeight - 80) scrollBy(0, 14); };
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); ['position', 'left', 'top', 'width', 'zIndex', 'pointerEvents', 'transform'].forEach(k => n.style[k] = ''); n.classList.remove('card-lift'); dragOn(false); markZone(null); ph.replaceWith(n);
         const cols = n.closest('.card-cols'); setPref('cardLayout', { L: [...cols.querySelectorAll('[data-c="L"] > [data-card]')].map(x => x.dataset.card), R: [...cols.querySelectorAll('[data-c="R"] > [data-card]')].map(x => x.dataset.card) }); };
       addEventListener('pointermove', move); addEventListener('pointerup', up);
     };
@@ -805,8 +808,11 @@
       groups.forEach((items, base) => {
         const tag = items[0].r.text.match(CAT_RE)?.[1], done = items.every(i => isDone(i.r));
         const g = el(`<div class="row reel reel-group${done ? ' done' : ''}"><span class="drag-spacer" aria-hidden="true"></span><span class="pst">${statusIcon(done ? 'done' : items.some(i => isDone(i.r)) ? 'doing' : 'todo')}</span>${tag ? `<span class="cat" data-tag="${esc(tag)}" style="${tagStyle(tag)}">${esc(tagLabel(tag))}</span>` : ''}<span class="tx">${esc(base)}</span><small class="reel-print">${REEL_STEPS.filter(st => items.some(i => i.step === st && isDone(i.r))).join('·')}${items.some(i => isDone(i.r)) ? ' 완료' : ''}</small><div class="reel-steps" role="group" aria-label="${esc(base)} 단계"></div></div>`);
-        REEL_STEPS.forEach(st => {
-          const it = items.find(i => i.step === st), b = el(`<button type="button" aria-pressed="${!!it && isDone(it.r)}"${it ? '' : ' disabled title="이 단계 업무가 없습니다"'}>${st}</button>`);
+        const nextSt = REEL_STEPS.find(st => { const it = items.find(i => i.step === st); return it && !isDone(it.r); });
+        REEL_STEPS.forEach((st, i) => {
+          const it = items.find(x => x.step === st), on = !!it && isDone(it.r);
+          if (i) g.querySelector('.reel-steps').append(el(`<i class="rs-line${on ? ' on' : ''}" aria-hidden="true"></i>`));
+          const b = el(`<button type="button" class="rs${on ? ' on' : ''}${st === nextSt ? ' next' : ''}" aria-pressed="${on}"${it ? '' : ' disabled title="이 단계 업무가 없습니다"'}>${on ? '✓ ' : ''}${st}</button>`);
           if (it) b.onclick = () => setStatus(it.r, isDone(it.r) ? 'todo' : 'done');
           g.querySelector('.reel-steps').append(b);
         });
@@ -930,7 +936,7 @@
         if (t === '기각') { await api.post({ action: 'reelsReject', row: p.row }); state.reelPlan = state.reelPlan.filter(x => x !== p); }
         else await api.post({ action: 'reelsType', row: p.row, type: t });
         if (t === '숙제') { p.type = '숙제'; assignHomework(p, colOf(p), true); }
-        if (t === '릴스촬영') addRow({ date: state.sel, section: '원장님리스트', col: '릴스촬영', text: p.title, status: 'todo', start: '', end: /^https?:/.test(p.ref || '') ? p.ref : '' });
+        if (t === '릴스촬영') addRow({ date: state.sel, section: '원장님리스트', col: '릴스촬영', text: p.title, status: 'todo', start: 'plan:' + p.row, end: /^https?:/.test(p.ref || '') ? p.ref : '' });
         ok++;
       } catch (e) { p.type = p._prev; toast(`"${p.title}" 배치하지 못했어요: ${e.message}`); }
       p._busy = false;
@@ -938,6 +944,19 @@
     cacheSet('reelsPlan', state.reelPlan);
     if (ok) toast(`${ok > 1 ? ok + '개를 ' : ''}${{ 기각: '기각했습니다', 릴스촬영: '내부 촬영 리스트에 넣었습니다', 숙제: '오늘 숙제로 배치했습니다' }[t]}`);
     render();
+  }
+  // 내부 촬영 리스트·숙제를 완료하면 미스타전 릴스 업무에 '촬영 완료'로 넘긴다. 영상 기획에 행이 없으면 먼저 만들고(plan:행) 이 행에 연결해 둔다
+  const reelSynced = new Set();
+  async function reelShotSync(r, on) {
+    const key = r.section === '원장님숙제' ? 'end' : 'start', link = r.section === '원장님숙제' ? r.start : r.end;
+    let plan = (String(r[key] || '').match(/^plan:(\d+)/) || [])[1];
+    reelSynced.add(r.id); while (r._syncing) await r._syncing; // 같은 행을 두 번 연결하지 않게(완료 직후 다시 그리기와 겹칠 때)
+    plan = (String(r[key] || '').match(/^plan:(\d+)/) || [])[1]; let release; r._syncing = new Promise(f => release = f);
+    try {
+      if (!plan) { if (!on) return; const j = await api.post({ action: 'reelsAdd', title: r.text, kind: r.col === '영어' ? '영어' : '국내', type: '내부촬영' }); if (!j.row) return; plan = String(j.row); updateRow(r, { [key]: 'plan:' + plan }); }
+      await homeworkShot({ row: plan, title: r.text, ref: /^https?:/.test(link || '') ? link : '' }, on);
+    } catch (e) { toast('미스타전 릴스 업무 연동 실패: ' + e.message); }
+    finally { r._syncing = null; release(); }
   }
   async function homeworkShot(p, on) {
     if ('shot' in p) p.shot = on; else { const x = state.reelPlan.find(y => String(y.row) === String(p.row)); if (x) x.shot = on; }
@@ -960,6 +979,8 @@
     const g = el('<div class="dir-lists dir-stack"></div>');
     DIR_COLS.forEach(([col, label]) => { const c = el(`<div class="cell"><h4>${esc(label)}</h4></div>`); c.append(itemList(d, '원장님리스트', col, { doneLast: true, defaultStatus: 'todo' })); g.append(c); });
     cards.dlist = sec('원장님 업무리스트업', g);
+    if (d === todayKst() && !readOnly()) state.rows.filter(r => r.date === d && isDone(r) && !reelSynced.has(r.id) && ((r.section === '원장님리스트' && r.col === '릴스촬영' && !String(r.start).startsWith('plan:')) || (r.section === '원장님숙제' && !String(r.end).startsWith('plan:'))))
+      .forEach(r => { reelSynced.add(r.id); reelShotSync(r, true); }); // 이미 완료해 둔 촬영도 미스타전 릴스 업무로
     cards.dfu = taskSection(d, { key: '팔로업', L: '팔로업 리스트' }); // 일간보고서와 같은 방식(하위 업무·진행률·메모)
     addCustomCards(d, cards);
     // 원장님 숙제: 위 = 그날 배치된 숙제(시트 행, 미완료는 다음 날로 이월) / 아래 = 영상 기획 '숙제' 전체 목록(끌어 올리거나 '배치')

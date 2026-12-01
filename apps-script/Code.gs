@@ -100,7 +100,7 @@ function doPost_(e) {
   var who = body.who;
   if (!sheetIdFor(who)) return json({ error: 'no sheet for ' + who });
   var writer = memberFor_(body.code);
-  var reelsSync = writer === DIRECTOR && body.action === 'upsert' && (body.rows || []).every(function (o) { return o.section === '릴스업무'; });
+  var reelsSync = body.action === 'upsert' && who === '전성환' && (body.rows || []).every(function (o) { return o.section === '릴스업무'; }); // 원장님 숙제·내부 촬영 완료 → 릴스 담당(미스타전) 릴스 업무에 촬영 표시(누구 계정에서든 릴스업무 행만)
   if (who !== writer && who !== '공통' && who !== DIRECTOR && !reelsSync) return json({ error: '다른 사람의 일일보고는 볼 수만 있습니다' });
   var lock = LockService.getScriptLock();
   lock.waitLock(30000); // 자동 생성·체험단 연동과 겹쳐도 기다렸다 저장
@@ -995,7 +995,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-01.3'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-01.4'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
