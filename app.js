@@ -1846,7 +1846,7 @@
     const c = cacheGet('boot'); if (c) applyBoot(c);
     try { const j = await api.get({ action: 'boot' }, c ? 8000 : 20000); boot.at = Date.now(); applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); if ('prefs' in j && syncPrefs(j.prefs)) return; }
     catch { if (!c) await api.get({ action: 'holidays' }).then(j => setHolidays(j.holidays)).catch(() => {}); loadDirector(); loadTags(); loadLeaves(); } // 옛 서버
-    paintDirBadge(); if (!loadDirector.checked) { loadDirector.checked = true; bossCheck(); } loadNotifs();
+    paintDirBadge(); if (!loadDirector.checked) { loadDirector.checked = true; bossCheck(); } loadNotifs(); if (!loadMyDay.started) { loadMyDay.started = true; loadMyDay(); }
     const mine = C.PEOPLE.find(p => p.name === state.dir.me && !p.director); // 접속한 사람의 일일보고를 먼저
     if (mine && !boot.moved && state.person !== mine.name && !isDirector()) { boot.moved = true; state.person = mine.name; state.rows = []; state.sel = null; renderPeople(); load(); }
     if (state.view === 'home') renderHome(); if (state.view === 'team') renderTeam();
@@ -2359,6 +2359,56 @@
     dlg.querySelector('button').onclick = () => dlg.close(); dlg.onclose = () => dlg.remove(); document.body.append(dlg); dlg.showModal();
   }
   // 화면 가운데 큰 확인 메시지(누르거나 3초 뒤 사라짐)
+  /* ---------- 일정 알림: 아침 오늘 일정 요약 · 30분 전 알림 · PC 알림 ---------- */
+  // 확인(또는 Enter·Space)을 눌러야 닫히는 알림 카드. 여러 개면 차례로
+  const alertQ = [];
+  function alertCard(title, lines = [], sub = '') {
+    alertQ.push({ title, lines, sub }); if (alertQ.length === 1) showAlert();
+  }
+  function showAlert() {
+    const a = alertQ[0]; if (!a) return;
+    const n = el(`<div class="al-wrap" role="alertdialog" aria-modal="true" aria-labelledby="alT"><div class="al-card"><h2 id="alT"></h2>${a.sub ? '<p class="al-sub"></p>' : ''}<ul class="al-list"></ul><button type="button" class="primary al-ok">확인 <small>Enter</small></button></div></div>`);
+    n.querySelector('h2').textContent = a.title; if (a.sub) n.querySelector('.al-sub').textContent = a.sub;
+    const ul = n.querySelector('.al-list'); a.lines.forEach(l => { const li = el('<li></li>'); if (l.time) li.append(el(`<b>${esc(l.time)}</b>`)); li.append(document.createTextNode(l.text)); if (l.hot) li.classList.add('hot'); ul.append(li); }); if (!a.lines.length) ul.remove();
+    const close = () => { removeEventListener('keydown', key, true); n.remove(); alertQ.shift(); showAlert(); };
+    const key = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    n.querySelector('.al-ok').onclick = close; addEventListener('keydown', key, true);
+    document.body.append(n); n.querySelector('.al-ok').focus();
+  }
+  // PC(운영체제) 알림: 처음 누르거나 키를 칠 때 한 번 허락을 묻는다
+  const pcOK = () => 'Notification' in window && Notification.permission === 'granted';
+  const askPC = () => { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); removeEventListener('pointerdown', askPC); removeEventListener('keydown', askPC); };
+  addEventListener('pointerdown', askPC); addEventListener('keydown', askPC);
+  function pcNotify(body, tag) {
+    if (!pcOK()) return;
+    try { const n = new Notification(`${disp(state.dir.me || '') || '아르스킨'}에게 알림이 왔어요!`, { body, tag, icon: 'assets/arskin-icon.png', requireInteraction: true }); n.onclick = () => { focus(); n.close(); }; } catch {}
+  }
+  // 내 오늘 일정: 내 타임라인 블록 + 공용 캘린더의 시간 있는 일정(공용·내 것)
+  const REM = { day: '', evs: [] }, remSeen = () => { try { return JSON.parse(localStorage.remSeen || '{}'); } catch { return {}; } }, remMark = (k) => { const m = remSeen(); const d = todayKst(); Object.keys(m).forEach(x => { if (!x.startsWith(d)) delete m[x]; }); m[d + '|' + k] = 1; try { localStorage.remSeen = JSON.stringify(m); } catch {} };
+  async function loadMyDay() {
+    const me = state.dir.me, d = todayKst(); if (!me || state.revOnly || !C.PEOPLE.some(p => p.name === me)) return;
+    try {
+      const dir = me === DIRECTOR_WHO, [mine, sh] = await Promise.all([api.get({ who: me, from: d, to: d }), dir ? Promise.resolve({ rows: [] }) : api.get({ who: SHARED, from: d, to: d })]);
+      const evs = [...(mine.rows || []).filter(r => r.date === d && (r.section === '타임라인' || r.section === '원장님일정') && r.start),
+        ...(sh.rows || []).filter(r => r.date === d && r.section === '일정' && r.start && (!r.col || r.col === '공용' || r.col === me))]
+        .filter(r => isFinite(toMin(r.start)) && !isDone(r)).map(r => ({ k: r.id, start: r.start, end: r.end, text: String(r.text).replace(/\s*\n\s*/g, ' / ') }));
+      const seenT = new Set(); REM.evs = evs.filter(e => { const t = e.start + e.text.replace(/\s/g, ''); if (seenT.has(t)) return false; seenT.add(t); return true; }).sort((a, b) => toMin(a.start) - toMin(b.start)); REM.day = d;
+      // 아침 한 번: 오늘 일정 요약(체험단·리얼모델 강조)
+      const k0 = new Date(Date.now() + 9 * 36e5), now0 = k0.getUTCHours() * 60 + k0.getUTCMinutes(), up = REM.evs.filter(e => toMin(e.end || e.start) > now0);
+      if (!remSeen()[d + '|morning'] && up.length) { remMark('morning');
+        alertCard(`오늘 ${up.length < REM.evs.length ? '남은 ' : ''}일정 ${up.length}건`, up.map(e => ({ time: e.start + (e.end ? '~' + e.end : ''), text: e.text, hot: /체험단|리얼모델/.test(e.text) })), '일정 30분 전에 다시 알려 드려요');
+        pcNotify(`오늘 일정 ${up.length}건 · ${up.slice(0, 3).map(e => e.start + ' ' + e.text).join(' / ')}`, 'morning-' + d); }
+      checkRem();
+    } catch {}
+  }
+  function checkRem() {
+    if (REM.day !== todayKst()) return;
+    const k = new Date(Date.now() + 9 * 36e5), now = k.getUTCHours() * 60 + k.getUTCMinutes(), seen = remSeen();
+    REM.evs.forEach(e => { const left = toMin(e.start) - now; if (left > 30 || left < 0 || seen[REM.day + '|' + e.k + e.start]) return; remMark(e.k + e.start);
+      const msg = left >= 29 ? '30분 전입니다' : left > 0 ? `${left}분 전입니다` : '지금 시작합니다';
+      alertCard(`「${e.text}」 ${msg}`, [{ time: e.start + (e.end ? '~' + e.end : ''), text: e.text }]); pcNotify(`${e.start} ${e.text} · ${msg}`, 'rem-' + e.k); });
+  }
+  setInterval(checkRem, 30000); setInterval(loadMyDay, 5 * 60000); // 일정이 바뀌어도 5분 안에 반영
   function bigNotice(text) {
     document.querySelector('.big-notice')?.remove();
     const n = el(`<div class="big-notice" role="status" aria-live="assertive"><div>${esc(text)}</div></div>`);
@@ -2394,11 +2444,11 @@
       const dones = (j.items || []).filter(x => !x.read && x.kind === 'done'); // 동료 업무 완료 소식: 오른쪽 위에 잠깐 → 읽음
       if (dones.length) { dones.slice(0, 5).forEach((x, i) => setTimeout(() => peekDone(x), i * 1900)); api.post({ action: 'notifRead', ids: dones.map(x => x.id) }).catch(() => {}); dones.forEach(x => { x.read = 'shown'; }); }
       state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); if (document.querySelector('.bell-pop')) whenIdle('bellpop', paintBellPop);
-      if (loadNotifs.ready && fresh.length) { toast(`🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }
+      if (loadNotifs.ready && fresh.length) { fresh.filter(x => x.kind === 'req').slice(0, 3).forEach(x => pcNotify(`${reqLabel(x.from).replace(/님$/, '')}님이 업무를 요청했어요 · ${x.text}`, 'req-' + x.id)); toast(`🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }
       loadNotifs.ready = true;
     } catch {}
   }
-  setInterval(() => { if (!document.hidden) loadNotifs(); }, 30000); addEventListener('focus', () => loadNotifs());
+  setInterval(() => loadNotifs(), 30000); addEventListener('focus', () => loadNotifs()); // 창을 내려도 확인(PC 알림)
   function peekDone(x) { // 오른쪽 위에 1초 남짓 떴다가 사라지는 완료 소식
     const n = el(`<div class="done-peek" role="status"><b>✓ ${esc(reqLabel(x.from).replace(/님$/, ''))}님 완료</b><span>${esc(x.text.replace(CAT_RE, ''))}</span></div>`);
     document.body.append(n); requestAnimationFrame(() => n.classList.add('in')); setTimeout(() => { n.classList.remove('in'); setTimeout(() => n.remove(), 300); }, 1600);
