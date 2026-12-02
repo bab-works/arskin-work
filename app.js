@@ -1647,6 +1647,8 @@
     const h1 = cal.offsetHeight;
     cal.animate([{ height: h0 + 'px', overflow: 'hidden' }, { height: h1 + 'px', overflow: 'hidden' }], { duration: 320, easing: 'cubic-bezier(.2,0,0,1)' });
   }
+  const evMin = r => { const m = r.start ? toMin(r.start) : NaN; return isFinite(m) ? m : 1e9; }; // 시간순, 시간 없는 일정은 맨 아래
+  // 전체 = 마케팅 공용 일정만, 사람 이름 = 공용 + 그 사람 일정
   function renderShared() {
     const cal = $('sharedcal'), tasks = $('sharedtasks');
     if (!cal) return;
@@ -1696,7 +1698,7 @@
       };
       if (state.holidays[d] || dt.getDay() === 0) col.classList.add('holiday'); if (dt.getDay() === 6) col.classList.add('sat');
       { // 월간 보기의 앞뒤 달 날짜도 일정 표시
-        [...state.shared.filter(r => r.section === EV && r.date === d && (dir || !state.calWho || r.col === state.calWho || r.col === '공용')), ...(dir ? (state.mktEvents || []).filter(r => r.date === d) : [])].sort((a, b) => (a.start || '').localeCompare(b.start || '')).forEach(r => {
+        [...state.shared.filter(r => r.section === EV && r.date === d && (dir || !r.col || r.col === '공용' || r.col === state.calWho)), ...(dir ? (state.mktEvents || []).filter(r => r.date === d) : [])].sort((a, b) => evMin(a) - evMin(b) || (a.text || '').localeCompare(b.text || '', 'ko')).forEach(r => {
           const wrap = el(`<div class="sc-ev-wrap${isDone(r) ? ' done' : ''}${isExt(r) ? ' ext' : ''}"><input type="checkbox" aria-label="${esc(r.text)} 완료"${isDone(r) ? ' checked' : ''}><button class="sc-ev"><small>${esc(r.start || '시간 미정')}${r.end ? '–' + esc(r.end) : ''}${isExt(r) ? '<em class="ext-badge">외부</em>' : ''}${isInt(r) ? '<em class="int-badge">내부</em>' : ''}</small>${ruleOf(r) ? '<b class="rep" title="반복 일정" aria-label="반복 일정">↻</b>' : ''}<span>${esc(r.text)}</span></button></div>`);
           const ev = wrap.querySelector('.sc-ev'), ec = TL_COLORS[evColor(r)];
           if (dir && r._who === SHARED) wrap.classList.add('from-mkt'); if (ec) Object.assign(ev.style, { background: ec[0], color: ec[1] });
