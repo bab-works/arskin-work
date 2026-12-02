@@ -62,6 +62,7 @@ function doGet_(e) {
 function doPost(e) { try { return doPost_(e); } catch (err) { return json({ error: /lock|잠금|timed out/i.test(String(err)) ? '다른 저장이 진행 중이라 잠시 밀렸어요. 자동으로 다시 시도합니다.' : String(err.message || err), retry: true }); } }
 function doPost_(e) {
   var body = JSON.parse(e.postData.contents || '{}');
+  if (body.action === 'autoNotify') { try { return json(autoNotify_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴 완료 소식 → 키 주인의 알림 「완료 소식」 탭
   if (body.action === 'reelsRefAdd') { try { return json(reelsRefAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용: 단톡방 레퍼런스 → 영상 기획
   if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
@@ -996,7 +997,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-01.5'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-02.1'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
@@ -1408,4 +1409,12 @@ function reelsDelete_(row) {
     sh.getRange(row, 10, 1, 7).clearContent(); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
     return { ok: true };
   } finally { lock.releaseLock(); }
+}
+
+// 자동화 루틴이 끝났다는 소식: 키 주인(예: 전성환)의 🔔 알림 「완료 소식」 탭에 한 줄. POST {action:'autoNotify', key, text}
+function autoNotify_(b) {
+  var who = automationWho_(b.key); if (!who) throw new Error('unauthorized');
+  var text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (!text) throw new Error('text 가 비어 있습니다');
+  notifSheet_().appendRow(['A' + Date.now().toString(36), new Date().toISOString(), who, '자동수집', text, '', '', todayKst_(), 'done']);
+  return { ok: true };
 }
