@@ -288,6 +288,10 @@
     pop.style.left = Math.max(8, Math.min(innerWidth - 320, b.right - 300)) + 'px'; pop.style.top = (b.bottom + 6 + scrollY) + 'px';
     setTimeout(() => addEventListener('pointerdown', off, true), 0); inp.focus(); inp.select();
   }
+  // 직접 만든 카드 항목 반복: 열(col) 칸에 rep:d(매일) / rep:w(매주). 완료해도 다음 날·다음 주에 시작 전으로 다시 나온다(서버 생성)
+  const CARD_REP = { 'rep:d': '매일', 'rep:w': '매주' };
+  const repeatMenu = r => [['rep:d', '↻ 매일 반복'], ['rep:w', '↻ 매주 반복']].filter(([k]) => r.col !== k).map(([k, label]) => ({ label, run: () => { updateRow(r, { col: k }); toast(`${CARD_REP[k]} 반복으로 정했습니다`); render(); } }))
+    .concat(CARD_REP[r.col] ? [{ label: '반복 끄기', run: () => { updateRow(r, { col: '' }); toast('반복을 껐습니다'); render(); } }] : []);
   function itemRow(r, opts = {}) {
     if (NESTABLE.has(r.section) && isProject(r)) return projectCard(r);
     if (r.section === '릴스업무' && String(r.col).startsWith('plan:')) return reelRow(r);
@@ -308,8 +312,13 @@
       if (e.key === 'Escape') { tx.textContent = r.text; tx.blur(); } // 편집 취소
     };
     const del = opts.noStatus ? el(`<button class="del" title="삭제" aria-label="삭제">${icon('x', 14)}</button>`) : el(`<button class="del" title="메뉴" aria-label="업무 메뉴: 상태 변경, 삭제" aria-haspopup="menu">${icon('more', 18)}</button>`);
-    del.onclick = () => opts.noStatus ? (deleteRow(r), render()) : statusMenu(del, statusCode(r.status), code => setStatus(r, code), () => { deleteRow(r); render(); }, r.section === '공통업무' ? [{ label: '↻ 반복 업무로 옮기기', run: () => { updateRow(r, { section: '공통반복' }); toast('반복 업무로 옮겼습니다'); render(); } }] : r.section === '공통반복' ? [{ label: '→ 변동 업무로 옮기기', run: () => { updateRow(r, { section: '공통업무' }); toast('변동 업무로 옮겼습니다'); render(); } }] : []);
+    del.onclick = () => opts.noStatus ? (deleteRow(r), render()) : statusMenu(del, statusCode(r.status), code => setStatus(r, code), () => { deleteRow(r); render(); }, r.section === '공통업무' ? [{ label: '↻ 반복 업무로 옮기기', run: () => { updateRow(r, { section: '공통반복' }); toast('반복 업무로 옮겼습니다'); render(); } }] : r.section === '공통반복' ? [{ label: '→ 변동 업무로 옮기기', run: () => { updateRow(r, { section: '공통업무' }); toast('변동 업무로 옮겼습니다'); render(); } }] : String(r.section).startsWith('카드:') ? repeatMenu(r) : []);
     row.append(chip, tx);
+    if (String(r.section).startsWith('카드:')) { // 직접 만든 카드: 반복 표시 · 항목 메모(시작 칸에 저장, 링크는 종료 칸)
+      const rp = CARD_REP[r.col]; if (rp) row.append(el(`<span class="rep-badge" title="${rp} 반복: 다음 ${rp === '매일' ? '근무일' : '주'}에 시작 전으로 다시 나와요">↻ ${rp}</span>`));
+      const mb = el(`<button type="button" class="pc-memo${r.start ? ' has' : ''}" aria-haspopup="dialog" aria-label="${esc(r.text)} 메모${r.start ? ' 있음' : ''}" title="${esc(r.start || '메모')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg></button>`);
+      mb.onclick = e => { e.stopPropagation(); memoBubble(mb, r, readOnly(), 'start'); }; row.append(mb);
+    }
     if ((r.section === '원장님리스트' && r.col === '릴스촬영') || (isDirector() && (r.section === '팔로업' || String(r.section).startsWith('카드:')))) row.append(linkBtn(r)); // 영상 링크(🔗+ 넣기, 🔗 누르면 팝업)
     if (isDone(r) && !opts.noStatus && (isTaskSec(r.section) || r.section === '원장님리스트' || ['공통업무', '공통반복'].includes(r.section))) { // 완료일: 연한 회색, 눌러서 날짜 수정
       const c = String(r.completed || r.date).slice(0, 10), dd = el(`<label class="done-date" title="완료일 수정">${c.slice(5).replace('-', '/')}<input type="date" value="${c}" max="${todayKst()}" aria-label="완료일 수정"></label>`);
@@ -857,11 +866,11 @@
     pop.onsubmit = async e => { e.preventDefault(); try { const j = await api.post({ action: 'tagSave', tag: t, label: pop.label.value.trim(), color: pop.color.value || '', desc: pop.desc.value.trim() }); state.tags = Object.fromEntries((j.tags || []).map(x => [x.tag, x])); toast(`${t} 태그를 저장했습니다`); close(); render(); } catch (err) { toast(err.message); } };
     pop.querySelector('.tp-del').onclick = () => { close(); tagTrash('tagDelete', t); };
   }
-  function memoBubble(anchor, r, ro = false) {
+  function memoBubble(anchor, r, ro = false, key = 'end') {
     document.querySelector('.memo-bubble')?.remove();
     const b = anchor.getBoundingClientRect(), pop = el(`<div class="memo-bubble" role="dialog" aria-label="${esc(r.text)} 메모"><textarea rows="4" placeholder="이 항목 메모 (자동 저장)"></textarea><small>자동 저장 · Esc로 닫기</small></div>`);
-    const ta = pop.querySelector('textarea'); ta.value = r.end || ''; let t; if (ro) { ta.readOnly = true; pop.querySelector('small').textContent = '보기 전용 · 이 사람만 고칠 수 있어요'; }
-    const flush = () => { clearTimeout(t); const v = ta.value.trim(); if (!ro && v !== (r.end || '')) { updateRow(r, { end: v }); anchor.classList.toggle('has', !!v); anchor.title = v || '메모'; } };
+    const ta = pop.querySelector('textarea'); ta.value = r[key] || ''; let t; if (ro) { ta.readOnly = true; pop.querySelector('small').textContent = '보기 전용 · 이 사람만 고칠 수 있어요'; }
+    const flush = () => { clearTimeout(t); const v = ta.value.trim(); if (!ro && v !== (r[key] || '')) { updateRow(r, { [key]: v }); anchor.classList.toggle('has', !!v); anchor.title = v || '메모'; } };
     ta.oninput = () => { clearTimeout(t); t = setTimeout(flush, 700); };
     const close = () => { flush(); pop.remove(); removeEventListener('pointerdown', off, true); anchor.focus(); };
     const off = e => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
