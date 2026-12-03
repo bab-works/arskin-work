@@ -1682,3 +1682,7 @@ html.is-dragging,html.is-dragging *{cursor:grabbing!important;user-select:none}
 /* 제목 칸이 좁으면 메모·진행률은 다음 줄 오른쪽으로 내려서 제목 폭을 먼저 확보 */
 .pc-line{flex-wrap:wrap}.pc-line .project-title{flex:1 1 9em}.pc-line>.pc-memo{margin-left:auto}
 html.printing .pc-line{flex-wrap:nowrap}
+
+/* 첫 접속: 권한(boot)을 받기 전에는 메뉴 항목을 자리만 두고 숨김(보였다 사라지는 깜빡임 방지) */
+html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
+.empty-note .link-btn{background:none;border:0;padding:0 2px;color:var(--blue,#3182f6);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}

@@ -55,7 +55,7 @@ function doGet_(e) {
   if (p.action === 'content') { try { return json(contentData(p.fresh === '1')); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'calendar') return json({ grid: calendarGrid() });
   if (p.action === 'director') { try { return json({ tasks: directorList_(), me: memberFor_(p.code) }); } catch (err) { return json({ error: err.message }); } }
-  if (p.action === 'trash') { try { return json({ rows: trashList_(p.who) }); } catch (err) { return json({ error: err.message }); } }
+  if (p.action === 'trash') { try { if (readScope_(memberFor_(p.code), p.code, p.who) !== 'all') return json({ error: '권한이 없습니다' }); return json({ rows: trashList_(p.who) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'reelsPlan') { try { return json({ items: reelsPlan_() }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'leaves') { try { return json({ leaves: leaveList_() }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'jandiTest') { return json(jandiSend_('✅ 아르스킨 대시보드 잔디 연결 시험', (memberFor_(p.code) || '') + '님이 연결을 시험했습니다.')); }
@@ -70,7 +70,20 @@ function doGet_(e) {
   if (p.action === 'nudges') { try { return json({ nudges: memberFor_(p.code) === DIRECTOR ? nudgeList_(p.since) : [] }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'holidays') { try { return json({ holidays: holidays_(p.fresh === '1') }); } catch (err) { return json({ error: err.message }); } }
   if (!sheetIdFor(p.who)) return json({ error: 'no sheet for ' + p.who });
-  return json({ rows: listRows(p.who, p.from, p.to) });
+  var scope = readScope_(memberFor_(p.code), p.code, p.who);
+  if (!scope) return json({ error: '권한이 없습니다' });
+  var rows = listRows(p.who, p.from, p.to);
+  // 원장님: 마케터 보고서는 영상 기획과 연결된 릴스 업무 행만(숙제·촬영 완료 → 릴스 업무 연동에 필요), 나머지는 보이지 않게
+  if (scope === 'reels') rows = rows.filter(function (r) { return r.section === '릴스업무' && /^plan:\d+$/.test(r.col); });
+  return json({ rows: rows });
+}
+// 사람별 시트 조회 범위: 'all' | 'reels'(원장님이 마케터 시트를 볼 때) | ''(차단)
+function readScope_(me, code, who) {
+  if (!me) return '';
+  if (me === ADMIN || isAudit_(code) || who === me || who === '공통') return 'all';
+  if (me === DIRECTOR) return who === DIRECTOR ? 'all' : 'reels';
+  if (who !== DIRECTOR && denyFor_(me).indexOf('daily') >= 0) return ''; // 일간보고서 메뉴를 막은 계정: 남의 보고서 조회도 막는다
+  return 'all';
 }
 
 // 어떤 오류든 JSON으로 돌려준다(오류 페이지가 나가면 브라우저에는 'Failed to fetch'로만 보임)
@@ -81,6 +94,7 @@ function doPost_(e) {
   if (body.action === 'reelsRefAdd') { try { return json(reelsRefAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용: 단톡방 레퍼런스 → 영상 기획
   if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
+  if (isAudit_(body.code) && body.action === 'memo' && body.op === 'load') { try { return json(memoApply_(memoPeek_(memberFor_(body.code)), { op: 'load' }, new Date().toISOString())); } catch (err) { return json({ error: err.message }); } } // 검수: 메모 읽기만(폴더·파일을 새로 만들지 않음)
   if (isAudit_(body.code)) return json({ error: '검수용 코드는 읽기 전용이라 저장·수정할 수 없습니다' });
   if (body.action === 'feedback') { try { return json(feedback_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 건의·제보
   if (body.action === 'memo') { try { return json(memo_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 개인 메모장(본인 것만)
@@ -1173,6 +1187,12 @@ function memoDir_(me) {
   try { root = id ? DriveApp.getFolderById(id) : null; if (root && root.isTrashed()) root = null; } catch (e) { root = null; }
   if (!root) { root = DriveApp.createFolder('아르스킨 메모 (개인별)'); P.setProperty('MEMO_ROOT', root.getId()); }
   var it = root.getFoldersByName(me); return it.hasNext() ? it.next() : root.createFolder(me);
+}
+// 읽기 전용 메모 조회: 폴더·notes.json 이 없으면 만들지 않고 빈 메모를 돌려준다
+function memoPeek_(me) {
+  var empty = { folders: [], notes: [], trash: [] }, id = PropertiesService.getScriptProperties().getProperty('MEMO_ROOT'); if (!id || !me) return empty;
+  try { var root = DriveApp.getFolderById(id), it = root.getFoldersByName(me); if (!it.hasNext()) return empty;
+    var f = it.next().getFilesByName('notes.json'); return f.hasNext() ? JSON.parse(f.next().getBlob().getDataAsString() || '{}') : empty; } catch (e) { return empty; }
 }
 function memoSub_(dir, name) { var it = dir.getFoldersByName(name); return it.hasNext() ? it.next() : dir.createFolder(name); }
 function memoLoad_(me) {
