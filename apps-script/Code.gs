@@ -80,6 +80,7 @@ function doPost_(e) {
   if (body.action === 'trashRestore') { var lk = LockService.getScriptLock(); lk.waitLock(10000); try { return json({ restored: trashRestore_(body.keys || []) }); } catch (err) { return json({ error: err.message }); } finally { lk.releaseLock(); } }
   if (body.action === 'reelsStep') { try { return json(reelsStep_(body.row, body.step, body.on === true)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsAdd') { try { return json(reelsAdd_(body.title, body.kind, body.type)); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'planRename') { try { return json(planRename_(body.row, body.title, body.owner)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsDelete') { try { return json(reelsDelete_(body.row)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsTitle') { try { return json(reelsTitle_(body.row, body.title)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsType') { try { return json(reelsType_(body.row, body.type)); } catch (err) { return json({ error: err.message }); } }
@@ -990,6 +991,25 @@ function fillUploadLinks_() {
   var v = sh.getRange(4, 10, n, 7).getDisplayValues(), filled = 0;
   v.forEach(function (r, i) { if (String(r[4]).trim() && !String(r[6]).trim()) { var l = uploadLinkFor_(ss, String(r[4]).trim(), String(r[0]).trim()); if (l) { sh.getRange(i + 4, 16).setValue(l); filled++; } } });
   return filled;
+}
+// 영상 제목 바꾸기(워크시트·릴스 업무 어디서든): 영상 기획 시트 제목 + 같은 기획(plan:행)에 연결된 원장님·릴스 담당자 행의 제목을 함께
+function planRename_(row, title, owner) {
+  row = Number(row); title = String(title || '').trim().slice(0, 200);
+  if (!title) throw new Error('제목을 입력해 주세요');
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var ss = SpreadsheetApp.openById(CALENDAR_SS_ID), sh = contentPlanSheet(ss);
+    if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
+    sh.getRange(row, 12).setValue(/^=/.test(title) ? "'" + title : title); // L열 = 제목
+    var key = 'plan:' + row, n = 0, today = todayKst_(), from = shiftKst_(today, -62);
+    [DIRECTOR, String(owner || '')].filter(function (w, i, a) { return w && sheetIdFor(w) && a.indexOf(w) === i; }).forEach(function (who) {
+      listRows(who, from, shiftKst_(today, 31)).forEach(function (r) {
+        if ((r.col === key || r.start === key || r.end === key) && r.text !== title) { r.text = title; upsertRow(who, r); n++; }
+      });
+    });
+    SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    return { ok: true, rows: n };
+  } finally { lock.releaseLock(); }
 }
 // 릴스 업무에 직접 추가 → 영상 기획 시트 빈 행에 새 기획(방식: 내부촬영)으로 쓰고 행 번호를 돌려준다
 function reelsAdd_(title, kind, type) { // type: '숙제'(원장님 숙제 리스트로) 또는 기본 '내부촬영'

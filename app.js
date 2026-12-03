@@ -165,7 +165,13 @@
     }
     return r; // _who='공통' 이면 공통 시트
   }
-  function updateRow(r, patch) { const prev = Object.fromEntries(Object.keys(patch).map(k => [k, r[k]])); record('수정', () => { Object.assign(r, prev); save([r], r._who); }); Object.assign(r, patch); save([r], r._who); if ('text' in patch || 'section' in patch) trialTimeline(r); }
+  function updateRow(r, patch) { const prev = Object.fromEntries(Object.keys(patch).map(k => [k, r[k]])); record('수정', () => { Object.assign(r, prev); save([r], r._who); planRename(r); }); Object.assign(r, patch); save([r], r._who); if ('text' in patch || 'section' in patch) trialTimeline(r); if ('text' in patch && prev.text !== r.text) planRename(r); }
+  // 영상 기획(plan:행)과 연결된 행의 제목을 바꾸면 → 영상 기획 시트(콘텐츠 스튜디오) + 원장님 워크시트·릴스 담당자 보고서의 같은 영상 제목도 함께
+  function planRename(r) {
+    const plan = (['col', 'start', 'end'].map(k => String(r[k] || '').match(/^plan:(\d+)$/)).find(Boolean) || [])[1]; if (!plan || !String(r.text).trim()) return;
+    const title = String(r.text).trim(), p = (state.reelPlan || []).find(x => String(x.row) === plan); if (p) p.title = title;
+    api.post({ action: 'planRename', row: plan, title, owner: C.REELS_OWNER || '' }).then(() => { if (window.ContentHub?.invalidate) window.ContentHub.invalidate(); toast('콘텐츠 스튜디오·연결된 보고서의 영상 제목도 바꿨어요'); }).catch(e => toast('영상 기획 제목 반영 실패: ' + e.message));
+  }
   const deleteRow = r => deleteRows([r]);
   // 완료일을 앞 날짜로 고치면 그날 보고서로 옮긴다: 그날 같은 업무(원본id)가 있으면 그 행을 완료로, 이후 날짜로 이어진 사본은 지움(서버 휴지통 14일)
   // shortcut: Ctrl+Z 로는 되돌리지 않음(휴지통에서 복구), 필요해지면 undo 묶음에 넣기
