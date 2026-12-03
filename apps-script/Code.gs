@@ -21,7 +21,7 @@ var CALENDAR_TAB = '컨텐츠 캘린더';
 // 속성이 없으면 모든 요청을 거부한다(실패 시 차단).
 // 외부 AI 검수용 임시 코드: 코드 원문은 저장소에 두지 않고 SHA-256 해시만 둔다. 관리자 화면 전체를 '읽기만' 할 수 있고,
 // 만료 시각이 지나거나 ?action=auditEnd 로 종료하면(스크립트 속성 AUDIT_REVOKED) 더는 통하지 않는다.
-var AUDIT_ = { hash: '37ff12030a47183cb02b0d83c25b7e5b9f295c2debeb5d16fef5e3a456c3aaf9', until: '2026-12-05T15:00:00Z' };
+var AUDIT_ = { hash: '1d1a23e0568fc0ec048e368cd3cf89d4e06add0058ab53a8809dfb1205b57636', until: '2026-12-04T17:00:00Z' }; // 2차 검수용(12-05 02:00 KST 만료)
 function isAudit_(code) {
   if (!code || !AUDIT_.hash || new Date() > new Date(AUDIT_.until)) return false;
   if (PropertiesService.getScriptProperties().getProperty('AUDIT_REVOKED') === AUDIT_.hash) return false;
