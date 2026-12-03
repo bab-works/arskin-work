@@ -242,21 +242,31 @@ var CONTENT_SOURCES = [
   { ch: 'figo', sheet: 'Figo', col: 3, width: 6 },
   { ch: 'arskin', sheet: 'arskin_hongdae', col: 3, width: 6 },
   { ch: 'won', sheet: '블로그 업로드', col: 3, width: 4 },
-  { ch: 'jasa', sheet: '블로그 업로드', col: 9, width: 4 }
+  { ch: 'jasa', sheet: '블로그 업로드', col: 9, width: 4 },
+  { ch: 'tistory', sheet: '티스토리 업로드', col: 3, width: 4, optional: true } // 새로고침을 처음 누르면 탭이 생긴다
 ];
-// 콘텐츠 스튜디오 '새로고침' = 시트 새로고침: 네이버 블로그 새 글을 '블로그 업로드' 탭에 이어 붙인다(링크 기준 중복 없음)
+// 콘텐츠 스튜디오 '새로고침' = 시트 새로고침: 블로그 새 글(RSS)을 시트에 이어 붙인다(링크 기준 중복 없음)
+// 표 모양은 모두 같다: col-1=no. col=날짜 col+1=제목 col+2=링크 col+3=키워드, 4행부터 데이터
 var BLOG_SOURCES_ = [
-  { blogId: 'drhongadrian', col: 3 },   // 원개블: B=no. C=날짜 D=제목 E=링크 F=키워드
-  { blogId: 'arskin_hongdae', col: 9 }  // 자사블: H=no. I=날짜 J=제목 K=링크 L=키워드
+  { name: '원개블', rss: 'https://rss.blog.naver.com/drhongadrian.xml', sheet: '블로그 업로드', col: 3 },   // B~F
+  { name: '자사블', rss: 'https://rss.blog.naver.com/arskin_hongdae.xml', sheet: '블로그 업로드', col: 9 }, // H~L
+  { name: '티스토리', rss: 'https://ideas51659.tistory.com/rss', sheet: '티스토리 업로드', col: 3, kw: true, create: '티스토리(ideas51659) 업로드 현황' }
 ];
+function blogSheet_(ss, src) {
+  var sh = ss.getSheetByName(src.sheet); if (sh || !src.create) return sh;
+  sh = ss.insertSheet(src.sheet); // 처음 한 번: 블로그 업로드 탭과 같은 모양으로 만든다
+  sh.getRange(2, src.col - 1).setValue(src.create);
+  sh.getRange(3, src.col - 1, 1, 5).setValues([['no.', '날짜', '제목', '링크', '키워드']]);
+  sh.setFrozenRows(3); return sh;
+}
 function blogCrawl_() {
   var lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return { added: 0, busy: true };
   try {
-    var sh = SpreadsheetApp.openById(CALENDAR_SS_ID).getSheetByName('블로그 업로드'); if (!sh) throw new Error('블로그 업로드 탭이 없습니다');
-    var added = 0, errors = [];
+    var ss = SpreadsheetApp.openById(CALENDAR_SS_ID), added = 0, errors = [];
     BLOG_SOURCES_.forEach(function (src) {
       try {
-        var res = UrlFetchApp.fetch('https://rss.blog.naver.com/' + src.blogId + '.xml', { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+        var sh = blogSheet_(ss, src); if (!sh) throw new Error(src.sheet + ' 탭이 없습니다');
+        var res = UrlFetchApp.fetch(src.rss, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
         if (res.getResponseCode() !== 200) throw new Error('HTTP ' + res.getResponseCode());
         var items = XmlService.parse(res.getContentText()).getRootElement().getChild('channel').getChildren('item');
         var last = sh.getLastRow(), have = {}, lastRow = 3, lastNo = 0;
@@ -264,20 +274,22 @@ function blogCrawl_() {
           if (r[3]) { have[blogKey_(r[3])] = 1; lastRow = 4 + i; lastNo = Math.max(lastNo, +r[0] || 0); } });
         var fresh = items.map(function (it) {
           var link = String(it.getChildText('link') || '').split('?')[0];
-          return { key: blogKey_(link), link: link, title: String(it.getChildText('title') || '').trim(), date: new Date(it.getChildText('pubDate')) };
+          var kw = src.kw ? it.getChildren('category').map(function (c) { return c.getText().trim(); }).filter(String).join(', ') : '';
+          return { key: blogKey_(link), link: link, title: String(it.getChildText('title') || '').trim(), date: new Date(it.getChildText('pubDate')), kw: kw };
         }).filter(function (x) { return x.key && !have[x.key] && !isNaN(x.date); }).sort(function (a, b) { return a.date - b.date; });
         if (!fresh.length) return;
-        var rng = sh.getRange(lastRow + 1, src.col - 1, fresh.length, 4);
-        rng.setValues(fresh.map(function (x, i) { return [lastNo + i + 1, x.date, x.title, x.link]; }));
+        var w = src.kw ? 5 : 4; // 네이버 키워드 칸은 사람이 채우던 칸이라 비워 둔다
+        sh.getRange(lastRow + 1, src.col - 1, fresh.length, w).setValues(fresh.map(function (x, i) { var r = [lastNo + i + 1, x.date, x.title, x.link]; if (src.kw) r.push(x.kw); return r; }));
         sh.getRange(lastRow + 1, src.col, fresh.length, 1).setNumberFormat('yyyy. M. d');
         added += fresh.length;
-      } catch (e) { errors.push(src.blogId + ': ' + (e.message || e)); }
+      } catch (e) { errors.push(src.name + ': ' + (e.message || e)); }
     });
     if (added) CacheService.getScriptCache().remove('content-v3');
     return { added: added, errors: errors };
   } finally { lock.releaseLock(); }
 }
-function blogKey_(url) { var m = String(url || '').match(/blog\.naver\.com\/([\w-]+)\/(\d{6,20})/); return m ? m[1] + '/' + m[2] : ''; }
+// 같은 글인지: 네이버는 블로그id/글번호, 그 밖(티스토리 등)은 주소에서 ?·끝 / 를 뺀 것
+function blogKey_(url) { var s = String(url || '').trim(), m = s.match(/blog\.naver\.com\/([\w-]+)\/(\d{6,20})/); return m ? m[1] + '/' + m[2] : /^https?:\/\//.test(s) ? s.split(/[?#]/)[0].replace(/^http:/, 'https:').replace(/\/$/, '') : ''; }
 function contentData(fresh) {
   var blog = null; if (fresh) { try { blog = blogCrawl_(); } catch (e) { blog = { added: 0, errors: [String(e.message || e)] }; } }
   var instagram = instagramSync_(fresh);
@@ -287,6 +299,7 @@ function contentData(fresh) {
   var out = { updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), instagram: instagram };
   CONTENT_SOURCES.forEach(function(source) {
     var sh = ss.getSheetByName(source.sheet);
+    if (!sh && source.optional) { out[source.ch] = []; return; }
     if (!sh) throw new Error('시트 연결을 확인해 주세요: ' + source.sheet);
     var count = sh.getLastRow() - 3;
     out[source.ch] = count > 0 ? sh.getRange(4, source.col, count, source.width).getDisplayValues().filter(function(r) { return r[0] && r[2]; }) : [];

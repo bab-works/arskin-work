@@ -24,7 +24,8 @@ var CH = {
   figo:{name:'@figo_seoul', short:'Figo', m:'Figo', type:'ig'},
   arskin:{name:'@arskin_hongdae', short:'아르스킨', m:'Arskin', type:'ig'},
   won:{name:'원장 블로그', short:'원개블', m:'원개블', type:'blog'},
-  jasa:{name:'병원 블로그', short:'자사블', m:'자사블', type:'blog'}
+  jasa:{name:'병원 블로그', short:'자사블', m:'자사블', type:'blog'},
+  tistory:{name:'티스토리(ideas51659)', short:'티스토리', m:'티스토리', type:'blog'}
 };
 var ORDER = Object.keys(CH);
 var posts = [], filter = 'all', view = 'cal', cur, selId = null;
@@ -159,7 +160,7 @@ function showPost(id){
   var c = CH[p.ch], d = p.date, wd = '일월화수목금토'[d.getDay()];
   var list = visible(), idx = list.indexOf(p);
   var h = '<div class="p-head"><span class="badge"><i class="dot" style="background:var(--c-'+p.ch+')"></i>'+esc(c.name)+'</span>'+
-    '<h2>'+esc(p.title)+'</h2><dl><dt>발행일</dt><dd>'+d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일 ('+wd+')</dd><dt>채널</dt><dd>'+(c.type==='ig'?'인스타그램':'네이버 블로그')+'</dd><dt>유형</dt><dd>'+p.kind+'</dd></dl>';
+    '<h2>'+esc(p.title)+'</h2><dl><dt>발행일</dt><dd>'+d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일 ('+wd+')</dd><dt>채널</dt><dd>'+(c.type==='ig'?'인스타그램':p.ch==='tistory'?'티스토리':'네이버 블로그')+'</dd><dt>유형</dt><dd>'+p.kind+'</dd></dl>';
   if (c.type==='ig') {
     var rate = p.views && p.likes!=null ? ((p.likes+(p.comments||0))/p.views*100).toFixed(2)+'%' : '—';
     h += '<div class="stats"><div class="stat"><span>조회</span><b>'+fmt(p.views)+'</b></div><div class="stat"><span>좋아요</span><b>'+fmt(p.likes)+'</b></div><div class="stat"><span>댓글</span><b>'+fmt(p.comments)+'</b></div><div class="stat"><span>반응률</span><b>'+rate+'</b></div></div>';
@@ -366,7 +367,7 @@ function calendarFallback(grid) {
     if (cells.some(x => /^\d{1,2}$/.test(x.trim())) && cells.every(x => !x.trim() || /^\d{1,2}$/.test(x.trim()))) { days = cells; continue; }
     if (!days) continue;
     cells.forEach((cell, i) => { if (!days[i]) return; cell.split('\n').filter(x => x.trim()).forEach(text => {
-      const ch = /원개블/.test(text) ? 'won' : /자사블/.test(text) ? 'jasa' : /global/.test(text) ? 'global' : /figo/i.test(text) ? 'figo' : /arskin/.test(text) ? 'arskin' : 'hongzz';
+      const ch = /원개블/.test(text) ? 'won' : /자사블/.test(text) ? 'jasa' : /티스토리/.test(text) ? 'tistory' : /global/.test(text) ? 'global' : /figo/i.test(text) ? 'figo' : /arskin/.test(text) ? 'arskin' : 'hongzz';
       posts.push({ id: posts.length, ch, date: new Date(year, month - 1, +days[i]), title: text, url: sheetURL, kind: '발행 일정', likes: null, views: null, comments: null, kw: [], code: null });
     }); });
   }
