@@ -805,8 +805,8 @@
       render();
     };
     const lopts = { doneLast: true, defaultStatus: s.key === '변동업무' ? 'doing' : 'todo', onAdd };
-    // 미스타전 변동업무: 후순위(위) · 선순위(아래)로 나눠 드래그로 옮긴다
-    const split = s.key === '변동업무' && state.person === C.DEFAULT_PERSON;
+    // 마케터 모두의 변동업무: 후순위(위) · 선순위(아래)로 나눠 드래그로 옮긴다(원장님 제외)
+    const split = s.key === '변동업무' && !C.PEOPLE.find(p => p.name === state.person)?.director;
     const body = split ? (() => { const w = el('<div class="prio-split"></div>'); [['후순위', 'prio-low'], ['선순위', 'prio-high']].forEach(([c, cls]) => { const n = rowsFor(d, s.key, c).length; w.append(el(`<h4 class="prio-head ${cls}">${c} <small>${n}</small></h4>`), itemList(d, s.key, c, lopts)); }); return w; })() : itemList(d, s.key, undefined, lopts);
     const node = sec(s.L, body);
     node.id = 'sec-' + s.key; node.querySelector('h3').insertAdjacentHTML('beforeend', all.length ? ` <small class="sec-count">${done}/${all.length}</small>` : ''); if (!all.length) node.classList.add('sec-empty'); // 빈 카드는 0/0 대신 흐리게
