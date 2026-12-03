@@ -398,7 +398,7 @@ root.addEventListener('touchcancel', () => { touchY = null; pullDistance = 0; $(
 window.addEventListener('focus', () => { if (!host.closest('.hidden')) refresh(false, true); });
 window.document.addEventListener('visibilitychange', () => { if (!window.document.hidden && !host.closest('.hidden')) refresh(false, true); });
 setInterval(() => { if (!window.document.hidden && !host.closest('.hidden')) refresh(true, true); }, 60000);
-refresh(true);
+refresh(true, true); // 처음 열 때는 시트만 읽는다(블로그·Instagram 수집은 새로고침 버튼을 누를 때만 → 빨리 열림)
 function syncNavigation() { window.dispatchEvent(new CustomEvent('content-navigation', { detail: { view, available: ! $('v-ana').disabled } })); }
 syncNavigation();
 return { refresh, select: setView };
