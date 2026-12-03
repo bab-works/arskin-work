@@ -73,15 +73,13 @@ function doGet_(e) {
   var scope = readScope_(memberFor_(p.code), p.code, p.who);
   if (!scope) return json({ error: '권한이 없습니다' });
   var rows = listRows(p.who, p.from, p.to);
-  // 원장님: 마케터 보고서는 영상 기획과 연결된 릴스 업무 행만(숙제·촬영 완료 → 릴스 업무 연동에 필요), 나머지는 보이지 않게
-  if (scope === 'reels') rows = rows.filter(function (r) { return r.section === '릴스업무' && /^plan:\d+$/.test(r.col); });
   return json({ rows: rows });
 }
-// 사람별 시트 조회 범위: 'all' | 'reels'(원장님이 마케터 시트를 볼 때) | ''(차단)
+// 사람별 시트 조회 범위: 'all' | ''(차단). 원장님은 마케터 보고서를 모두 볼 수 있고, 쓰기는 doPost_에서 막는다(본인·공통·원장님 시트만)
 function readScope_(me, code, who) {
   if (!me) return '';
   if (me === ADMIN || isAudit_(code) || who === me || who === '공통') return 'all';
-  if (me === DIRECTOR) return who === DIRECTOR ? 'all' : 'reels';
+  if (me === DIRECTOR) return 'all';
   if (who !== DIRECTOR && denyFor_(me).indexOf('daily') >= 0) return ''; // 일간보고서 메뉴를 막은 계정: 남의 보고서 조회도 막는다
   return 'all';
 }
