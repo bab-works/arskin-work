@@ -80,6 +80,7 @@ function doPost_(e) {
   if (body.action === 'trashRestore') { var lk = LockService.getScriptLock(); lk.waitLock(10000); try { return json({ restored: trashRestore_(body.keys || []) }); } catch (err) { return json({ error: err.message }); } finally { lk.releaseLock(); } }
   if (body.action === 'reelsStep') { try { return json(reelsStep_(body.row, body.step, body.on === true)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsAdd') { try { return json(reelsAdd_(body.title, body.kind, body.type)); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'planRename') { try { return json(planRename_(body.row, body.title, body.owner)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsDelete') { try { return json(reelsDelete_(body.row)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsTitle') { try { return json(reelsTitle_(body.row, body.title)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsType') { try { return json(reelsType_(body.row, body.type)); } catch (err) { return json({ error: err.message }); } }
@@ -243,7 +244,42 @@ var CONTENT_SOURCES = [
   { ch: 'won', sheet: '블로그 업로드', col: 3, width: 4 },
   { ch: 'jasa', sheet: '블로그 업로드', col: 9, width: 4 }
 ];
+// 콘텐츠 스튜디오 '새로고침' = 시트 새로고침: 네이버 블로그 새 글을 '블로그 업로드' 탭에 이어 붙인다(링크 기준 중복 없음)
+var BLOG_SOURCES_ = [
+  { blogId: 'drhongadrian', col: 3 },   // 원개블: B=no. C=날짜 D=제목 E=링크 F=키워드
+  { blogId: 'arskin_hongdae', col: 9 }  // 자사블: H=no. I=날짜 J=제목 K=링크 L=키워드
+];
+function blogCrawl_() {
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return { added: 0, busy: true };
+  try {
+    var sh = SpreadsheetApp.openById(CALENDAR_SS_ID).getSheetByName('블로그 업로드'); if (!sh) throw new Error('블로그 업로드 탭이 없습니다');
+    var added = 0, errors = [];
+    BLOG_SOURCES_.forEach(function (src) {
+      try {
+        var res = UrlFetchApp.fetch('https://rss.blog.naver.com/' + src.blogId + '.xml', { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+        if (res.getResponseCode() !== 200) throw new Error('HTTP ' + res.getResponseCode());
+        var items = XmlService.parse(res.getContentText()).getRootElement().getChild('channel').getChildren('item');
+        var last = sh.getLastRow(), have = {}, lastRow = 3, lastNo = 0;
+        if (last >= 4) sh.getRange(4, src.col - 1, last - 3, 4).getDisplayValues().forEach(function (r, i) { // no.·날짜·제목·링크
+          if (r[3]) { have[blogKey_(r[3])] = 1; lastRow = 4 + i; lastNo = Math.max(lastNo, +r[0] || 0); } });
+        var fresh = items.map(function (it) {
+          var link = String(it.getChildText('link') || '').split('?')[0];
+          return { key: blogKey_(link), link: link, title: String(it.getChildText('title') || '').trim(), date: new Date(it.getChildText('pubDate')) };
+        }).filter(function (x) { return x.key && !have[x.key] && !isNaN(x.date); }).sort(function (a, b) { return a.date - b.date; });
+        if (!fresh.length) return;
+        var rng = sh.getRange(lastRow + 1, src.col - 1, fresh.length, 4);
+        rng.setValues(fresh.map(function (x, i) { return [lastNo + i + 1, x.date, x.title, x.link]; }));
+        sh.getRange(lastRow + 1, src.col, fresh.length, 1).setNumberFormat('yyyy. M. d');
+        added += fresh.length;
+      } catch (e) { errors.push(src.blogId + ': ' + (e.message || e)); }
+    });
+    if (added) CacheService.getScriptCache().remove('content-v3');
+    return { added: added, errors: errors };
+  } finally { lock.releaseLock(); }
+}
+function blogKey_(url) { var m = String(url || '').match(/blog\.naver\.com\/([\w-]+)\/(\d{6,20})/); return m ? m[1] + '/' + m[2] : ''; }
 function contentData(fresh) {
+  var blog = null; if (fresh) { try { blog = blogCrawl_(); } catch (e) { blog = { added: 0, errors: [String(e.message || e)] }; } }
   var instagram = instagramSync_(fresh);
   var cache = CacheService.getScriptCache(), hit = cache.get('content-v3');
   if (hit && !fresh) { var cached = JSON.parse(hit); cached.instagram = instagram; return cached; }
@@ -259,6 +295,7 @@ function contentData(fresh) {
   var payload = JSON.stringify(out);
   // Apps Script 캐시 항목 제한(100 KB)을 넘는 데이터는 캐시 없이 정상 반환합니다.
   if (Utilities.newBlob(payload).getBytes().length < 95000) cache.put('content-v3', payload, 30);
+  if (blog) out.blog = blog; // 이번 새로고침 결과만(캐시에는 넣지 않음)
   return out;
 }
 function contentPlanSheet(ss) {
@@ -955,6 +992,25 @@ function fillUploadLinks_() {
   v.forEach(function (r, i) { if (String(r[4]).trim() && !String(r[6]).trim()) { var l = uploadLinkFor_(ss, String(r[4]).trim(), String(r[0]).trim()); if (l) { sh.getRange(i + 4, 16).setValue(l); filled++; } } });
   return filled;
 }
+// 영상 제목 바꾸기(워크시트·릴스 업무 어디서든): 영상 기획 시트 제목 + 같은 기획(plan:행)에 연결된 원장님·릴스 담당자 행의 제목을 함께
+function planRename_(row, title, owner) {
+  row = Number(row); title = String(title || '').trim().slice(0, 200);
+  if (!title) throw new Error('제목을 입력해 주세요');
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var ss = SpreadsheetApp.openById(CALENDAR_SS_ID), sh = contentPlanSheet(ss);
+    if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
+    sh.getRange(row, 12).setValue(/^=/.test(title) ? "'" + title : title); // L열 = 제목
+    var key = 'plan:' + row, n = 0, today = todayKst_(), from = shiftKst_(today, -62);
+    [DIRECTOR, String(owner || '')].filter(function (w, i, a) { return w && sheetIdFor(w) && a.indexOf(w) === i; }).forEach(function (who) {
+      listRows(who, from, shiftKst_(today, 31)).forEach(function (r) {
+        if ((r.col === key || r.start === key || r.end === key) && r.text !== title) { r.text = title; upsertRow(who, r); n++; }
+      });
+    });
+    SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    return { ok: true, rows: n };
+  } finally { lock.releaseLock(); }
+}
 // 릴스 업무에 직접 추가 → 영상 기획 시트 빈 행에 새 기획(방식: 내부촬영)으로 쓰고 행 번호를 돌려준다
 function reelsAdd_(title, kind, type) { // type: '숙제'(원장님 숙제 리스트로) 또는 기본 '내부촬영'
   title = String(title || '').trim().slice(0, 200); if (!title) throw new Error('제목을 입력해 주세요');
@@ -1416,6 +1472,6 @@ function reelsDelete_(row) {
 function autoNotify_(b) {
   var who = automationWho_(b.key); if (!who) throw new Error('unauthorized');
   var text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (!text) throw new Error('text 가 비어 있습니다');
-  notifSheet_().appendRow(['A' + Date.now().toString(36), new Date().toISOString(), who, '자동수집', text, '', '', todayKst_(), 'done']);
+  notifSheet_().appendRow(['A' + Date.now().toString(36) + Utilities.getUuid().slice(0, 4), new Date().toISOString(), who, '자동수집', text, '', '', todayKst_(), 'done']);
   return { ok: true };
 }
