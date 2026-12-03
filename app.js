@@ -1408,9 +1408,9 @@
     }
     return { month, days };
   }
-  const chip = s => `<span class="chip ${/💚|💜/.test(s) ? 'blog' : s.includes('@') ? 'ig' : ''}" title="${esc(s)}">${esc(s)}</span>`;
+  const chip = s => `<span class="chip ${/💚|💜|🧡/.test(s) ? 'blog' : s.includes('@') ? 'ig' : ''}" title="${esc(s)}">${esc(s)}</span>`;
   // 발행 링크: 콘텐츠 데이터(채널별 [날짜, 제목/캡션, 링크])에서 같은 날·같은 채널 게시물을 찾는다
-  const PUB_CH = [[/원개블|원장/, 'won'], [/자사블|병원 블로그/, 'jasa'], [/global|글로벌/i, 'global'], [/hongzz|홍크크/i, 'hongzz'], [/figo/i, 'figo'], [/arskin|아르스킨/i, 'arskin']];
+  const PUB_CH = [[/원개블|원장/, 'won'], [/자사블|병원 블로그/, 'jasa'], [/티스토리/, 'tistory'], [/global|글로벌/i, 'global'], [/hongzz|홍크크/i, 'hongzz'], [/figo/i, 'figo'], [/arskin|아르스킨/i, 'arskin']];
   function pubLink(day, txt) {
     const cd = state.contentData; if (!cd) return '';
     const ch = PUB_CH.find(([re]) => re.test(txt))?.[1]; if (!ch || !cd[ch]) return '';
@@ -1421,12 +1421,12 @@
   async function loadContentLinks() {
     if (loadContentLinks.done) return; loadContentLinks.done = true;
     const c = cacheGet('contentLinks'); if (c) { state.contentData = c; renderReport(); }
-    try { const j = await api.get({ action: 'content' }); const slim = {}; ['hongzz', 'global', 'figo', 'arskin', 'won', 'jasa'].forEach(k => { slim[k] = (j[k] || []).slice(-60).map(r => [r[0], String(r[1]).slice(0, 80), r[2]]); });
+    try { const j = await api.get({ action: 'content' }); const slim = {}; ['hongzz', 'global', 'figo', 'arskin', 'won', 'jasa', 'tistory'].forEach(k => { slim[k] = (j[k] || []).slice(-60).map(r => [r[0], String(r[1]).slice(0, 80), r[2]]); });
       state.contentData = slim; cacheSet('contentLinks', slim); whenIdle('report', renderReport); } catch {}
   }
   // 이번 주(월~일) 발행 예정: 날짜와 내용만 한 줄씩 (콘텐츠 캘린더 시트에서)
   // 실제 발행 글(채널 시트: 날짜·제목·링크)도 함께 → 캘린더 시트를 안 채운 주에도 보인다
-  const PUB_LABEL = { won: '💜 원개블', jasa: '💚 자사블', hongzz: '@hongzz', global: '@hongzz_global', figo: '@figo', arskin: '@arskin' };
+  const PUB_LABEL = { won: '💜 원개블', jasa: '💚 자사블', tistory: '🧡 티스토리', hongzz: '@hongzz', global: '@hongzz_global', figo: '@figo', arskin: '@arskin' };
   function publishingFor(d) {
     const c = state.calendar, cd = state.contentData; if (!c && !cd) return null;
     const ws = weekStart(d), items = [];
