@@ -158,6 +158,18 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap:8px}
 .sync-state.warn{background:#fff4e5;color:#b45309;padding:4px 10px;border-radius:999px;font-weight:600}
 @media (max-width:700px){header>.content-actions{margin:0;width:100%}}
+/* 발행물 검색: 입력하면 달력 대신 전체 기간 검색 결과 목록 */
+.cal-search{display:flex;align-items:center;gap:10px;margin:8px 0 4px}
+.cal-search input{flex:1;max-width:480px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:14px;color:var(--ink)}
+.cal-search input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.cal-qn{font-size:13px;color:#6b7684}
+.cal-results{background:var(--surface);border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:4px;max-height:72vh;overflow:auto}
+.cal-results .r{display:grid;grid-template-columns:92px 96px 1fr;gap:10px;align-items:start;text-align:left;padding:10px 12px;border-radius:12px;background:none;border:0;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.cal-results .r:hover,.cal-results .r.sel{background:var(--accent-bg)}
+.cal-results .r time{color:#6b7684;font-variant-numeric:tabular-nums}
+.cal-results .r .t{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all}
+.cal-results mark{background:#fff3bf;color:inherit;border-radius:3px}
+.cal-results .none{padding:20px;color:#6b7684;text-align:center}
 </style>
 <div class="wrap">
   <header>
@@ -175,6 +187,7 @@ header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap
 <div id="pullIndicator" class="pull-indicator" role="status">아래로 당겨 새로고침</div>
   <div id="calTools">
   <div class="chips" id="chips" role="group" aria-label="채널 필터"></div>
+  <div class="cal-search"><input type="search" id="calQ" placeholder="지난 발행물 검색 (제목·본문·해시태그·키워드)" aria-label="발행물 검색" autocomplete="off"><span id="calQn" class="cal-qn" aria-live="polite"></span></div>
 
   <div class="nav">
     <button id="prev" aria-label="이전 달">‹</button>
@@ -189,6 +202,7 @@ header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap
       <div class="dow"><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div><div>일</div></div>
       <div class="grid" id="grid"></div>
     </div>
+    <div class="cal-results" id="calResults" hidden></div>
     <aside class="panel" id="panel" aria-live="polite"><div class="empty">캘린더에서 게시물을 클릭하면<br>이미지와 내용이 여기에 표시됩니다.</div></aside>
   </section>
 
@@ -201,7 +215,7 @@ header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap
     </div>
     <div class="plan-filters">
       <select id="pfTarget" aria-label="타겟팅 필터"><option value="">타겟팅 전체</option><option>국내</option><option>영어</option><option value="-">미지정</option></select>
-      <select id="pfType" aria-label="방식 필터"><option value="">방식 전체</option><option>숙제</option><option>내부촬영</option><option>기각</option><option value="-">미지정</option></select>
+      <select id="pfType" aria-label="방식 필터"><option value="">방식 전체</option><option>숙제</option><option>내부촬영</option><option>릴스촬영</option><option>미배치</option><option>기각</option><option value="-">미지정</option></select>
       <input id="pfQ" type="search" placeholder="제목·링크 검색" aria-label="검색">
       <button class="btn" id="pfReset" type="button">필터 초기화</button>
     </div>

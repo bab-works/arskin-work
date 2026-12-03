@@ -117,7 +117,7 @@
     Object.entries(byWho).forEach(([who, rows]) => jobs.push(save(rows, who)));
     await Promise.allSettled(jobs);
     for (let i = 0; i < 100 && saveState.busy > 0; i++) await new Promise(r => setTimeout(r, 150)); // 보내는 중인 저장이 끝날 때까지(최대 15초)
-    toast(saveState.failed.size ? `저장 실패 ${saveState.failed.size}건이 남아 있어요. 잠시 후 다시 Ctrl+S 를 눌러 주세요.` : saveState.busy ? '아직 저장 중이에요. 잠시 뒤 다시 확인해 주세요.' : '모두 저장했어요 ✓');
+    toast(saveState.failed.size ? `저장 실패 ${saveState.failed.size}건이 남아 있어요. 잠시 후 다시 Ctrl+S 를 눌러 주세요.` : saveState.busy ? '아직 저장 중이에요. 잠시 뒤 다시 확인해 주세요.' : '모두 저장했어요');
   }
   addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); manualSave(); } }, true); // 브라우저 '페이지 저장' 대신
   document.getElementById('saveState').onclick = manualSave;
@@ -321,7 +321,7 @@
     del.onclick = () => opts.noStatus ? (deleteRow(r), render()) : statusMenu(del, statusCode(r.status), code => setStatus(r, code), () => { deleteRow(r); render(); }, r.section === '공통업무' ? [{ label: '↻ 반복 업무로 옮기기', run: () => { updateRow(r, { section: '공통반복' }); toast('반복 업무로 옮겼습니다'); render(); } }] : r.section === '공통반복' ? [{ label: '→ 변동 업무로 옮기기', run: () => { updateRow(r, { section: '공통업무' }); toast('변동 업무로 옮겼습니다'); render(); } }] : String(r.section).startsWith('카드:') ? repeatMenu(r) : []);
     row.append(chip, tx);
     if (String(r.section).startsWith('카드:')) { // 직접 만든 카드: 반복 표시 · 항목 메모(시작 칸에 저장, 링크는 종료 칸)
-      const rp = CARD_REP[r.col]; if (rp) row.append(el(`<span class="rep-badge" title="${rp} 반복: 다음 ${rp === '매일' ? '근무일' : '주'}에 시작 전으로 다시 나와요">↻ ${rp}</span>`));
+      const rp = CARD_REP[r.col]; if (rp) row.append(el(`<span class="rep-badge" title="${rp} 반복: 다음 ${rp === '매일' ? '근무일' : '주'}에 시작 전으로 다시 나와요"><span aria-hidden="true">↻</span> ${rp}</span>`));
       const mb = el(`<button type="button" class="pc-memo${r.start ? ' has' : ''}" aria-haspopup="dialog" aria-label="${esc(r.text)} 메모${r.start ? ' 있음' : ''}" title="${esc(r.start || '메모')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg></button>`);
       mb.onclick = e => { e.stopPropagation(); memoBubble(mb, r, readOnly(), 'start'); }; row.append(mb);
     }
@@ -444,7 +444,7 @@
     title.onblur = () => { const text = title.textContent.trim(); if (text && text !== r.text) { updateRow(r, { text }); render(); } else paintCat(r, chip, title); };
     title.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); title.blur(); } if (e.key === 'Escape') { title.textContent = r.text; title.blur(); } };
     const C2 = 2 * Math.PI * 9, prog = el(`<span class="pc-ring" role="progressbar" aria-label="${esc(r.text)} 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.percent}"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="9" fill="none" stroke="var(--grey100)" stroke-width="3.5"/><circle cx="12" cy="12" r="9" fill="none" stroke="${p.percent === 100 ? 'var(--st-done)' : 'var(--blue)'}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${(C2 * p.percent / 100).toFixed(1)} ${C2.toFixed(1)}" transform="rotate(-90 12 12)"/></svg></span>`);
-    const tog = el(`<button type="button" class="pc-toggle" aria-expanded="${open}" title="하위 업무 ${open ? '접기' : '펼치기'}">${p.done}/${p.total} · ${p.percent}% ${open ? '▴' : '▾'}</button>`);
+    const tog = el(`<button type="button" class="pc-toggle" aria-expanded="${open}" title="하위 업무 ${open ? '접기' : '펼치기'}">${p.done}/${p.total} · ${p.percent}% <span aria-hidden="true">${open ? '▴' : '▾'}</span></button>`);
     tog.onclick = () => { open ? state.expanded.delete('p:' + r.id) : state.expanded.add('p:' + r.id); render(); };
     const del = el(`<button class="del" title="프로젝트 삭제" aria-label="프로젝트 삭제">${icon('x', 14)}</button>`); del.onclick = () => { deleteRow(r); render(); };
     const memo = el(`<button type="button" class="pc-memo${r.end ? ' has' : ''}" aria-haspopup="dialog" aria-label="${esc(r.text)} 메모${r.end ? ' 있음' : ''}" title="${esc(r.end || '메모')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg></button>`);
@@ -580,7 +580,7 @@
   function openReel(u) {
     const src = reelEmbed(u); if (!src) return false;
     document.querySelector('.reel-pop')?.remove();
-    const m = el(`<div class="reel-pop" role="dialog" aria-modal="true" aria-label="영상 보기"><div class="reel-box"><div class="reel-bar"><a href="${esc(u)}" target="_blank" rel="noopener">원본에서 열기 ↗</a><button type="button" class="reel-x" aria-label="닫기">${icon('x', 18)}</button></div><iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen loading="lazy" title="영상"></iframe></div></div>`);
+    const m = el(`<div class="reel-pop" role="dialog" aria-modal="true" aria-label="영상 보기"><div class="reel-box"><div class="reel-bar"><a href="${esc(u)}" target="_blank" rel="noopener">원본에서 열기 <span aria-hidden="true">↗</span></a><button type="button" class="reel-x" aria-label="닫기">${icon('x', 18)}</button></div><iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen loading="lazy" title="영상"></iframe></div></div>`);
     const close = () => { m.remove(); removeEventListener('keydown', esc_, true); }, esc_ = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     m.onclick = e => { if (e.target === m || e.target.closest('.reel-x')) close(); };
     addEventListener('keydown', esc_, true); document.body.append(m); m.querySelector('.reel-x').focus();
@@ -699,7 +699,7 @@
     REEL_STEPS.forEach((st, i) => {
       const on = steps.has(st), isNext = st === next, later = !on && !isNext;
       if (i) box.append(el(`<i class="rs-line${on ? ' on' : ''}" aria-hidden="true"></i>`));
-      const b = el(`<button type="button" class="rs${on ? ' on' : ''}${isNext ? ' next' : ''}" aria-pressed="${on}"${later ? ' disabled' : ''} title="${on ? `${st} 완료 (누르면 되돌리기)` : isNext ? `${st} 완료로 표시` : `${next} 먼저 완료하세요`}">${on ? '✓ ' : ''}${st}</button>`);
+      const b = el(`<button type="button" class="rs${on ? ' on' : ''}${isNext ? ' next' : ''}" aria-pressed="${on}"${later ? ' disabled' : ''} title="${on ? `${st} 완료 (누르면 되돌리기)` : isNext ? `${st} 완료로 표시` : `${next} 먼저 완료하세요`}">${on ? '<span aria-hidden="true">✓ </span>' : ''}${st}</button>`);
       b.onclick = () => {
         let target = r;
         if (virtual) { const { id, ...rest } = r; target = addRow(rest); } // 처음 누를 때 오늘 행으로 저장
@@ -839,7 +839,7 @@
         REEL_STEPS.forEach((st, i) => {
           const it = items.find(x => x.step === st), on = !!it && isDone(it.r);
           if (i) g.querySelector('.reel-steps').append(el(`<i class="rs-line${on ? ' on' : ''}" aria-hidden="true"></i>`));
-          const b = el(`<button type="button" class="rs${on ? ' on' : ''}${st === nextSt ? ' next' : ''}" aria-pressed="${on}"${it ? '' : ' disabled title="이 단계 업무가 없습니다"'}>${on ? '✓ ' : ''}${st}</button>`);
+          const b = el(`<button type="button" class="rs${on ? ' on' : ''}${st === nextSt ? ' next' : ''}" aria-pressed="${on}"${it ? '' : ' disabled title="이 단계 업무가 없습니다"'}>${on ? '<span aria-hidden="true">✓ </span>' : ''}${st}</button>`);
           if (it) b.onclick = () => setStatus(it.r, isDone(it.r) ? 'todo' : 'done');
           g.querySelector('.reel-steps').append(b);
         });
@@ -1122,7 +1122,8 @@
   async function loadDone() {
     const { from, to } = doneRange(), key = [state.person, from, to].join('|');
     if (state.doneKey === key) return renderDone();
-    state.doneKey = key; state.doneRows = null; renderDone();
+    state.doneKey = key; state.doneRows = null; state.doneSlow = false; renderDone();
+    clearTimeout(loadDone.t); loadDone.t = setTimeout(() => { if (state.doneKey === key && !state.doneRows) { state.doneSlow = true; renderDone(); } }, 8000); // 오래 걸리면 안내·다시 시도
     try { const j = await api.get({ from: shiftDate(from, -7), to }); if (state.doneKey === key) { state.doneRows = j.rows; renderDone(); } } // 완료일 기준이라 조금 앞 날짜부터 읽는다
     catch (e) { if (state.doneKey === key) { state.doneRows = []; renderDone(); toast('완료 업무를 불러오지 못했습니다: ' + e.message); } }
   }
@@ -1143,7 +1144,8 @@
     box.querySelector('.print-pick input').onchange = e => { setPref('printDone', e.target.checked); box.classList.toggle('print-on', e.target.checked); };
     box.classList.toggle('print-on', printOn);
     box.querySelector('.done-range').onclick = e => openRangePicker(e.currentTarget);
-    if (!state.doneRows) return box.append(el('<div class="empty-note">불러오는 중…</div>'));
+    if (!state.doneRows) { const n = el(`<div class="empty-note" role="status">${state.doneSlow ? '응답이 늦어지고 있어요. <button type="button" class="link-btn">다시 시도</button>' : '불러오는 중…'}</div>`);
+      n.querySelector('button')?.addEventListener('click', () => { state.doneKey = ''; loadDone(); }); return box.append(n); }
     if (!days.length) return box.append(el('<div class="empty-note">이 기간에 완료한 업무가 없습니다.</div>'));
     days.forEach(d => {
       const g = el(`<section class="sec done-day"><h3>${fmtDate(d)} <small class="sec-count">${byDay[d].length}건</small></h3></section>`);
@@ -1411,6 +1413,8 @@
   const chip = s => `<span class="chip ${/💚|💜|🧡/.test(s) ? 'blog' : s.includes('@') ? 'ig' : ''}" title="${esc(s)}">${esc(s)}</span>`;
   // 발행 링크: 콘텐츠 데이터(채널별 [날짜, 제목/캡션, 링크])에서 같은 날·같은 채널 게시물을 찾는다
   const PUB_CH = [[/원개블|원장/, 'won'], [/자사블|병원 블로그/, 'jasa'], [/티스토리/, 'tistory'], [/global|글로벌/i, 'global'], [/hongzz|홍크크/i, 'hongzz'], [/figo/i, 'figo'], [/arskin|아르스킨/i, 'arskin']];
+  // 시트·RSS 제목에 섞인 &middot; &amp; 같은 HTML 엔티티를 글자로(esc 전에). textarea 는 스크립트를 실행하지 않는다
+  const decodeEnt = s => { if (!/&[#\w]+;/.test(s)) return s; const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
   function pubLink(day, txt) {
     const cd = state.contentData; if (!cd) return '';
     const ch = PUB_CH.find(([re]) => re.test(txt))?.[1]; if (!ch || !cd[ch]) return '';
@@ -1435,11 +1439,11 @@
       if (c && m === c.month) (c.days[dd] || []).forEach(t => { const txt = t.replace(/^[^\p{L}\p{N}@]+/u, ''), url = pubLink(day, txt); if (url) seen.add(url); items.push({ day, txt, url }); });
       if (cd) Object.keys(PUB_LABEL).forEach(ch => (cd[ch] || []).forEach(r => {
         if (String(r[0]).trim() !== `${y}. ${m}. ${dd}` || !/^https?:/.test(r[2]) || seen.has(r[2])) return;
-        seen.add(r[2]); items.push({ day, txt: `${PUB_LABEL[ch].replace(/^[^\p{L}\p{N}@]+/u, '')} | ${String(r[1]).trim()}`, url: r[2] });
+        seen.add(r[2]); items.push({ day, txt: `${PUB_LABEL[ch].replace(/^[^\p{L}\p{N}@]+/u, '')} | ${decodeEnt(String(r[1])).trim()}`, url: r[2] });
       }));
     }
     const lines = items.map(({ day, txt, url }) => { const [, m, dd] = day.split('-').map(Number);
-      return `<li><span class="pub-date">${m}/${dd} (${WD[new Date(day + 'T00:00:00').getDay()]})</span>${url ? `<a class="pub-text" href="${esc(url)}" target="_blank" rel="noopener">${esc(txt)} ↗</a>` : `<span class="pub-text">${esc(txt)}</span>`}</li>`; });
+      return `<li><span class="pub-date">${m}/${dd} (${WD[new Date(day + 'T00:00:00').getDay()]})</span>${url ? `<a class="pub-text" href="${esc(url)}" target="_blank" rel="noopener">${esc(txt)} <span aria-hidden="true">↗</span></a>` : `<span class="pub-text">${esc(txt)}</span>`}</li>`; });
     return el(`<ul class="week-pub">${lines.join('') || '<li class="note-empty">이번 주 발행 예정·발행 글이 없습니다</li>'}</ul>`);
   }
 
@@ -1688,7 +1692,7 @@
     cal.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => switchCalMode(b.dataset.mode));
     const body = el('<div class="sc-body" id="sharedCalendarBody"></div>');
     // ‹ [2026년 11월] › 오늘 — 가운데 버튼을 누르면 달 고르기
-    const nav = el(`<div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" aria-label="이전 ${monthly ? '달' : '주'}">‹</button><button type="button" class="sc-month-btn" aria-haspopup="dialog" aria-label="달 고르기">${+anchor.slice(0, 4)}년 ${+anchor.slice(5, 7)}월${monthly ? '' : ` <small>${ws.slice(5).replace('-', '.')}~${shiftDate(ws, N - 1).slice(5).replace('-', '.')}</small>`} ▾</button><button type="button" class="sc-next" aria-label="다음 ${monthly ? '달' : '주'}">›</button><button type="button" class="sc-today">오늘</button></span>${dir ? '' : `<button type="button" class="sc-leave-toggle" aria-expanded="${!!state.leaveOpen || !!state.leaveMode}">휴가 등록</button><span class="sc-leave-btns" role="group" aria-label="연차 등록"${state.leaveOpen || state.leaveMode ? '' : ' hidden'}>${LEAVE_KINDS.map(k => `<button type="button" data-leave="${k}" aria-pressed="${state.leaveMode === k}">${k}</button>`).join('')}</span>`}</div>`);
+    const nav = el(`<div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" aria-label="이전 ${monthly ? '달' : '주'}">‹</button><button type="button" class="sc-month-btn" aria-haspopup="dialog" aria-label="달 고르기">${+anchor.slice(0, 4)}년 ${+anchor.slice(5, 7)}월${monthly ? '' : ` <small>${ws.slice(5).replace('-', '.')}~${shiftDate(ws, N - 1).slice(5).replace('-', '.')}</small>`} <span aria-hidden="true">▾</span></button><button type="button" class="sc-next" aria-label="다음 ${monthly ? '달' : '주'}">›</button><button type="button" class="sc-today">오늘</button></span>${dir ? '' : `<button type="button" class="sc-leave-toggle" aria-expanded="${!!state.leaveOpen || !!state.leaveMode}">휴가 등록</button><span class="sc-leave-btns" role="group" aria-label="연차 등록"${state.leaveOpen || state.leaveMode ? '' : ' hidden'}>${LEAVE_KINDS.map(k => `<button type="button" data-leave="${k}" aria-pressed="${state.leaveMode === k}">${k}</button>`).join('')}</span>`}</div>`);
     const go = a => { state.sharedAnchor = a; renderShared(); loadShared(); };
     nav.querySelector('.sc-prev').onclick = () => go(monthly ? iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7) - 2, 1)) : shiftDate(ws, -7));
     nav.querySelector('.sc-next').onclick = () => go(monthly ? iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7), 1)) : shiftDate(ws, 7));
@@ -1865,9 +1869,11 @@
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });
   async function boot() { // 휴일·태그·연차·원장님 숙제·내 이름을 한 번에
-    const c = cacheGet('boot'); if (c) applyBoot(c);
+    const c = cacheGet('boot'); if (c) applyBoot(c); else document.documentElement.classList.add('booting'); // 권한을 받기 전엔 메뉴를 숨겨 두어 보였다 사라지는 깜빡임을 막는다
+    setTimeout(() => document.documentElement.classList.remove('booting'), 20000);
     try { const j = await api.get({ action: 'boot' }, c ? 8000 : 20000); boot.at = Date.now(); applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); if ('prefs' in j && syncPrefs(j.prefs)) return; }
     catch { if (!c) await api.get({ action: 'holidays' }).then(j => setHolidays(j.holidays)).catch(() => {}); loadDirector(); loadTags(); loadLeaves(); } // 옛 서버
+    document.documentElement.classList.remove('booting');
     paintDirBadge(); if (!loadDirector.checked) { loadDirector.checked = true; bossCheck(); } loadNotifs(); if (!loadMyDay.started) { loadMyDay.started = true; loadMyDay(); }
     const mine = C.PEOPLE.find(p => p.name === state.dir.me && !p.director); // 접속한 사람의 일일보고를 먼저
     if (mine && !boot.moved && state.person !== mine.name && !isDirector()) { boot.moved = true; state.person = mine.name; state.rows = []; state.sel = null; renderPeople(); load(); }
@@ -2096,7 +2102,7 @@
   function paintExt(box) {
     const host = box.querySelector('.ext-meet'); if (!host) return;
     const now = Date.now(), list = (state.ext?.rows || []).map(r => ({ r, s: kstMs(r.date, r.start), e: kstMs(r.date, r.end || r.start) || kstMs(r.date, r.start) + 36e5 })).filter(x => x.e > now).sort((a, b) => a.s - b.s);
-    if (!list.length) { host.innerHTML = '<p class="ext-none">앞으로 2주간 예정된 외부 미팅이 없습니다</p>'; return; }
+    if (!list.length) { host.innerHTML = `<p class="ext-none">${state.ext ? '앞으로 2주간 예정된 외부 미팅이 없습니다' : '외부 미팅 확인 중…'}</p>`; return; } // 받기 전엔 '없음'으로 보였다가 뒤집히지 않게
     const { r, s, e } = list[0], left = s - now, live = left <= 0;
     const mins = Math.max(0, Math.ceil(left / 6e4)), dd = Math.floor(mins / 1440), hh = Math.floor(mins % 1440 / 60), mm = mins % 60;
     const txt = live ? '진행 중' : dd ? `${dd}일 ${hh}시간 남음` : hh ? `${hh}시간 ${mm}분 남음` : `${mm}분 남음`;
@@ -2478,7 +2484,7 @@
   }
   setInterval(() => loadNotifs(), 30000); addEventListener('focus', () => loadNotifs()); document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNotifs(); }); // 창을 내려도 확인(PC 알림)
   function peekDone(x) { // 오른쪽 위에 1초 남짓 떴다가 사라지는 완료 소식
-    const n = el(`<div class="done-peek" role="status"><b>✓ ${esc(x.from === AUTO_FROM ? '자동화 작업' : reqLabel(x.from).replace(/님$/, '') + '님')} 완료</b><span>${esc(x.text.replace(CAT_RE, ''))}</span></div>`);
+    const n = el(`<div class="done-peek" role="status"><b><span aria-hidden="true">✓</span> ${esc(x.from === AUTO_FROM ? '자동화 작업' : reqLabel(x.from).replace(/님$/, '') + '님')} 완료</b><span>${esc(x.text.replace(CAT_RE, ''))}</span></div>`);
     document.body.append(n); requestAnimationFrame(() => n.classList.add('in')); setTimeout(() => { n.classList.remove('in'); setTimeout(() => n.remove(), 300); }, 1600);
   }
   // 내가 업무를 완료하면 동료에게 알림(종 안 토글로 끄고 켬, 기본 켬)
@@ -2501,7 +2507,7 @@
     const others = reqPeople().filter(p => p.name !== state.dir.me), unread = state.notifs.items.filter(x => !x.read && x.kind !== 'done').length, tab = state.bellTab;
     const list = tab === 'in' ? state.notifs.items.filter(x => x.kind !== 'done') : tab === 'done' ? state.notifs.items.filter(x => x.kind === 'done') : state.notifs.sent;
     pop.innerHTML = `<div class="bp-head"><b>알림 · 업무 요청</b>${unread ? `<button type="button" class="bp-all">모두 읽음</button>` : ''}</div>
-      <label class="bp-share"><span>✓ 업무를 완료하면 동료에게 알리기</span><input type="checkbox" role="switch"${doneShare() ? ' checked' : ''}><i aria-hidden="true"></i></label>
+      <label class="bp-share"><span><span aria-hidden="true">✓</span> 업무를 완료하면 동료에게 알리기</span><input type="checkbox" role="switch"${doneShare() ? ' checked' : ''}><i aria-hidden="true"></i></label>
       <form class="bp-new"><div class="bp-to" role="group" aria-label="받는 사람">${others.map(p => `<button type="button" data-n="${esc(p.name)}" aria-pressed="${picked.has(p.name)}">@${esc(p.label)}</button>`).join('')}</div>
         <div class="bp-text"><textarea rows="2" maxlength="300" placeholder="@써니 블로그 원고 검수 부탁해요 (받는 사람을 누르거나 @이름)" aria-label="요청 내용"></textarea><div class="bp-suggest" hidden></div></div>
         <div class="bp-send"><small>받는 사람의 「업무 배치 예정」에 자동으로 들어가요</small><button class="primary">요청 보내기</button></div></form>

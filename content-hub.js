@@ -32,6 +32,7 @@ var posts = [], filter = 'all', view = 'cal', cur, selId = null;
 var $ = function(id){ return root.getElementById(id); };
 var num = function(s){ var n = parseInt(String(s||'').replace(/[^\d]/g,''),10); return isNaN(n) ? null : n; };
 var fmt = function(n){ return n == null ? '—' : n.toLocaleString('ko-KR'); };
+var decodeEnt = function(s){ if (!/&[#\w]+;/.test(s)) return s; var t = window.document.createElement('textarea'); t.innerHTML = s; return t.value; };
 var esc = function(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
 var key = function(d){ return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); };
 var mkey = function(y,m){ return y*12+m; };
@@ -44,7 +45,7 @@ function parse(data){
       var p = String(r[0]).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
       if (!p || !r[2]) return;
       var d = new Date(+p[1], +p[2]-1, +p[3]);
-      var o = { id: out.length, ch: ch, date: d, title: String(r[1]).replace(/^\[@[^\]]+\]\s*/,'').trim() || '(제목 없음)', url: safeURL(r[2]) };
+      var o = { id: out.length, ch: ch, date: d, title: decodeEnt(String(r[1])).replace(/^\[@[^\]]+\]\s*/,'').trim() || '(제목 없음)', url: safeURL(r[2]) };
       if (CH[ch].type === 'ig') {
         o.likes = num(r[3]); o.views = num(r[4]); o.comments = num(r[5]);
         var c = o.url.match(/instagram\.com\/(?:p|reels?|tv)\/([\w-]+)/); o.code = c && c[1];
@@ -74,7 +75,20 @@ function renderChips(){
   }).join('');
 }
 
+// 발행물 검색: 검색어가 있으면 달력 대신 전체 기간(채널 필터 적용) 결과 목록. 최신순
+function renderSearch(q){
+  var cal = root.querySelector('#calView .cal'), box = $('calResults'), n = $('calQn');
+  if (!q) { box.hidden = true; cal.hidden = false; n.textContent = ''; return false; }
+  var words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  var hits = visible().filter(function(p){ var hay = (p.title + ' ' + (p.kw||[]).join(' ') + ' ' + CH[p.ch].name + ' ' + CH[p.ch].short).toLowerCase(); return words.every(function(w){ return hay.indexOf(w) >= 0; }); })
+    .sort(function(a,b){ return b.date - a.date; });
+  var mark = function(s){ var h = esc(s); words.forEach(function(w){ h = h.replace(new RegExp(esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'gi'), function(x){ return '<mark>'+x+'</mark>'; }); }); return h; };
+  box.innerHTML = hits.slice(0, 200).map(function(p){ var d = p.date; return '<button class="r'+(p.id===selId?' sel':'')+'" data-id="'+p.id+'"><time>'+d.getFullYear()+'.'+(d.getMonth()+1)+'.'+d.getDate()+'</time><span><i class="dot" style="background:var(--c-'+p.ch+')"></i> '+esc(CH[p.ch].short)+'</span><span class="t">'+mark(p.title)+((p.kw&&p.kw.length)?' <small>· '+mark(p.kw.join(', '))+'</small>':'')+'</span></button>'; }).join('') || '<div class="none">찾는 발행물이 없어요</div>';
+  n.textContent = hits.length ? hits.length + '건' + (hits.length > 200 ? ' (최근 200건 표시)' : '') : '';
+  box.hidden = false; cal.hidden = true; return true;
+}
 function renderCal(){
+  if (renderSearch($('calQ').value.trim())) return;
   var y = cur.y, m = cur.m, first = new Date(y,m,1), start = new Date(y,m,1-((first.getDay()+6)%7));
   var last = new Date(y,m+1,0), weeks = Math.ceil(((first.getDay()+6)%7 + last.getDate())/7);
   var byDay = {}; visible().forEach(function(p){ (byDay[key(p.date)] = byDay[key(p.date)] || []).push(p); });
@@ -208,6 +222,8 @@ function renderPlan(){
     var on = d[0]==='all' ? !planSel.size : planSel.has(d[0]);
     return '<button class="chip'+(d[0]==='all'?'':' chk')+'" data-pf="'+d[0]+'" aria-pressed="'+on+'">'+(d[0]==='all'?'':'<i class="box" aria-hidden="true">'+(on?'✓':'')+'</i>')+d[1]+' <b>'+cnt[d[0]]+'</b></button>'; }).join('');
   // 필터: 상태 칩 + 타겟팅 + 방식 + 검색어, 정렬: 머리글 클릭
+  (function(){ var sel = $('pfType'), have = {}; Array.prototype.forEach.call(sel.options, function(o){ have[o.value] = 1; }); // 시트에 새 방식 값이 생기면 필터에도 자동으로
+    plan.forEach(function(r){ var v = String(r.v[1]).trim(); if (v && !have[v]) { have[v] = 1; var o = window.document.createElement('option'); o.textContent = v; sel.insertBefore(o, sel.querySelector('option[value="-"]')); } }); })();
   var ft = $('pfTarget').value, fy = $('pfType').value, q = $('pfQ').value.trim().toLowerCase();
   var match = function(val, f){ val = String(val).trim(); return !f || (f === '-' ? !val : val === f); };
   var rows = plan.filter(function(r){ return (!planSel.size || planSel.has(pstat(r.v))) && match(r.v[0], ft) && match(r.v[1], fy) && (!q || r.v.join(' ').toLowerCase().indexOf(q) >= 0); });
@@ -243,6 +259,7 @@ $('planBody').addEventListener('click', async function(e){
 });
 // 정렬·필터
 root.querySelectorAll('.th-sort').forEach(function(b){ b.onclick = function(){ var k = b.dataset.sort; planSort = planSort.k !== k ? { k: k, dir: 'asc' } : planSort.dir === 'asc' ? { k: k, dir: 'desc' } : { k: '', dir: '' }; renderPlan(); }; });
+$('calQ').oninput = function(){ if (view === 'cal') renderCal(); };
 ['pfTarget','pfType'].forEach(function(id){ $(id).onchange = renderPlan; }); $('pfQ').oninput = renderPlan;
 $('pfReset').onclick = function(){ $('pfTarget').value = ''; $('pfType').value = ''; $('pfQ').value = ''; planFilter = 'all'; planSel.clear(); try { localStorage.planSel = '[]'; } catch (er) {} planSort = { k: '', dir: '' }; renderPlan(); };
 // 삭제 → 휴지통
