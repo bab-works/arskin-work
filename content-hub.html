@@ -153,6 +153,11 @@ svg text{fill:var(--muted);font-size:12px;font-family:var(--font)}
 dialog.plan-dlg{border:0;border-radius:18px;padding:22px;width:min(480px,calc(100vw - 32px))}dialog.plan-dlg::backdrop{background:rgba(25,31,40,.45)}
 .chip.chk .box{display:inline-grid;place-items:center;width:16px;height:16px;border:1.5px solid var(--muted);border-radius:4px;margin-right:6px;font-size:12px;font-style:normal;font-weight:800;vertical-align:-3px}
 .chip.chk[aria-pressed=true] .box{background:#1b64da;border-color:#1b64da;color:#fff}
+/* 리뷰 반영(2026-12): 새로고침·동기화 상태를 제목 줄 오른쪽에(다른 화면의 위쪽 도구 줄과 같은 자리), 경고는 눈에 띄게 */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap:8px}
+.sync-state.warn{background:#fff4e5;color:#b45309;padding:4px 10px;border-radius:999px;font-weight:600}
+@media (max-width:700px){header>.content-actions{margin:0;width:100%}}
 </style>
 <div class="wrap">
   <header>
@@ -165,9 +170,9 @@ dialog.plan-dlg{border:0;border-radius:18px;padding:22px;width:min(480px,calc(10
       <button id="v-ana" disabled aria-pressed="false">분석</button>
       <button id="v-plan" disabled aria-pressed="false">영상 기획</button>
     </div>
+    <div class="content-actions"><span class="sync-state" id="syncState" role="status" aria-live="polite"></span><button class="refresh" id="contentRefresh" title="시트 새로고침: 블로그 새 글 가져오기 + Instagram 동기화">새로고침</button></div>
   </header>
-
-  <div class="content-actions"><button class="refresh" id="contentRefresh">새로고침</button><span class="sync-state" id="syncState" role="status" aria-live="polite"></span></div><div id="pullIndicator" class="pull-indicator" role="status">아래로 당겨 새로고침</div>
+<div id="pullIndicator" class="pull-indicator" role="status">아래로 당겨 새로고침</div>
   <div id="calTools">
   <div class="chips" id="chips" role="group" aria-label="채널 필터"></div>
 

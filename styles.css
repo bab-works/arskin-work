@@ -1658,7 +1658,8 @@ html.is-dragging,html.is-dragging *{cursor:grabbing!important;user-select:none}
 .plan-row .plan-del{flex:none;opacity:.5}.plan-row:hover .plan-del{opacity:1}
 .plan-row{flex-wrap:wrap;row-gap:4px}.plan-row .tx{flex:1 1 120px;min-width:90px;word-break:keep-all;overflow-wrap:anywhere}
 /* 일정 알림 카드: 확인/Enter/Space 로만 닫힘 */
-.al-wrap{position:fixed;inset:0;z-index:150;display:grid;place-items:center;background:rgba(25,31,40,.38);padding:16px;animation:fadeIn .18s}
+.al-wrap{position:fixed;inset:0;z-index:150;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;color:inherit;display:grid;place-items:center;background:rgba(25,31,40,.38);padding:16px;animation:fadeIn .18s}
+.al-wrap::backdrop{background:transparent}
 .al-card{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--card);border-radius:22px;padding:28px 28px 22px;box-shadow:0 24px 60px rgba(0,0,0,.25);animation:bn-in .22s var(--ease)}
 .al-card h2{margin:0 0 6px;font-size:clamp(20px,2.6vw,30px);font-weight:800;line-height:1.3;color:var(--text-1);word-break:keep-all}
 .al-sub{margin:0 0 12px;color:var(--text-2);font-size:14px}
@@ -1671,3 +1672,10 @@ html.is-dragging,html.is-dragging *{cursor:grabbing!important;user-select:none}
 .custom-card .row .tx{flex:1 1 auto;min-width:120px}.custom-card .row .pc-memo,.custom-card .row .row-link,.custom-card .row .rep-badge{flex:none}
 :root{color-scheme:light only}
 .gear svg{stroke-width:1.5;stroke-linejoin:round}
+
+/* 리뷰 반영(2026-12): 섹션 칩은 넓은 화면에서 줄바꿈(잘려서 뒤 섹션이 안 보이던 문제) */
+@media (min-width:900px){.sec-chips{flex-wrap:wrap;overflow-x:visible;cursor:default}}
+/* 하위 업무가 있는 업무 제목: 3~5글자에서 잘리던 것을 두 줄까지, 한글은 단어 단위로 */
+.pc-line .project-title:not(:focus){white-space:normal;word-break:keep-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+/* 빈 업무 카드: 0/0 대신 흐리게 */
+.sec-empty:not(:hover):not(:focus-within)>h3{opacity:.6}

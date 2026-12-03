@@ -663,7 +663,11 @@
       const key = list.dataset.section, col = list.dataset.col, ids = [...list.querySelectorAll(':scope > [data-id]')].map(n => n.dataset.id);
       const changed = [];
       const prevs = [];
-      ids.forEach((id, i) => { const x = state.rows.find(y => y.id === id); if (!x) return; const patch = { order: String(i + 1), section: key, ...(col !== undefined && { col }) }; if (Object.keys(patch).some(k => x[k] !== patch[k])) { prevs.push([x, { order: x.order, section: x.section, col: x.col }]); Object.assign(x, patch); changed.push(x); } });
+      const isCard = sec => String(sec).startsWith('카드:');
+      ids.forEach((id, i) => { const x = state.rows.find(y => y.id === id); if (!x) return; const patch = { order: String(i + 1), section: key, ...(col !== undefined && { col }) };
+        // 직접 만든 카드 ↔ 다른 칸: 카드는 시작 칸=메모, col=반복(rep:)으로 쓴다. 칸을 건너면 비워서 릴스 단계·숙제 링크가 메모로 보이거나 반복이 숨어 남지 않게
+        if (x.section !== key && (isCard(x.section) || isCard(key))) { if (x.start) patch.start = ''; if (/^rep:/.test(x.col || '') && !isCard(key)) patch.col = ''; }
+        if (Object.keys(patch).some(k => x[k] !== patch[k])) { prevs.push([x, { order: x.order, section: x.section, col: x.col, start: x.start }]); Object.assign(x, patch); changed.push(x); } });
       if (prevs.length) record('순서 이동', () => { prevs.forEach(([x, p]) => Object.assign(x, p)); save(prevs.map(([x]) => x)); });
       if (changed.length) save(changed);
       render();
@@ -799,7 +803,7 @@
     const split = s.key === '변동업무' && state.person === C.DEFAULT_PERSON;
     const body = split ? (() => { const w = el('<div class="prio-split"></div>'); [['후순위', 'prio-low'], ['선순위', 'prio-high']].forEach(([c, cls]) => { const n = rowsFor(d, s.key, c).length; w.append(el(`<h4 class="prio-head ${cls}">${c} <small>${n}</small></h4>`), itemList(d, s.key, c, lopts)); }); return w; })() : itemList(d, s.key, undefined, lopts);
     const node = sec(s.L, body);
-    node.id = 'sec-' + s.key; node.querySelector('h3').insertAdjacentHTML('beforeend', ` <small class="sec-count">${done}/${all.length}</small>`);
+    node.id = 'sec-' + s.key; node.querySelector('h3').insertAdjacentHTML('beforeend', all.length ? ` <small class="sec-count">${done}/${all.length}</small>` : ''); if (!all.length) node.classList.add('sec-empty'); // 빈 카드는 0/0 대신 흐리게
     if (false && s.key === '팔로업' && !readOnly()) { // shortcut: 섹션 메모는 항목별 메모로 대체(코드·데이터 보관)
       const has = !!cellText(d, '팔로업메모', '').trim(), mb = el(`<button type="button" class="fu-memo-btn${has ? ' has' : ''}" aria-haspopup="dialog">메모${has ? ' •' : ''}</button>`);
       mb.onclick = () => openFollowMemo(d); node.querySelector('h3').append(mb);
@@ -1538,6 +1542,9 @@
   document.querySelectorAll('[data-icon]').forEach(n => { n.outerHTML = icon(n.dataset.icon, 18); });
   $('btnCarry').onclick = carryForward;
   $('btnKeys').onclick = () => openShortcuts();
+  // 페이지 맨 아래에 있던 카드 배치 편집 · 본문 폭 조절을 ☰ 메뉴에서도 바로
+  $('btnCardEdit').onclick = () => $('cardEdit').click();
+  $('btnWidthEdit').onclick = () => { if ($('widthBox').hidden) $('widthEdit').click(); $('widthBox').scrollIntoView({ block: 'center', behavior: 'smooth' }); $('mainW').focus({ preventScroll: true }); };
   // 오른쪽 위 도구: 햄버거(☰)를 누르면 메뉴로 펼친다. 바깥 클릭·Esc·항목 선택으로 닫힘(정렬·접기 토글은 열린 채 유지)
   const tm = $('toolMenu'), tt = $('toolToggle');
   const toolClose = () => { tm.hidden = true; tt.setAttribute('aria-expanded', 'false'); };
@@ -2376,17 +2383,20 @@
   }
   function showAlert() {
     const a = alertQ[0]; if (!a) return;
-    const n = el(`<div class="al-wrap" role="alertdialog" aria-modal="true" aria-labelledby="alT"><div class="al-card"><h2 id="alT"></h2>${a.sub ? '<p class="al-sub"></p>' : ''}<ul class="al-list"></ul><button type="button" class="primary al-ok">확인 <small>Enter</small></button></div></div>`);
+    // <dialog>.showModal(): 다른 대화상자가 열려 있어도 그 위(top layer)에 뜬다
+    const n = el(`<dialog class="al-wrap" role="alertdialog" aria-labelledby="alT"><div class="al-card"><h2 id="alT"></h2>${a.sub ? '<p class="al-sub"></p>' : ''}<ul class="al-list"></ul><button type="button" class="primary al-ok">확인 <small>Enter</small></button></div></dialog>`);
     n.querySelector('h2').textContent = a.title; if (a.sub) n.querySelector('.al-sub').textContent = a.sub;
     const ul = n.querySelector('.al-list'); a.lines.forEach(l => { const li = el('<li></li>'); if (l.time) li.append(el(`<b>${esc(l.time)}</b>`)); li.append(document.createTextNode(l.text)); if (l.hot) li.classList.add('hot'); ul.append(li); }); if (!a.lines.length) ul.remove();
-    const close = () => { removeEventListener('keydown', key, true); n.remove(); alertQ.shift(); showAlert(); };
-    const key = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-    n.querySelector('.al-ok').onclick = close; addEventListener('keydown', key, true);
-    document.body.append(n); n.querySelector('.al-ok').focus();
+    // 입력하던 키(한글 조합 중·뜬 직후 0.6초)로는 닫히지 않게: 읽기 전에 사라지고 글자가 먹히던 문제
+    const t0 = Date.now(), close = () => { if (!n.isConnected) return; n.close(); n.remove(); alertQ.shift(); showAlert(); };
+    n.addEventListener('keydown', e => { if (e.isComposing || e.keyCode === 229 || Date.now() - t0 < 600) { e.preventDefault(); return; } if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); close(); } });
+    n.addEventListener('cancel', e => { e.preventDefault(); if (Date.now() - t0 >= 600) close(); }); // Esc
+    n.querySelector('.al-ok').onclick = close;
+    document.body.append(n); n.showModal(); n.querySelector('.al-ok').focus();
   }
   // PC(운영체제) 알림: 처음 누르거나 키를 칠 때 한 번 허락을 묻는다
   const pcOK = () => 'Notification' in window && Notification.permission === 'granted';
-  const askPC = () => { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); removeEventListener('pointerdown', askPC); removeEventListener('keydown', askPC); };
+  const askPC = () => { removeEventListener('pointerdown', askPC); removeEventListener('keydown', askPC); try { if ('Notification' in window && Notification.permission === 'default') Promise.resolve(Notification.requestPermission()).catch(() => {}); } catch {} };
   addEventListener('pointerdown', askPC); addEventListener('keydown', askPC);
   function pcNotify(body, tag) {
     if (!pcOK()) return;
@@ -2404,7 +2414,8 @@
       const seenT = new Set(); REM.evs = evs.filter(e => { const t = e.start + e.text.replace(/\s/g, ''); if (seenT.has(t)) return false; seenT.add(t); return true; }).sort((a, b) => toMin(a.start) - toMin(b.start)); REM.day = d;
       // 아침 한 번: 오늘 일정 요약(체험단·리얼모델 강조)
       const k0 = new Date(Date.now() + 9 * 36e5), now0 = k0.getUTCHours() * 60 + k0.getUTCMinutes(), up = REM.evs.filter(e => toMin(e.end || e.start) > now0);
-      if (!remSeen()[d + '|morning'] && up.length) { remMark('morning');
+      if (!remSeen()[d + '|morning']) { remMark('morning'); } else up.length = 0; // 하루 첫 확인 때만(일정이 없었으면 그날은 건너뜀)
+      if (up.length) {
         alertCard(`오늘 ${up.length < REM.evs.length ? '남은 ' : ''}일정 ${up.length}건`, up.map(e => ({ time: e.start + (e.end ? '~' + e.end : ''), text: e.text, hot: /체험단|리얼모델/.test(e.text) })), '일정 30분 전에 다시 알려 드려요');
         pcNotify(`오늘 일정 ${up.length}건 · ${up.slice(0, 3).map(e => e.start + ' ' + e.text).join(' / ')}`, 'morning-' + d); }
       checkRem();
@@ -2440,7 +2451,8 @@
   /* ---------- 알림 · 업무 요청: 오른쪽 위 종. @이름으로 요청하면 받는 사람 알림 + 그 사람 '업무 배치 예정'에 '요청·보낸사람) 내용' ---------- */
   state.notifs = { items: [], sent: [] };
   const reqPeople = () => C.PEOPLE.map(p => ({ name: p.name, label: p.director ? '원장님' : (p.label || p.name) }));
-  const reqLabel = n => reqPeople().find(p => p.name === n)?.label || n;
+  const AUTO_FROM = '자동수집'; // Code.gs autoNotify_ 가 쓰는 보낸 사람
+  const reqLabel = n => n === AUTO_FROM ? '자동화' : reqPeople().find(p => p.name === n)?.label || n;
   const ago = s => { const m = Math.round((Date.now() - new Date(s)) / 6e4); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${new Date(s).getMonth() + 1}/${new Date(s).getDate()}`; };
   function paintBell() {
     const b = $('bellBtn'), n = state.notifs.items.filter(x => !x.read && x.kind !== 'done').length; b.hidden = state.revOnly || !state.dir.me;
@@ -2451,15 +2463,16 @@
     try {
       const j = await api.get({ action: 'notifs' }), seen = new Set(state.notifs.items.map(x => x.id)), news = (j.items || []).filter(x => !x.read && !seen.has(x.id)), fresh = news.filter(x => x.kind !== 'done');
       const dones = (j.items || []).filter(x => !x.read && x.kind === 'done'); // 동료 업무 완료 소식: 오른쪽 위에 잠깐 → 읽음
-      if (dones.length) { dones.slice(0, 5).forEach((x, i) => setTimeout(() => peekDone(x), i * 1900)); api.post({ action: 'notifRead', ids: dones.map(x => x.id) }).catch(() => {}); dones.forEach(x => { x.read = 'shown'; }); }
+      if (dones.length && !document.hidden) { // 창을 내렸을 땐 읽음 처리하지 않고, 돌아왔을 때 보여 준다
+        dones.slice(0, 5).forEach((x, i) => setTimeout(() => peekDone(x), i * 1900)); api.post({ action: 'notifRead', ids: dones.map(x => x.id) }).catch(() => {}); dones.forEach(x => { x.read = 'shown'; }); }
       state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); if (document.querySelector('.bell-pop')) whenIdle('bellpop', paintBellPop);
       if (loadNotifs.ready && fresh.length) { fresh.filter(x => x.kind === 'req').slice(0, 3).forEach(x => pcNotify(`${reqLabel(x.from).replace(/님$/, '')}님이 업무를 요청했어요 · ${x.text}`, 'req-' + x.id)); toast(`🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }
       loadNotifs.ready = true;
     } catch {}
   }
-  setInterval(() => loadNotifs(), 30000); addEventListener('focus', () => loadNotifs()); // 창을 내려도 확인(PC 알림)
+  setInterval(() => loadNotifs(), 30000); addEventListener('focus', () => loadNotifs()); document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNotifs(); }); // 창을 내려도 확인(PC 알림)
   function peekDone(x) { // 오른쪽 위에 1초 남짓 떴다가 사라지는 완료 소식
-    const n = el(`<div class="done-peek" role="status"><b>✓ ${esc(reqLabel(x.from).replace(/님$/, ''))}님 완료</b><span>${esc(x.text.replace(CAT_RE, ''))}</span></div>`);
+    const n = el(`<div class="done-peek" role="status"><b>✓ ${esc(x.from === AUTO_FROM ? '자동화 작업' : reqLabel(x.from).replace(/님$/, '') + '님')} 완료</b><span>${esc(x.text.replace(CAT_RE, ''))}</span></div>`);
     document.body.append(n); requestAnimationFrame(() => n.classList.add('in')); setTimeout(() => { n.classList.remove('in'); setTimeout(() => n.remove(), 300); }, 1600);
   }
   // 내가 업무를 완료하면 동료에게 알림(종 안 토글로 끄고 켬, 기본 켬)
