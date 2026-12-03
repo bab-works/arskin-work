@@ -19,7 +19,17 @@ var CALENDAR_TAB = '컨텐츠 캘린더';
 //   ACCESS_CODES      = {"사람별코드":"이름", ...}  (JSON)
 //   REVENUE_VIEW_KEY  = 매출표 비밀번호
 // 속성이 없으면 모든 요청을 거부한다(실패 시 차단).
+// 외부 AI 검수용 임시 코드: 코드 원문은 저장소에 두지 않고 SHA-256 해시만 둔다. 관리자 화면 전체를 '읽기만' 할 수 있고,
+// 만료 시각이 지나거나 ?action=auditEnd 로 종료하면(스크립트 속성 AUDIT_REVOKED) 더는 통하지 않는다.
+var AUDIT_ = { hash: '37ff12030a47183cb02b0d83c25b7e5b9f295c2debeb5d16fef5e3a456c3aaf9', until: '2026-12-05T15:00:00Z' };
+function isAudit_(code) {
+  if (!code || !AUDIT_.hash || new Date() > new Date(AUDIT_.until)) return false;
+  if (PropertiesService.getScriptProperties().getProperty('AUDIT_REVOKED') === AUDIT_.hash) return false;
+  var hex = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(code), Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+  return hex === AUDIT_.hash;
+}
 function memberFor_(code) {
+  if (isAudit_(code)) return ADMIN; // 읽기 전용(쓰기는 doPost_ 에서 막음)
   var raw = PropertiesService.getScriptProperties().getProperty('ACCESS_CODES');
   if (!raw || !code) return '';
   try { var map = JSON.parse(raw); return Object.prototype.hasOwnProperty.call(map, code) ? String(map[code]) : ''; } catch (e) { return ''; }
@@ -32,6 +42,11 @@ function doGet(e) { try { return doGet_(e); } catch (err) { return json({ error:
 function doGet_(e) {
   var p = e.parameter || {};
   if (!memberFor_(p.code)) return json({ error: 'unauthorized' });
+  if (isAudit_(p.code)) { // 검수 코드: 종료 요청, 부수효과 있는 조회 막기
+    if (p.action === 'auditEnd') { PropertiesService.getScriptProperties().setProperty('AUDIT_REVOKED', AUDIT_.hash); return json({ ok: true, message: '검수용 코드를 종료했습니다. 이제 이 코드로는 접속할 수 없습니다.' }); }
+    if (p.action === 'jandiTest') return json({ error: '검수용 코드는 읽기 전용입니다' });
+    p.fresh = '0'; // 새로고침 수집(블로그·Instagram 쓰기) 없이 읽기만
+  }
   if (revenueOnly_(memberFor_(p.code))) { // 매출표만 허용된 계정: 다른 데이터는 읽지 못함
     if (p.action === 'boot') return json({ me: memberFor_(p.code), admin: false, revenueOnly: true, deny: denyFor_(memberFor_(p.code)), holidays: holidays_(false), tags: [], deletedTags: [], leaves: [], staff: [], tasks: [] });
     if (p.action !== 'ping') return json({ error: '매출표 전용 계정입니다' });
@@ -45,7 +60,7 @@ function doGet_(e) {
   if (p.action === 'leaves') { try { return json({ leaves: leaveList_() }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'jandiTest') { return json(jandiSend_('✅ 아르스킨 대시보드 잔디 연결 시험', (memberFor_(p.code) || '') + '님이 연결을 시험했습니다.')); }
   if (p.action === 'boot') { // 첫 화면에 필요한 작은 데이터들을 한 번에 (요청 수를 줄여 빠르게)
-    try { var me = memberFor_(p.code), adm = me === ADMIN; if (adm) try { genMarks_(); } catch (e) {} // 관리자 접속 때 예전 GEN_ 속성 정리(없으면 읽기만)
+    try { var me = memberFor_(p.code), adm = me === ADMIN; if (adm && !isAudit_(p.code)) try { genMarks_(); } catch (e) {} // 관리자 접속 때 예전 GEN_ 속성 정리(없으면 읽기만)
       return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), staff: staffList_(), perms: adm ? permsAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveList_(), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
   }
   if (p.action === 'blogTags') { try { return json({ tags: blogTags_(p.url) }); } catch (err) { return json({ error: err.message }); } }
@@ -66,6 +81,7 @@ function doPost_(e) {
   if (body.action === 'reelsRefAdd') { try { return json(reelsRefAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용: 단톡방 레퍼런스 → 영상 기획
   if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
+  if (isAudit_(body.code)) return json({ error: '검수용 코드는 읽기 전용이라 저장·수정할 수 없습니다' });
   if (body.action === 'feedback') { try { return json(feedback_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 건의·제보
   if (body.action === 'memo') { try { return json(memo_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 개인 메모장(본인 것만)
   if (revenueOnly_(memberFor_(body.code)) && ['revenueArchive', 'revenueRows', 'revenue'].indexOf(body.action) < 0) return json({ error: '매출표 전용 계정입니다' });
