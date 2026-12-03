@@ -1649,7 +1649,7 @@ html.is-dragging,html.is-dragging *{cursor:grabbing!important;user-select:none}
 .row.reel .reel-rej{display:none;flex:none;min-height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;background:#ffe9ec;color:#d6304a}
 .row.reel.show-rej .reel-rej{display:inline-block}.row.reel .reel-rej:hover{background:#f04452;color:#fff}
 .row.reel .reel-more{min-width:28px;height:28px}
-@media (max-width:700px){.row.reel .reel-steps{width:100%;margin-left:44px}}
+@media (max-width:700px){.row.reel .reel-steps{width:calc(100% - 44px);margin-left:44px;flex-wrap:wrap}}
 .card-lift{animation:cardLift .16s cubic-bezier(.2,0,0,1) forwards;cursor:grabbing}
 @keyframes cardLift{to{transform:scale(1.02) rotate(-.8deg)}}
 @media (prefers-reduced-motion:reduce){.card-lift{animation:none}}
