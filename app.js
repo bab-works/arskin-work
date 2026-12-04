@@ -1754,7 +1754,22 @@
     } else for (let i = 0; i < N; i++) dates.push(shiftDate(ws, i));
     const trialEv = !dir && can('trial') && window.TrialEvents ? (window.TrialEvents.get().catch(() => {}), window.TrialEvents.list || []) : null; // 체험단 방문(10분 캐시)
     if (trialEv && !renderShared.trialSub) { renderShared.trialSub = true; window.TrialEvents.subs.add(() => whenIdle('shared', renderShared)); }
-    dates.forEach(d => {
+    const evsOf = d => [...state.shared.filter(r => r.section === EV && r.date === d && (dir || !r.col || r.col === '공용' || r.col === state.calWho)), ...(dir ? (state.mktEvents || []).filter(r => r.date === d) : [])].sort((a, b) => evMin(a) - evMin(b) || (a.text || '').localeCompare(b.text || '', 'ko'));
+    if (monthly) { // 월간: 공통 캘린더 모듈(칸 안에 ● 일정 글자). 날짜를 누르면 그 주 주간 보기(체크·끌어 옮기기), 휴가 등록 중이면 그날 등록
+      const pool = [], put = (o, it) => (pool.push(o), { id: pool.length - 1, ...it });
+      const items = d => [
+        ...(dir ? [] : state.leaves.filter(l => l.date === d && marketers().some(p => p.name === l.who)).map(l => put({ l }, { text: `${disp(l.who)} ${l.kind.replace(' 반차', '반차')}`, color: '#e8590c', half: /반차/.test(l.kind) }))),
+        ...(trialEv || []).filter(e => e.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(e => put({ t: e }, { text: e.name, time: e.time, color: TL_COLORS.purple[1], title: `체험단) ${e.agency || ''} ${e.name}${e.proc ? ' · ' + e.proc : ''}` })),
+        ...evsOf(d).map(r => put({ r }, { text: r.text, time: r.start, color: (TL_COLORS[evColor(r)] || TL_COLORS.blue)[1], done: isDone(r), cls: isExt(r) ? 'ext' : '', title: `${r.start || ''}${r.end ? '~' + r.end : ''} ${r.text}${r.col ? ' · ' + disp(r.col) : ''}` }))];
+      const host = el(`<div class="sc-ck${state.leaveMode && !dir ? ' leave-pick' : ''}">${CalKit.grid({ month, sel: state.sel, holidays: state.holidays || {}, items, label: `${+month.slice(5)}월 일정` })}</div>`);
+      const toWeek = d => { state.sharedAnchor = d; switchCalMode('week'); };
+      CalKit.bind(host, {
+        onItem: (id, b) => { const o = pool[+id]; if (o.r) return openEditor(o.r, b); if (o.t) { closeEditor(); return window.TrialEditor(o.t, null, b); } const l = o.l; if (l.src) return offNote(); ask(`${disp(l.who)} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); },
+        onDay: d => { if (state.leaveMode && !dir) { leaveEdit({ action: 'leaveAdd', date: d, kind: state.leaveMode, who: state.person }); state.leaveMode = ''; return; } toWeek(d); },
+      });
+      body.append(host);
+    }
+    if (!monthly) dates.forEach(d => {
       const dt = new Date(d + 'T00:00:00'), outside = monthly && !d.startsWith(month);
       const col = el(`<div class="sc-day${d === today ? ' today' : ''}${d === state.sel ? ' sel' : ''}${outside ? ' sc-outside' : ''}" data-date="${d}"><button type="button" class="sc-date" aria-label="${d} 보고서 보기"><span>${WD[dt.getDay()]}</span><b>${dt.getDate()}</b>${state.holidays[d] ? `<em class="sc-hol">${esc(state.holidays[d].name)}</em>` : ''}</button></div>`);
       if (!dir) state.leaves.filter(l => l.date === d && marketers().some(p => p.name === l.who)).forEach(l => {
@@ -1775,7 +1790,7 @@
       };
       if (state.holidays[d] || dt.getDay() === 0) col.classList.add('holiday'); if (dt.getDay() === 6) col.classList.add('sat');
       { // 월간 보기의 앞뒤 달 날짜도 일정 표시
-        [...state.shared.filter(r => r.section === EV && r.date === d && (dir || !r.col || r.col === '공용' || r.col === state.calWho)), ...(dir ? (state.mktEvents || []).filter(r => r.date === d) : [])].sort((a, b) => evMin(a) - evMin(b) || (a.text || '').localeCompare(b.text || '', 'ko')).forEach(r => {
+        evsOf(d).forEach(r => {
           const wrap = el(`<div class="sc-ev-wrap${isDone(r) ? ' done' : ''}${isExt(r) ? ' ext' : ''}"><input type="checkbox" aria-label="${esc(r.text)} 완료"${isDone(r) ? ' checked' : ''}><button class="sc-ev"><small>${esc(r.start || '시간 미정')}${r.end ? '–' + esc(r.end) : ''}${isExt(r) ? '<em class="ext-badge">외부</em>' : ''}${isInt(r) ? '<em class="int-badge">내부</em>' : ''}</small>${ruleOf(r) ? '<b class="rep" title="반복 일정" aria-label="반복 일정">↻</b>' : ''}${!dir && calMuted().has(String(r.id)) ? `<b class="mute" title="이 일정 알림 꺼짐 (나에게만)" aria-label="알림 꺼짐">${BELL(true, 10)}</b>` : ''}<span>${esc(r.text)}</span></button></div>`);
           const ev = wrap.querySelector('.sc-ev'), ec = TL_COLORS[evColor(r)];
           if (dir && r._who === SHARED) wrap.classList.add('from-mkt'); if (ec) Object.assign(ev.style, { background: ec[0], color: ec[1] });
@@ -1791,7 +1806,7 @@
       }
       grid.append(col);
     });
-    body.append(grid);
+    if (!monthly) body.append(grid);
     const notes = state.shared.filter(r => r.section === '일정메모' && (monthly ? r.date.startsWith(month) : r.date >= ws && r.date <= shiftDate(ws, N - 1)));
     if (notes.length) { const box = el('<div class="sc-notes"><h4>날짜 확인이 필요한 회의 일정</h4></div>'); notes.forEach(r => box.append(itemRow(r, { noStatus: true }))); body.append(box); }
     const grip = el(`<button type="button" class="sc-grip" aria-label="${monthly ? '주간으로 접기' : '월간으로 펼치기'}" title="끌거나 눌러서 주간·월간 전환"><span></span></button>`);
@@ -2416,28 +2431,11 @@
   // 공지 기간 캘린더: 일~토 달력 위에 공지 기간을 막대로. 막대를 누르면 그 공지를 펼침
   function paintNoticeCal(list) {
     const host = document.querySelector('#noticeHub .nt-cal'); if (!host) return;
-    const today = todayKst(), month = state.ntMonth || today.slice(0, 7), first = month + '-01', start = sunStart(first);
-    const end = iso(new Date(+month.slice(0, 4), +month.slice(5, 7), 0)), weeks = Math.ceil((Math.round((new Date(end) - new Date(start)) / 864e5) + 1) / 7);
-    const cols = ['purple', 'orange', 'blue', 'green', 'pink', 'grey'], ev = list.filter(x => x.from && !(isEventN(x) && !x.to)).map((x, i) => ({ x, f: x.from, t: x.to || x.from, c: TL_COLORS[cols[i % cols.length]] }));
-    let rows = '';
-    for (let w = 0; w < weeks; w++) {
-      const ws = shiftDate(start, w * 7), we = shiftDate(ws, 6), lanes = [];
-      const bars = ev.filter(e => e.f <= we && e.t >= ws).sort((a, b) => a.f.localeCompare(b.f) || b.t.localeCompare(a.t)).map(e => {
-        const s = Math.max(0, Math.round((new Date(e.f) - new Date(ws)) / 864e5)), en = Math.min(6, Math.round((new Date(e.t) - new Date(ws)) / 864e5));
-        let l = 0; while ((lanes[l] || []).some(([a, b]) => s <= b && en >= a)) l++; (lanes[l] ||= []).push([s, en]);
-        return `<button type="button" class="ntc-bar${e.f < ws ? ' cont-l' : ''}${e.t > we ? ' cont-r' : ''}" data-nid="${esc(e.x.id)}" style="grid-column:${s + 1}/${en + 2};grid-row:${l + 2};background:${e.c[0]};color:${e.c[1]};--bc:${e.c[1]}" title="${esc(e.x.title)} · ${esc(e.f.slice(5).replace('-', '/'))}~${esc(e.t.slice(5).replace('-', '/'))}">${esc(e.x.title)}</button>`;
-      }).join('');
-      const days = Array.from({ length: 7 }, (_, i) => { const d = shiftDate(ws, i), hol = state.holidays?.[d]; return `<span class="ntc-d${d.slice(0, 7) !== month ? ' out' : ''}${d === today ? ' today' : ''}${i === 0 || hol ? ' sun' : i === 6 ? ' sat' : ''}" style="grid-column:${i + 1}">${+d.slice(8)}${hol ? `<em>${esc(hol.name || hol)}</em>` : ''}</span>`; }).join('');
-      rows += `<div class="ntc-week" style="min-height:${Math.max(88, 34 + lanes.length * 26)}px">${days}${bars}</div>`;
-    }
-    host.innerHTML = `<div class="sc-header"><div><b>이벤트 · 공지 기간</b><small>${+month.slice(0, 4)}년 ${+month.slice(5)}월 · 기간이 있는 공지만 표시</small></div></div>
-      <div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" data-nm="-1" aria-label="이전 달">‹</button><b class="hosp-month">${+month.slice(0, 4)}년 ${+month.slice(5)}월</b><button type="button" class="sc-next" data-nm="1" aria-label="다음 달">›</button><button type="button" class="sc-today" data-nm="0">오늘</button></span></div>
-      <div class="ntc-wds">${['일', '월', '화', '수', '목', '금', '토'].map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div><div class="ntc-grid">${rows}</div>
-      ${state.notices && !ev.length ? '<p class="muted ntc-empty">기간이 들어간 공지가 아직 없어요. 공지를 펼쳐 기간을 넣으면 여기 막대로 보여요.</p>' : ''}`;
-    host.onclick = e => {
-      const m = e.target.closest('[data-nm]'); if (m) { const k = +m.dataset.nm; state.ntMonth = k ? iso(new Date(+month.slice(0, 4), +month.slice(5, 7) - 1 + k, 1)).slice(0, 7) : today.slice(0, 7); return paintNoticeCal(list); }
-      const b = e.target.closest('[data-nid]'); if (b) noticeDlg(b.dataset.nid);
-    };
+    const month = state.ntMonth || todayKst().slice(0, 7), cols = ['purple', 'orange', 'blue', 'green', 'pink', 'grey'];
+    const spans = list.filter(x => x.from && !(isEventN(x) && !x.to)).map((x, i) => { const c = TL_COLORS[cols[i % cols.length]]; return { id: x.id, from: x.from, to: x.to || x.from, text: x.title, color: c[0], fg: c[1] }; });
+    host.innerHTML = CalKit.head({ month, sub: '이벤트 · 공지 기간' }) + CalKit.grid({ month, holidays: state.holidays || {}, spans, label: `${+month.slice(5)}월 공지 기간` })
+      + (state.notices && !spans.length ? '<p class="muted ntc-empty">기간이 들어간 공지가 아직 없어요. 공지를 펼쳐 기간을 넣으면 여기 막대로 보여요.</p>' : '');
+    CalKit.bind(host, { onNav: n => { state.ntMonth = CalKit.navMonth(month, n); paintNoticeCal(list); }, onBar: id => noticeDlg(id) });
   }
   function paintNotices() {
     const box = document.querySelector('#noticeHub .nt-panel'); if (!box) return;
@@ -2523,32 +2521,23 @@
     const dayLeaves = d => state.leaves.filter(l => l.date === d && (!who || l.who === who));
     const dayBdays = d => (state.staff || []).filter(x => x.birth && x.birth.slice(5) === d.slice(5) && (!who || x.name === who)).map(x => staffOf(x.name));
     const half = k => /반차/.test(k || '');
-    box.innerHTML = head + `<section class="hosp-cal ac" aria-label="연월차 캘린더">
-      <div class="ac-top"><div class="ac-title"><small>${+month.slice(0, 4)}년 · ${mgr ? '병원 전 직원' : '내 연월차'}</small><h2>${+month.slice(5)}월</h2></div><div class="ac-nav"><button type="button" class="ac-prev" aria-label="이전 달">‹</button><button type="button" class="ac-next" aria-label="다음 달">›</button></div></div>
+    const items = d => [...dayLeaves(d).map(l => { const p = staffOf(l.who); return { text: p.label, sub: l.kind.replace(' 반차', '반차'), color: p.color, half: half(l.kind), title: `${p.label} ${l.kind}${l.memo ? ' · ' + l.memo : ''}` }; }), ...dayBdays(d).map(p => ({ text: `🎂 ${p.label}`, color: p.color }))];
+    box.innerHTML = head + `<section class="hosp-cal ac" aria-label="연월차 캘린더">${CalKit.head({ month, sub: mgr ? '병원 전 직원' : '내 연월차' })}
       <div class="sc-who ac-who"${mgr ? '' : ' hidden style="display:none"'} role="group" aria-label="직원 필터">${[{ name: '', label: '전체' }, ...ppl].map(p => `<button type="button" data-who="${esc(p.name)}" aria-pressed="${who === p.name}"${p.name ? ` style="--pc:${esc(p.color)}"` : ''}>${p.name ? '<i class="lv-dot"></i>' : ''}${esc(p.label)}</button>`).join('')}</div>
-      <div class="ac-body"><div class="ac-month"><div class="ac-wds" aria-hidden="true">${WD.map((w, i) => `<span${i === 0 || i === 6 ? ' class="we"' : ''}>${w}</span>`).join('')}</div><div class="ac-grid hosp-grid"></div></div>
-      <aside class="ac-side"><div class="ac-list" aria-live="polite"></div><div class="ac-bar"><button type="button" class="ac-today">오늘</button><button type="button" class="ac-add">+ 연월차 등록</button></div></aside></div></section>`;
-    const grid = box.querySelector('.ac-grid'); paintNotices();
-    for (let i = 0; i < weeks * 7; i++) {
-      const d = shiftDate(start, i), wd = i % 7;
-      if (d.slice(0, 7) !== month) { grid.append(el('<span class="ac-day ac-empty" aria-hidden="true"></span>')); continue; }
-      const hol = state.holidays?.[d], ls = dayLeaves(d), bd = dayBdays(d), n = ls.length;
-      const marks = n ? `<span class="ac-marks${n > 1 ? ' multi' : ''}">${ls.slice(0, 4).map(l => `<i class="${half(l.kind) ? 'half' : ''}" style="--pc:${esc(staffOf(l.who).color)}"></i>`).join('')}</span>${n > 4 ? `<span class="ac-more">+${n - 4}</span>` : ''}` : '';
-      const pills = ls.slice(0, 3).map(l => { const p = staffOf(l.who); return `<span class="ac-pill${half(l.kind) ? ' half' : ''}" style="--pc:${esc(p.color)}">${esc(p.label)} <small>${esc(l.kind.replace(' 반차', '반차'))}</small></span>`; }).join('') + (n > 3 ? `<span class="ac-pmore">+${n - 3}명</span>` : '') + bd.map(p => `<span class="ac-pill bday" style="--pc:${esc(p.color)}">🎂 ${esc(p.label)}</span>`).join('');
-      grid.append(el(`<button type="button" class="ac-day${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}${hol ? ' hol' : ''}${wd === 0 || wd === 6 ? ' we' : ''}" data-date="${d}" aria-pressed="${d === sel}" aria-label="${+month.slice(5)}월 ${+d.slice(8)}일 ${WD[wd]}요일${hol ? ' ' + esc(hol.name || hol) : ''}${n ? `, 연월차 ${n}명` : ''}"><span class="ac-num">${+d.slice(8)}</span><span class="ac-sub${!hol && bd.length ? ' bd' : ''}">${hol ? esc(hol.name || hol) : bd.length ? '🎂' : ''}</span><span class="ac-dots">${marks}</span><span class="ac-pills">${pills}</span></button>`));
-    }
+      <div class="ac-body"><div class="ac-month">${CalKit.grid({ month, sel, holidays: state.holidays || {}, items, label: `${+month.slice(5)}월 연월차` })}</div>
+      <aside class="ac-side"><div class="ac-list" aria-live="polite"></div><div class="ac-bar"><button type="button" class="ac-add">+ 연월차 등록</button></div></aside></div></section>`;
+    paintNotices();
     const paintList = () => {
       const d = sel, hol = state.holidays?.[d], ls = dayLeaves(d), bd = dayBdays(d), wd = new Date(d + 'T00:00:00').getDay();
       box.querySelector('.ac-list').innerHTML = `<h3>${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${WD[wd]}요일${d === today ? ' <em>오늘</em>' : ''}</h3>${hol ? `<p class="ac-hol">${esc(hol.name || hol)}</p>` : ''}
         <ul>${ls.map(l => { const p = staffOf(l.who), canDel = !l.src && (mgr || l.who === me); return `<li style="--pc:${esc(p.color)}"><i class="ac-bar-c${half(l.kind) ? ' half' : ''}"></i><div><b>${esc(p.label)}</b><span>${esc(l.kind)}${p.team ? ' · ' + esc(p.team) : ''}${l.memo ? ' · ' + esc(l.memo) : ''}</span></div>${l.src ? '<button type="button" class="ac-src" data-src>오프표</button>' : canDel ? `<button type="button" class="ac-del" data-id="${esc(l.id)}" aria-label="${esc(p.label)} ${esc(l.kind)} 취소">취소</button>` : ''}</li>`; }).join('')}${bd.map(p => `<li style="--pc:${esc(p.color)}"><i class="ac-bar-c"></i><div><b>🎂 ${esc(p.label)}</b><span>생일</span></div></li>`).join('')}</ul>${ls.length || bd.length ? '' : '<p class="ac-none">휴무 없음</p>'}`;
     };
     paintList();
-    const go = m => { state.hospAnchor = m; state.hospSel = m.length > 7 ? m : ''; renderHospital(); };
-    const mv = n => { const t = new Date(month + '-01T00:00:00'); t.setMonth(t.getMonth() + n); state.hospSel = ''; state.hospAnchor = iso(t); renderHospital(); };
-    box.querySelector('.ac-prev').onclick = () => mv(-1); box.querySelector('.ac-next').onclick = () => mv(1); box.querySelector('.ac-today').onclick = () => go(today);
+    const calHost = box.querySelector('.ac-month');
+    CalKit.bind(box.querySelector('.ck-top'), { onNav: n => { state.hospSel = n ? '' : today; state.hospAnchor = n ? CalKit.navMonth(month, n) + '-01' : today; renderHospital(); } });
+    CalKit.bind(calHost, { onDay: d => { if (d.slice(0, 7) !== month) { state.hospSel = d; state.hospAnchor = d; return renderHospital(); } sel = state.hospSel = d; CalKit.select(calHost, d); paintList(); if (innerWidth < 1100) box.querySelector('.ac-list')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
     box.querySelector('.ac-add').onclick = e => hospAdd(e.currentTarget, sel);
     box.querySelector('.sc-who').onclick = e => { if (!mgr) return; const b = e.target.closest('[data-who]'); if (b) { state.hospWho = b.dataset.who; renderHospital(); } };
-    grid.onclick = e => { const c = e.target.closest('.ac-day[data-date]'); if (!c || c.dataset.date === sel) return; sel = state.hospSel = c.dataset.date; grid.querySelectorAll('.ac-day.sel').forEach(x => { x.classList.remove('sel'); x.setAttribute('aria-pressed', 'false'); }); c.classList.add('sel'); c.setAttribute('aria-pressed', 'true'); paintList(); if (innerWidth < 1100) box.querySelector('.ac-list')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
     box.querySelector('.ac-list').onclick = e => {
       if (e.target.closest('[data-src]')) return offNote();
       const b = e.target.closest('.ac-del'); if (!b) return; const l = state.leaves.find(x => x.id === b.dataset.id);

@@ -1,0 +1,58 @@
+/* ===== 공통 캘린더(cal-kit.js): 큰 월 제목 · 요일 머리 · 주별 줄 · 날짜 아래 ● 항목 글자 ===== */
+:root,:host{--ck-red:#e03131;--ck-blue:#1b64da;--ck-line:#e5e5ea;--ck-dh:34px;--ck-bh:22px}
+.ck-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:10px}
+.ck-title small{display:block;font-size:14px;font-weight:600;color:var(--ck-red)}
+.ck-title h2{margin:0;font-size:32px;line-height:1.15;font-weight:800;letter-spacing:-.02em;color:#111}
+.ck-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ck-nav button{min-width:40px;height:40px;padding:0;border-radius:999px;background:#f2f2f7;font-size:22px;line-height:1;font-weight:500;color:#111}
+.ck-nav .ck-today{padding:0 16px;font-size:15px;font-weight:600}
+.ck-nav button:hover{background:#e5e5ea}
+.ck{background:#fff;border-radius:12px;overflow:hidden}
+.ck-wds{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid #d1d1d6;padding:4px 0 6px}
+.ck-wds span{text-align:center;font-size:12px;font-weight:600;color:#3c3c43}.ck-wds .sun{color:var(--ck-red)}.ck-wds .sat{color:var(--ck-blue)}
+.ck-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-height:104px;border-bottom:1px solid var(--ck-line);row-gap:2px;padding-bottom:4px}
+.ck-week:last-child{border-bottom:none}
+.ck-day{border-left:1px solid #f0f0f3;cursor:pointer;min-width:0;transition:background var(--dur-fast) var(--ease)}
+.ck-day:first-child{border-left:none}
+.ck-day.sun,.ck-day.sat{background:#fafafc}
+.ck-day:hover{background:#f5f5f8}
+.ck-day.sel{background:#eef4ff}
+.ck-day.out{background:#fff}.ck-day.out .ck-dn{opacity:.4}
+.ck-dn{display:flex;align-items:center;gap:4px;padding:4px 6px 0;min-width:0}
+.ck-dn b{display:grid;place-items:center;min-width:26px;height:26px;padding:0 4px;border-radius:13px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;color:#111}
+.ck-day.sun .ck-dn b,.ck-day.hol .ck-dn b{color:var(--ck-red)}.ck-day.sat:not(.hol) .ck-dn b{color:var(--ck-blue)}
+.ck-day.today .ck-dn b{background:var(--ck-red);color:#fff}
+.ck-dn em{font-style:normal;font-size:11px;font-weight:600;color:var(--ck-red);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-its{display:flex;flex-direction:column;gap:1px;min-width:0;padding:0 3px;cursor:pointer;align-self:start}
+.ck-it{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:4px;min-width:0;min-height:20px;padding:0 3px;border-radius:4px;font-size:12px;font-weight:600;line-height:18px;color:#1c1c1e;cursor:pointer}
+.ck-it:hover{background:color-mix(in srgb,var(--c) 12%,#fff)}
+.ck-it:focus-visible{outline:2px solid var(--blue);outline-offset:0}
+.ck-it i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.ck-it.half i{background:linear-gradient(90deg,var(--c) 50%,color-mix(in srgb,var(--c) 30%,#fff) 50%)}
+.ck-it span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-it small{font-size:11px;font-weight:500;color:#6c6c70;margin-right:3px}
+.ck-it.done span{text-decoration:line-through;color:#8e8e93}
+.ck-holit{display:none}
+.ck-it .ck-sub{font-size:11px;font-weight:500;color:#6c6c70}
+.ck-more{all:unset;font-size:11px;font-weight:600;color:#8e8e93;padding:0 6px;cursor:pointer}
+.ck-bar{all:unset;box-sizing:border-box;min-width:0;height:20px;margin:0 2px;padding:0 6px;border-radius:5px;font-size:12px;font-weight:600;line-height:20px;background:var(--c);color:var(--f);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;z-index:1}
+.ck-bar.cl{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0}.ck-bar.cr{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
+.ck-day,.ck-its,.ck-bar{position:relative}
+@media(max-width:600px){
+  :root,:host{--ck-dh:30px;--ck-bh:18px}
+  .ck-title h2{font-size:28px}
+  .ck-nav button{min-width:36px;height:36px;font-size:20px}.ck-nav .ck-today{padding:0 12px;font-size:14px}
+  .ck-week{min-height:84px}
+  .ck-dn{padding:3px 2px 0;justify-content:center;flex-direction:column;gap:0}
+  .ck-dn b{min-width:24px;height:24px;font-size:13px}
+  .ck-dn em{display:none}.ck-holit{display:block;font-size:10px;font-weight:600;color:var(--ck-red);text-align:center;line-height:14px;white-space:nowrap;overflow:hidden}
+  .ck-it span{text-overflow:clip}.ck-it .ck-sub{display:none}
+  .ck-its{padding:0 1px}
+  .ck-it{gap:2px;padding:0 1px;font-size:10.5px;line-height:15px;min-height:16px;letter-spacing:-.03em}
+  .ck-it i{width:5px;height:5px}
+  .ck-it small{display:none}
+  .ck-bar{height:17px;line-height:17px;font-size:10.5px;padding:0 3px;margin:0 1px}
+  .ck-more{font-size:10px;padding:0 2px}
+}
+.ck-top{flex-wrap:wrap}.ck-title small{white-space:nowrap}
+.ck-nav button{border:0}

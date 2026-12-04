@@ -124,19 +124,15 @@
   const addD = (iso, n) => { const x = new Date(iso + 'T00:00:00'); x.setDate(x.getDate() + n); return isoD(x); };
   function paintCal(box, list) {
     const t = today(), mode = S.calMode || (S.calMode = mem('calMode') || 'month'), week = mode === 'week';
-    const anchor = S.anchor || t, month = anchor.slice(0, 7), [Y, M] = month.split('-').map(Number), days = [];
-    if (week) { const ws = monday(anchor); for (let i = 0; i < 7; i++) days.push(addD(ws, i)); }
-    else { const st = monday(month + '-01'); for (let i = 0; i < 42; i++) { const d = addD(st, i); if (i >= 35 && d.slice(0, 7) !== month) break; days.push(d); } }
-    const by = {}; list.forEach((e, i) => (by[e.date] ||= []).push(i)); Object.values(by).forEach(a => a.sort((x, y) => (list[x].time || '').localeCompare(list[y].time || '')));
-    const shown = list.filter(e => days.includes(e.date) && (week || e.date.startsWith(month))).length;
-    const label = week ? `${+days[0].slice(5, 7)}/${+days[0].slice(8)} ~ ${+days[6].slice(5, 7)}/${+days[6].slice(8)}` : `${Y}년 ${M}월`;
-    box.innerHTML = `<div class="tr-tools"><span class="tc-mnav"><button type="button" data-mv="-1" aria-label="이전">‹</button><b>${label}</b><button type="button" data-mv="1" aria-label="다음">›</button><button type="button" data-mv="0">오늘</button></span><span class="muted tr-count">${shown}건</span>
-      <div class="tr-tabs tc-mode" role="group" aria-label="캘린더 보기">${[['month', '월간'], ['week', '주간']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}" aria-selected="${mode === k}">${l}</button>`).join('')}</div></div>
-      <div class="tc-cal${week ? ' tc-week' : ''}" role="grid" aria-label="${esc(label)} 체험단 방문">${days.slice(0, 7).map(d => `<div class="tc-wd" role="columnheader">${'일월화수목금토'[new Date(d + 'T00:00:00').getDay()]}${week ? ` <b>${+d.slice(8)}</b>` : ''}</div>`).join('')}
-      ${days.map(d => `<div class="tc-day${d === t ? ' today' : ''}${!week && d.slice(0, 7) !== month ? ' out' : ''}" role="gridcell">${week ? '' : `<span class="tc-dn">${+d.slice(8)}</span>`}${(by[d] || []).map(i => { const e = list[i]; return `<button type="button" class="tc-chip" data-ci="${i}" style="--pc:${agColor(e.agency)}" title="${esc(`${e.agency} · ${e.time} ${e.name} ${e.proc}`)}">${e.time ? `<small>${esc(e.time)}</small> ` : ''}${esc(e.name)}${week && e.proc ? `<span class="tc-cproc">${esc(e.proc)}</span>` : ''}</button>`; }).join('')}</div>`).join('')}</div>`;
-    box.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const v = +b.dataset.mv; S.anchor = !v ? '' : week ? addD(anchor, 7 * v) : isoD(new Date(Y, M - 1 + v, 1)); paintEv(); });
-    box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.calMode = b.dataset.mode; mem('calMode', S.calMode); paintEv(); });
-    box.querySelectorAll('[data-ci]').forEach(b => b.onclick = () => window.TrialEditor(list[+b.dataset.ci], paintEv));
+    const anchor = S.anchor || t, month = anchor.slice(0, 7), ws = monday(anchor), by = {};
+    list.forEach((e, i) => (by[e.date] ||= []).push(i)); Object.values(by).forEach(a => a.sort((x, y) => (list[x].time || '').localeCompare(list[y].time || '')));
+    const label = week ? `${+ws.slice(5, 7)}/${+ws.slice(8)} ~ ${+addD(ws, 6).slice(5, 7)}/${+addD(ws, 6).slice(8)}` : '';
+    const tabs = `<span class="tr-tabs tc-mode" role="group" aria-label="캘린더 보기">${[['month', '월간'], ['week', '주간']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</span>`;
+    const items = d => (by[d] || []).map(i => { const e = list[i]; return { id: i, text: e.name, time: e.time || e.rawTime, color: agColor(e.agency), title: [e.time, e.name, e.proc, e.agency, e.status].filter(Boolean).join(' · ') }; });
+    box.innerHTML = CalKit.head({ month: week ? ws.slice(0, 7) : month, sub: '체험단 방문', label, extra: tabs })
+      + CalKit.grid(week ? { start: ws, weeks: 1, items, max: 12, label: `${label} 체험단 방문` } : { month, items, label: `${+month.slice(5)}월 체험단 방문` });
+    CalKit.bind(box, { onNav: v => { S.anchor = !v ? '' : week ? addD(anchor, 7 * v) : CalKit.navMonth(month, v) + '-01'; paintEv(); }, onItem: id => window.TrialEditor(list[+id], paintEv) });
+    box.querySelectorAll('[data-mode]').forEach(b => b.onclick = e => { e.stopPropagation(); S.calMode = b.dataset.mode; mem('calMode', S.calMode); paintEv(); });
   }
 
   // 방문 일정 편집: 오른쪽 슬라이드 창. 바꾼 칸만 원래 시트의 그 칸에 저장(시트 형식 유지) → 공용 캘린더·체험단 모두 반영
