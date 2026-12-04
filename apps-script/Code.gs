@@ -768,6 +768,30 @@ function dailyGenerate() {
   try { genMarks_(); } catch (e) { console.error('genMarks', e); } // 예전 GEN_ 속성 정리
   Object.keys(REPORT_SHEETS).forEach(function (who) { if (who !== '공통' && isWorkday_(d, who)) try { generateDay_(who, d, false); } catch (e) { console.error(who, e); } });
   try { trialSync_(d); } catch (e) { console.error('trialSync', e); } // 체험단·리얼모델 예약 → 미스타전 변동업무
+  try { inventoryNewMonth(); } catch (e) { console.error('inventoryNewMonth', e); }
+}
+// 간호·피부 재고조사표: 달이 바뀌면 지난달 파일 사본 → 기준 월 변경, 현재고를 전월 마감 재고로, 입고·출고 비움 (매일 돌지만 달마다 한 번만 만든다)
+var INVENTORY_START_ID = '1VAUS3GAJ5Hf4muUlHtFRnoksRw54TOnyiJz40OrnsEM'; // 2026년 12월 파일
+function inventoryNewMonth() {
+  var P = PropertiesService.getScriptProperties(), srcId = P.getProperty('INVENTORY_CUR') || INVENTORY_START_ID;
+  var now = new Date(), y = +Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'), m = +Utilities.formatDate(now, 'Asia/Seoul', 'M'), label = y + '년 ' + m + '월';
+  var b4 = SpreadsheetApp.openById(srcId).getSheetByName('통합 요약').getRange('B4');
+  if (b4.getDisplayValue().replace(/\s/g, '') === label.replace(/\s/g, '')) return srcId; // 이번 달 파일이 이미 있음
+  var src = DriveApp.getFileById(srcId), parents = src.getParents(), name = label + ' 간호_피부 재고조사표', copy;
+  try { copy = parents.hasNext() ? src.makeCopy(name, parents.next()) : src.makeCopy(name); } catch (e) { copy = src.makeCopy(name); } // 폴더 쓰기 권한이 없으면 내 드라이브에
+  var ss = SpreadsheetApp.openById(copy.getId()), nb4 = ss.getSheetByName('통합 요약').getRange('B4');
+  nb4.setValue(b4.getValue() instanceof Date ? new Date(y, m - 1, 1) : label);
+  ss.getSheets().forEach(function (sh) {
+    if (!/^(간호|피부)_/.test(sh.getName()) || sh.getLastRow() < 6) return;
+    var r = sh.getRange(6, 1, sh.getLastRow() - 5, 6), v = r.getValues(), f = r.getFormulas();
+    v.forEach(function (row, i) {
+      if (!row[0] || typeof row[5] !== 'number' || f[i][2]) return; // 품목 줄만, 전월 칸이 수식이면 건드리지 않음
+      var at = i + 6; sh.getRange(at, 3).setValue(row[5]);
+      if (!f[i][3]) sh.getRange(at, 4).clearContent(); if (!f[i][4]) sh.getRange(at, 5).clearContent();
+    });
+  });
+  P.setProperty('INVENTORY_CUR', copy.getId());
+  return copy.getId();
 }
 // 편집기에서 한 번만 실행: 기존 트리거를 지우고 매일 00:05(Asia/Seoul) 트리거를 다시 만든다
 function setupDailyTrigger() {
@@ -1095,7 +1119,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-03.1'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.1'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
