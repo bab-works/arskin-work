@@ -31,7 +31,7 @@
   const fmtDate = s => { const d = new Date(s + 'T00:00:00'); return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()} (${WD[d.getDay()]})`; };
   const todayKst = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10); // 기기 시간대와 무관하게 한국 날짜
   const DIRECTOR_WHO = '원장님';
-  const disp = n => C.PEOPLE.find(p => p.name === n)?.label || n; // 화면 표시 이름
+  const disp = n => (typeof state !== 'undefined' && (state.staff || []).find(x => x.name === n)?.alias) || C.PEOPLE.find(p => p.name === n)?.label || n; // 화면 표시 이름: 본인이 정한 별칭 → 기본 표시명 → 본명
   const isDirector = () => !!C.PEOPLE.find(p => p.name === state.person)?.director;
   const isWorkday = d => { const wd = new Date(d + 'T00:00:00Z').getUTCDay(); return wd !== 0 && (wd !== 6 || isDirector()) && !state.holidays[d]; }; // 마케터 월~금, 원장님 월~토
   function workDates(n) { // 기준일(기본 오늘, 날짜 고르기로 바꿈) + 이전 근무일(월~금, 공휴일 제외)
@@ -78,6 +78,7 @@
   // 접속 코드: 사람별로 1회 입력해 브라우저에 저장. 서버가 거부하면 다시 묻는다.
   const accessCode = () => { try { return localStorage.accessCode || ''; } catch { return ''; } };
   function askCode(message) {
+    if (window.Login) return window.Login.show(message); // 구글 로그인 + 가입 신청 화면(login.js)
     if (document.getElementById('codeDlg')) return;
     const d = el(`<dialog id="codeDlg" class="code-dlg" aria-labelledby="codeTitle"><form method="dialog"><h2 id="codeTitle">접속 코드</h2><p>${esc(message)}</p><input id="codeInput" type="password" autocomplete="current-password" aria-label="접속 코드" required><button class="primary">확인</button></form></dialog>`);
     document.body.append(d);
@@ -1907,7 +1908,7 @@
       <p class="ver-line">화면 버전 <b>${esc((document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [])[1] || '?')}</b> · 서버 버전 <b>${esc(state.sv || '예전 버전(재배포 필요)')}</b></p>
       <details class="sec fold" data-fold="tagtrash"><summary><h3>태그 휴지통 <small class="sec-count">${state.deletedTags.length}개</small></h3></summary><p class="muted">업무에 붙은 태그 칩을 누르면 이름·색을 고치거나 지울 수 있어요. 지운 태그는 여기서 복원해요.</p><ul class="hol-list tag-trash-set">${state.deletedTags.map(t => `<li><span>${esc(t.tag)})</span><b>${esc(t.label || t.tag)}</b><button type="button" data-restore="${esc(t.tag)}">복원</button></li>`).join('') || '<li class="muted">비어 있어요</li>'}</ul></details>
       <details class="sec fold" data-fold="menu"><summary><h3>메뉴</h3></summary><p class="muted">사이드바 아래 '메뉴 순서 편집'으로 대메뉴 순서를 바꿀 수 있습니다(브라우저마다 저장).</p></details>`;
-    box.querySelectorAll('details.fold').forEach(d => { d.open = pref('fold:' + d.dataset.fold, false); d.ontoggle = () => setPref('fold:' + d.dataset.fold, d.open); }); if (adm) loadAccounts(); // 노션 토글처럼 접기, 열림 상태 기억
+    box.querySelectorAll('details.fold').forEach(d => { d.open = pref('fold:' + d.dataset.fold, false); d.ontoggle = () => setPref('fold:' + d.dataset.fold, d.open); }); if (adm) { loadAccounts(); window.Signups?.settings(box); } // 노션 토글처럼 접기, 열림 상태 기억
     box.querySelector('.tag-trash-set').onclick = e => { const b = e.target.closest('[data-restore]'); if (b) tagTrash('tagRestore', b.dataset.restore).then(() => renderSettings()); };
     const ps = box.querySelector('#permSave');
     if (ps) ps.onclick = async () => {
@@ -1937,7 +1938,7 @@
   function applyBoot(j) {
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
     document.querySelectorAll('[data-team="check"]').forEach(b => { b.hidden = j.me === DIRECTOR_WHO; });
-    state.dir = { tasks: j.tasks || [], me: j.me || '' }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); document.querySelector('.gear').hidden = !state.admin; document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
+    state.dir = { tasks: j.tasks || [], me: j.me || '' }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); document.querySelector('.gear').hidden = !state.admin; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
   }
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });
@@ -2222,8 +2223,16 @@
 
     };
     clearInterval(renderHome.t); tick(); renderHome.t = setInterval(tick, 1000);
-    const who = disp(state.dir.me || ''), lo = el(`<div class="home-logout"><span>${who ? `<b>${esc(who)}</b> 코드로 접속 중` : '접속 중'}</span><button type="button" class="home-help">공지 · 사용법 · 건의<i class="help-dot" hidden></i></button><button type="button" class="home-out">로그아웃</button></div>`);
-    lo.querySelector('.home-out').onclick = logout; lo.querySelector('.home-help').onclick = () => window.HelpHub?.open(); box.append(lo); window.HelpHub?.markDots();
+    const who = disp(state.dir.me || ''), lo = el(`<div class="home-logout"><span>${who ? `<b>${esc(who)}</b>님 접속 중 <button type="button" class="home-alias" title="화면에 보이는 내 이름(별칭)을 바꿔요">별칭 바꾸기</button>` : '접속 중'}</span><button type="button" class="home-help">공지 · 사용법 · 건의<i class="help-dot" hidden></i></button><button type="button" class="home-out">로그아웃</button></div>`);
+    lo.querySelector('.home-out').onclick = logout; lo.querySelector('.home-alias')?.addEventListener('click', editAlias); lo.querySelector('.home-help').onclick = () => window.HelpHub?.open(); box.append(lo); window.HelpHub?.markDots();
+  }
+  // 내 별칭: 본명(계정 이름)은 그대로, 화면에 보이는 이름만 본인이 바꾼다
+  function editAlias() {
+    const me = state.dir.me, cur = (state.staff || []).find(x => x.name === me)?.alias || '';
+    const dlg = el(`<dialog class="code-dlg" aria-labelledby="alT"><form method="dialog"><h2 id="alT">내 별칭</h2><p>본명은 <b>${esc(me)}</b> 그대로 두고, 대시보드에 보이는 이름만 바꿔요. 비우면 본명으로 보여요.</p><input name="alias" maxlength="20" value="${esc(cur)}" placeholder="예: 미스타전" aria-label="별칭"><div class="tr-acts"><button type="button" class="al-x">취소</button><button class="primary">저장</button></div></form></dialog>`);
+    document.body.append(dlg); dlg.showModal(); dlg.onclose = () => dlg.remove(); dlg.querySelector('.al-x').onclick = () => dlg.close();
+    dlg.querySelector('form').onsubmit = async e => { e.preventDefault(); const b = dlg.querySelector('.primary'); b.disabled = true;
+      try { state.staff = (await api.post({ action: 'myAlias', alias: dlg.querySelector('input').value })).staff || state.staff; toast('별칭을 바꿨어요'); dlg.close(); renderHome(); } catch (err) { toast(err.message); b.disabled = false; } };
   }
   // 로그아웃: 이 기기에 저장된 접속 코드와 개인 데이터(매출 비밀번호·매출 캐시·메모 위치)를 지우고 코드 입력부터 다시
   function logout() {
