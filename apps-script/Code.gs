@@ -1554,7 +1554,8 @@ function autoNotify_(b) {
 var TRIAL_DEFAULT = [
   { agency: '위아컴즈', id: '12L-XwfqVdRkCTGfTjWtFyRWnILTucaA2E8H-3K2_9q4', title: '아르스킨의원 - 위아컴즈' },
   { agency: '레드그레이', id: '1vauNZMvPOHnREMirmvbj_DPUb_-EZFYdzScAkHXNAMk', title: '체험단 업로드 현황' },
-  { agency: '레드그레이', id: '1WJGW3nXHpYcEGKEyZShkk_cfzLFwwGjZTHBT49NW4eA', title: '중화권 환자유치 (링코스튜디오)' }
+  { agency: '레드그레이', id: '1WJGW3nXHpYcEGKEyZShkk_cfzLFwwGjZTHBT49NW4eA', title: '중화권 환자유치 (링코스튜디오)' },
+  { agency: '메디힌트', id: '1gXDOKHt_M4yXDdEsw2-UiCKHWDJN3mcmy_XckTFHK5s', title: '메디힌트 체험단 (파트너스 사이트 옮김)' }
 ];
 function trialSheets_() { try { var v = JSON.parse(PropertiesService.getScriptProperties().getProperty('TRIAL_SHEETS') || 'null'); if (Array.isArray(v)) return v; } catch (e) {} return TRIAL_DEFAULT; }
 function trial_(b, me, audit) {
