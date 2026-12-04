@@ -1938,9 +1938,15 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .lg-wrap{background:#fff!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:clamp(24px,6vh,56px)}
 .lg-logo-fill{width:min(82vw,620px);aspect-ratio:1022/304;flex:none;-webkit-mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;background:linear-gradient(90deg,#1d1d1f 0 42%,#fff 58% 100%);background-size:260% 100%;background-position:100% 0;animation:lgFill 2.4s cubic-bezier(.45,0,.25,1) .2s forwards}
 @keyframes lgFill{to{background-position:0 0}}
-.lg-wrap .lg-card{box-shadow:none;border:1px solid #eef0f3;opacity:0;transform:translateY(12px);animation:lgUp .5s var(--ease,ease) 2.2s forwards}
-@keyframes lgUp{to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.lg-logo-fill{animation:none;background:#1d1d1f}.lg-wrap .lg-card{animation:none;opacity:1;transform:none}}
+.lg-logo-fill{animation:lgFill 2.4s cubic-bezier(.45,0,.25,1) .2s forwards,lgShrink .7s cubic-bezier(.4,0,.2,1) 2.7s forwards}
+@keyframes lgShrink{to{width:min(64vw,360px)}}
+.lg-wrap{gap:0}
+.lg-wrap .lg-card{box-shadow:none;border:0;background:none;padding:0 28px;max-height:0;overflow:hidden;opacity:0;transform:translateY(12px);animation:lgUp .7s cubic-bezier(.4,0,.2,1) 2.7s forwards}
+@keyframes lgUp{to{opacity:1;transform:none;max-height:1600px;padding-top:clamp(24px,5vh,44px);overflow:visible}}
+.lg-wrap .lg-body{align-items:center}.lg-wrap .lg-body>*{width:min(280px,100%)}.lg-wrap .lg-body>.lg-form,.lg-wrap .lg-body>.lg-msg{width:min(344px,100%)}
+.lg-wrap .lg-code-btn{height:40px;min-height:40px;border:1px solid #dadce0;border-radius:20px;background:#fff;color:#3c4043;font-size:14px;font-weight:500;text-decoration:none}
+.lg-wrap .lg-code-btn:hover{background:#f8fafd;border-color:#d2e3fc}
+@media(prefers-reduced-motion:reduce){.lg-logo-fill{animation:none;background:#1d1d1f}.lg-wrap .lg-card{animation:none;opacity:1;transform:none;max-height:none;padding-top:32px}}
 
 .nt-img{display:block;max-width:min(100%,480px);height:auto;margin:8px 0;border-radius:10px;border:1px solid var(--line,#e5e5e5)}
 .nt-tb{border-collapse:collapse;margin:6px 0 10px;font-size:13px}.nt-tb th,.nt-tb td{border:1px solid var(--line,#e5e5e5);padding:5px 10px;text-align:left}.nt-tb th{background:var(--bg-2,#f5f5f5);font-weight:600}

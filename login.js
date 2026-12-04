@@ -15,7 +15,7 @@
     const body = w.querySelector('.lg-body');
     const home = async (note) => {
       body.innerHTML = `${note || message ? `<p class="lg-msg">${esc(note || message)}</p>` : ''}<div class="lg-google"></div>
-        <button type="button" class="lg-code-btn">접속 코드로 들어가기</button>
+        <button type="button" class="lg-code-btn">접속 코드로 로그인</button>
         <form class="lg-code" hidden><input type="password" autocomplete="current-password" aria-label="접속 코드" placeholder="팀에서 받은 접속 코드" required><button class="primary">들어가기</button></form>`;
       const f = body.querySelector('.lg-code'), cb = body.querySelector('.lg-code-btn');
       cb.onclick = () => { f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); };
