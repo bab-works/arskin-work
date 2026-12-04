@@ -1184,9 +1184,41 @@ function leaveSheet_() {
   return sh;
 }
 function leaveList_() {
-  var sh = leaveSheet_(); if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues().filter(function (r) { return r[0]; })
+  var sh = leaveSheet_(), own = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues().filter(function (r) { return r[0]; })
     .map(function (r) { return { id: r[0], date: r[1], who: r[2], kind: r[3], memo: r[4], by: r[5] }; });
+  var seen = {}; own.forEach(function (l) { seen[l.who + '|' + l.date] = 1; });
+  var off = []; try { off = offLeaves_(); } catch (e) {}
+  return own.concat(off.filter(function (l) { return !seen[l.who + '|' + l.date]; })); // 같은 날 직접 등록한 게 있으면 그걸 우선
+}
+// 오프표(연차) 시트의 「연차」·「Half/반차」 칸을 연월차 캘린더에 함께 보여 준다(읽기 전용, 고칠 때는 오프표에서). 올해·작년 탭, 10분 캐시
+function offLeaves_() {
+  var id = xsId_('offsheet'); if (!id) return [];
+  var C = CacheService.getScriptCache(), hit = C.get('offLeaves'); if (hit) return JSON.parse(hit);
+  var ss = SpreadsheetApp.openById(id), y = +todayKst_().slice(0, 4), out = [];
+  ss.getSheets().forEach(function (sh) {
+    var ty = +(sh.getName().match(/^(20\d\d)$/) || [])[1]; if (!ty || ty < y - 1 || ty > y + 1) return;
+    var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80); if (lr < 2 || lc < 3) return;
+    var v = sh.getRange(1, 1, lr, lc).getDisplayValues();
+    for (var r = 0; r < lr; r++) {
+      var dc = [], fc = -1;
+      for (var c = 0; c < lc; c++) { var t = String(v[r][c]).trim(); if (/^\d{1,2}$/.test(t) && +t === dc.length + 1) { if (fc < 0) fc = c; dc.push(c); } }
+      if (dc.length < 28) continue;
+      var label = v[r].slice(0, fc).map(function (x) { return String(x).trim(); }).filter(String)[0] || '', mm = label.match(/(\d{1,2})\s*월/); if (!mm) continue;
+      var yy = +((label.match(/20\d\d/) || [])[0] || ty), mo = +mm[1], dim = new Date(yy, mo, 0).getDate();
+      for (var rr = r + 1; rr < lr; rr++) {
+        var name = v[rr].slice(0, fc).map(function (x) { return String(x).trim(); }).filter(String)[0] || '';
+        if (!name) break; if (/^비고/.test(name)) continue;
+        for (var i = 0; i < dc.length && i < dim; i++) {
+          var val = String(v[rr][dc[i]]).trim(), kind = /연차|월차/.test(val) ? '연차' : /^half$|반차/i.test(val) ? (/오후/.test(val) ? '오후 반차' : /오전/.test(val) ? '오전 반차' : '반차') : '';
+          if (!kind) continue;
+          var d = yy + '-' + ('0' + mo).slice(-2) + '-' + ('0' + (i + 1)).slice(-2);
+          out.push({ id: 'X' + d.replace(/-/g, '') + '-' + rr + '-' + dc[i], date: d, who: name, kind: kind, memo: '오프표', by: '', src: 'off' });
+        }
+      }
+    }
+  });
+  try { C.put('offLeaves', JSON.stringify(out), 600); } catch (e) {}
+  return out;
 }
 // 연월차 관리자(전체 명단·지난 내역·기록 보기, 남의 연월차 등록·취소): 관리자·원장님·차가영·장혜린. 나머지는 본인 것만
 function leaveAdmin_(me) { return OFFBOARDERS.indexOf(me) >= 0; }
@@ -1326,7 +1358,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.18'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.17'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'offsheet']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
@@ -2128,6 +2160,7 @@ function xsheet_(b, me, audit) {
   if (op === 'import') {
     if (!acc.mgr) throw new Error('양식 올리기는 관리자만 할 수 있어요');
     var lk0 = LockService.getScriptLock(); lk0.waitLock(20000); try { id = xsImport_(kind, b); } finally { lk0.releaseLock(); }
+    try { CacheService.getScriptCache().remove('offLeaves'); } catch (e) {}
     base.ready = true; op = 'load';
   }
   if (!id) return base;
@@ -2163,6 +2196,7 @@ function xsheet_(b, me, audit) {
       if (was !== v) {
         cell.setValue(/^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v.trim()) : /^[=+\-@]|^\d+\s*[\/.\-]\s*\d+/.test(v) ? "'" + v : v);
         SpreadsheetApp.flush();
+        if (kind === 'offsheet') try { CacheService.getScriptCache().remove('offLeaves'); } catch (e) {}
         try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, sh.getName(), cell.getA1Notation(), String(b.label || '').slice(0, 80), was, cell.getDisplayValue(), me]); } catch (e) {}
       }
     } finally { lk.releaseLock(); }
