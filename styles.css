@@ -1972,3 +1972,7 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .tr-pop .tp-f{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:8px}.tr-pop .tp-f input{min-width:0}
 .tr-pop>small{font-size:12px}
 .tr-pop .tp-f{margin:0;padding:0;min-height:0}.tr-pop .tp-f+.tp-f{margin-top:-4px}
+.skel-num{display:inline-block;width:28px;height:22px;vertical-align:middle}.skel-ext{width:min(320px,80%);height:18px;margin:0 auto}
+/* 권한을 받기 전 사이드바: 빈칸 대신 메뉴 모양 스켈레톤 */
+html.booting .nav>button[data-view]{visibility:visible!important;color:transparent!important;pointer-events:none;background:linear-gradient(90deg,var(--grey100,#f2f4f6) 25%,var(--grey50,#f9fafb) 50%,var(--grey100,#f2f4f6) 75%) 0 50%/200% 60% no-repeat;animation:skel 1.2s ease-in-out infinite}
+html.booting .nav>button[data-view] *{visibility:hidden}

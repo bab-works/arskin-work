@@ -1935,7 +1935,7 @@
   function applyBoot(j) {
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
     document.querySelectorAll('[data-team="check"]').forEach(b => { b.hidden = j.me === DIRECTOR_WHO; });
-    state.dir = { tasks: j.tasks || [], me: j.me || '' }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.offboard = !!j.offboard; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); document.querySelector('.gear').hidden = !state.admin; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
+    state.dir = { tasks: j.tasks || [], me: j.me || '', ok: true }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.offboard = !!j.offboard; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); document.querySelector('.gear').hidden = !state.admin; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
   }
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });
@@ -2029,7 +2029,7 @@
     document.querySelectorAll('.nav-badge').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); b.setAttribute('aria-label', `새 결과 ${n}건`); });
   }
   async function loadDirector() {
-    try { const j = await api.get({ action: 'director' }); state.dir = { tasks: j.tasks || [], me: j.me || '' }; } catch { return; }
+    try { const j = await api.get({ action: 'director' }); state.dir = { tasks: j.tasks || [], me: j.me || '', ok: true }; } catch { return; }
     if (!loadDirector.checked) { loadDirector.checked = true; bossCheck(); }
     if (state.view === 'director') renderDirector(); else { paintDirBadge(); if (state.view === 'home') renderHome(); }
   }
@@ -2173,7 +2173,7 @@
   function paintExt(box) {
     const host = box.querySelector('.ext-meet'); if (!host) return;
     const now = Date.now(), list = (state.ext?.rows || []).map(r => ({ r, s: kstMs(r.date, r.start), e: kstMs(r.date, r.end || r.start) || kstMs(r.date, r.start) + 36e5 })).filter(x => x.e > now).sort((a, b) => a.s - b.s);
-    if (!list.length) { host.innerHTML = `<p class="ext-none">${state.ext ? '앞으로 2주간 예정된 외부 미팅이 없습니다' : '외부 미팅 확인 중…'}</p>`; return; } // 받기 전엔 '없음'으로 보였다가 뒤집히지 않게
+    if (!list.length) { host.innerHTML = `<p class="ext-none">${state.ext ? '앞으로 2주간 예정된 외부 미팅이 없습니다' : '<span class="skel skel-ext"></span>'}</p>`; return; } // 받기 전엔 '없음'으로 보였다가 뒤집히지 않게
     const { r, s, e } = list[0], left = s - now, live = left <= 0;
     const mins = Math.max(0, Math.ceil(left / 6e4)), dd = Math.floor(mins / 1440), hh = Math.floor(mins % 1440 / 60), mm = mins % 60;
     const txt = live ? '진행 중' : dd ? `${dd}일 ${hh}시간 남음` : hh ? `${hh}시간 ${mm}분 남음` : `${mm}분 남음`;
@@ -2186,7 +2186,7 @@
       ${list.length > 1 ? `<ul class="ext-more">${list.slice(1, 4).map(x => `<li>${esc(x.r.date.slice(5).replace('-', '/'))} ${esc(x.r.start)} · ${esc(x.r.text)}</li>`).join('')}</ul>` : ''}`;
   }
   function renderHome() {
-    const box = $('homeHub'), dir = state.dir.tasks, cnt = k => dir.filter(x => x.status === k).length;
+    const box = $('homeHub'), dir = state.dir.tasks, cnt = k => state.dir.ok ? dir.filter(x => x.status === k).length : '<span class="skel skel-num"></span>';
     // 가운데: 파란 자명종 + 초 단위로 흐르는 시계 (마케터는 그 아래 큰 재촉 버튼)
     box.innerHTML = `<h1 class="sr-only">아르스킨 대시보드</h1>
       <section class="clock-hero" aria-label="현재 시각">
@@ -2201,7 +2201,7 @@
         <p class="clock-time" aria-live="off"></p>
         ${isMarketer() ? `<button type="button" class="nudge-hero" data-nudge>${esc(nudgeText().label)}</button><p class="nudge-sub">원장님 창에 바로 경고가 뜹니다 · <button type="button" class="nudge-edit" data-nudge-edit>문구 수정</button></p>` : ''}
       </section>
-      <section class="ext-meet" aria-live="polite"></section>
+      <section class="ext-meet" aria-live="polite">${state.ext ? '' : '<p class="ext-none"><span class="skel skel-ext"></span></p>'}</section>
       <div class="home-cards"><div class="home-logo" aria-hidden="true"><span class="deboss"></span></div>
         ${can('director') ? '' : '<!--'}<section class="home-card"><h2>원장님 숙제</h2><dl class="home-nums"><div><dt>대기</dt><dd>${cnt('pending')}</dd></div><div><dt>승인</dt><dd>${cnt('approved')}</dd></div><div><dt>완료</dt><dd>${cnt('done')}</dd></div></dl><button type="button" class="home-go" data-go="sheet">원장님 워크시트 열기</button></section>${can('director') ? '' : '-->'}
         <section class="home-card"><h2>바로가기</h2><nav class="home-links" aria-label="바로가기"><button type="button" data-go="clinic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9l7-6 7 6v8H3z"/><path d="M8 17v-5h4v5"/></svg><span>아르스킨 전체</span><i aria-hidden="true">›</i></button><button type="button" data-go="daily"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8"/></svg><span>일간보고서</span><i aria-hidden="true">›</i></button><button type="button" data-go="calendar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>콘텐츠 스튜디오</span><i aria-hidden="true">›</i></button><button type="button" data-go="sheet"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="15" rx="2"/><path d="M7 8h6M7 11h6M7 14h3"/></svg><span>원장님 워크시트</span><i aria-hidden="true">›</i></button><button type="button" data-go="team"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="14" cy="9" r="2.5"/><path d="M2 17c0-3 2.5-5 5-5s5 2 5 5M12 16c.3-2 1.6-3.5 3.5-3.5S18 14 18 16"/></svg><span>마케팅 공용</span><i aria-hidden="true">›</i></button><button type="button" data-go="hospital"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>연월차 캘린더</span><i aria-hidden="true">›</i></button><button type="button" data-go="notice"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4l9 4V4z"/><path d="M13 7h1.5a2.5 2.5 0 0 1 0 5H13"/></svg><span>원내 공지</span><i aria-hidden="true">›</i></button><button type="button" data-go="trial"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z"/><path d="M4 8h12M8 8v8"/></svg><span>체험단</span><i aria-hidden="true">›</i></button></nav></section>
@@ -2332,8 +2332,8 @@
       <div class="cl-grid">
         <section class="home-card cl-card"><div class="cl-h"><h2>원내 공지</h2><button type="button" class="cl-more" data-go="notice">전체 ›</button></div>
           <ul class="cl-list">${nts.map(x => `<li${x.pin ? ' class="pin"' : ''}>${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><small>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</small></li>`).join('') || (state.notices ? '<li class="muted">아직 공지가 없어요</li>' : SKEL(3, 'li'))}</ul></section>
-        <section class="home-card cl-card"><div class="cl-h"><h2>오늘 휴무 <small>${off.length}명</small></h2><button type="button" class="cl-more" data-go="hospital">캘린더 ›</button></div>
-          <ul class="cl-chips">${off.map(l => `<li style="--pc:${esc(ppl(l.who).color)}"><i class="lv-dot"></i>${esc(ppl(l.who).label)} <small>${esc(l.kind)}</small></li>`).join('') || '<li class="muted">모두 출근해요</li>'}</ul></section>
+        <section class="home-card cl-card"><div class="cl-h"><h2>오늘 휴무 <small>${state.dir.ok ? off.length + '명' : ''}</small></h2><button type="button" class="cl-more" data-go="hospital">캘린더 ›</button></div>
+          <ul class="cl-chips">${off.map(l => `<li style="--pc:${esc(ppl(l.who).color)}"><i class="lv-dot"></i>${esc(ppl(l.who).label)} <small>${esc(l.kind)}</small></li>`).join('') || (state.dir.ok ? '<li class="muted">모두 출근해요</li>' : SKEL(2, 'li'))}</ul></section>
         ${can('trial') ? `<section class="home-card cl-card cl-wide"><div class="cl-h"><h2>체험단 방문 · 7일 <small>${soon.length}건</small></h2><button type="button" class="cl-more" data-go="trial">체험단 ›</button></div>
           <ul class="cl-list cl-trial">${soon.slice(0, 8).map(e => `<li><span class="cl-d${e.date === today ? ' on' : ''}">${e.date === today ? '오늘' : md(e.date)}</span><b>${esc(e.name)}</b><small>${esc([e.time, e.agency, e.proc].filter(Boolean).join(' · '))}</small></li>`).join('') || (state.trialEv ? '<li class="muted">7일 안에 잡힌 방문이 없어요</li>' : SKEL(4, 'li'))}</ul></section>` : ''}
       </div>
