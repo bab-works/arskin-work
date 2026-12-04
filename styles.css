@@ -2181,7 +2181,7 @@ html.booting .nav>button[data-view] *{visibility:hidden}
   /* 위쪽 빈 줄 없애기: 화면 제목을 메뉴·프로필·알림 버튼과 같은 줄에(앱 머리줄처럼). 제목이 없는 화면만 버튼 높이만큼 띄움 */
   .main{padding-top:calc(56px + env(safe-area-inset-top))}
   .main:has(>.view:not(.hidden)>*>:first-child:is(.lv-head,.rv-heading,.dir-head)){padding-top:calc(10px + env(safe-area-inset-top))}
-  .view>:has(>:is(.lv-head,.rv-heading,.dir-head):first-child){padding-top:0}
+  .view>:has(>:is(.lv-head,.rv-heading,.dir-head):first-child){padding-top:0!important}
   .view>*>.rv-heading:first-child>:first-child{flex-basis:100%}
   .view>*>:is(.lv-head,.rv-heading,.dir-head):first-child{margin-top:0;padding-top:0;padding-right:0;align-items:flex-start}
   .view>*>:is(.lv-head,.rv-heading,.dir-head):first-child h1{min-height:40px;display:flex;align-items:center;margin:0 96px 2px 50px;line-height:1.2;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
