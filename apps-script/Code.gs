@@ -95,6 +95,7 @@ function doPost_(e) {
   if (isAudit_(body.code) && body.action === 'memo' && body.op === 'load') { try { return json(memoApply_(memoPeek_(memberFor_(body.code)), { op: 'load' }, new Date().toISOString())); } catch (err) { return json({ error: err.message }); } } // 검수: 메모 읽기만(폴더·파일을 새로 만들지 않음)
   if (body.action === 'accounts') { try { return json(accounts_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 직원 계정(접속 코드)
   if (body.action === 'notice') { try { return json(notice_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 원내 공지
+  if (body.action === 'calls') { try { return json(calls_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 광고 콜 DB
   if (body.action === 'trial') { try { return json(trial_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 체험단(대행사별 시트)
   if (isAudit_(body.code)) return json({ error: '검수용 코드는 읽기 전용이라 저장·수정할 수 없습니다' });
   if (body.action === 'feedback') { try { return json(feedback_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 건의·제보
@@ -1122,10 +1123,12 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.5'; // 배포 확인용: 설정 화면 맨 아래에 표시
-var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
+var SERVER_VERSION = '2026-12-04.6'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
-function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
+// 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
+function denyFor_(me) { var d = denyBase_(me); if (d.indexOf('calls') < 0 && me !== ADMIN && me !== DIRECTOR && !isMarketer_(me) && !(denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /상담|코디/.test(x.team); })) d = d.concat(['calls']); return d; }
+function denyBase_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me].slice(); return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
 function revenueOnly_(me) { var d = denyFor_(me); return PERM_KEYS.every(function (k) { return k === 'revenue' || d.indexOf(k) >= 0; }); }
 function permsAll_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PERMS') || '{}'); } catch (e) { return {}; } }
 function memberNames_() {
@@ -1682,4 +1685,64 @@ function trialEvents_(list, fresh) {
   });
   try { cache.put('trialEv', JSON.stringify(out), 600); } catch (e) {} // 100KB 넘으면 캐시 없이
   return out;
+}
+
+
+/* ---------- 광고 콜 DB: 광고 리드폼 시트(이벤트 DB 관리 탭 + 라이프캐치)를 한 목록으로. 상담 입력 칸만 고칠 수 있음 ---------- */
+var CALL_DEFAULT = [
+  { id: '1UOXc_xxBkdzIBjjRy2yRsj5tiIB7sc49bH5EKm740cw', name: '이벤트 리드폼', kind: 'db' },
+  { id: '1hLxHGxww7qc4lS94LMLdX6pnHRo_D-UG8lxsoqlNHrM', name: '라이프캐치', kind: 'lc' }
+];
+var CALL_EDIT = { db: ['proc', 's1', 'm1', 's2', 'm2', 'resv', 'conv'], lc: ['m1'] };
+function callSources_() { try { var v = PropertiesService.getScriptProperties().getProperty('CALL_SHEETS'); if (v) return JSON.parse(v); } catch (e) {} return CALL_DEFAULT; }
+function callCols_(head) {
+  var map = { no: /^no$|lead_id/i, at: /문의일시|접수일시/, name: /^이름$/, phone: /연락처/, when: /희망\s*시기|연락희망/, check: /^확인$/, proc: /희망\s*시술|^상품$/, s1: /1차\s*상태/, m1: /1차\s*비고/, s2: /2차\s*상태/, m2: /2차\s*비고/, resv: /예약\s*일정/, conv: /^전환$/, stage: /진행\s*상태/, step: /^단계$/, ask: /문의내용/, lcState: /^상태$/, via: /유입지면/ }, col = {};
+  head.forEach(function (h, i) { h = String(h).trim(); Object.keys(map).forEach(function (k) { if (!col[k] && h && map[k].test(h)) col[k] = i + 1; }); });
+  return col;
+}
+function callRead_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get('callDb'); if (hit) return JSON.parse(hit);
+  var leads = [], camps = [];
+  callSources_().forEach(function (src) {
+    var ss; try { ss = SpreadsheetApp.openById(src.id); } catch (e) { return; }
+    var tabs = ss.getSheets().filter(function (t) { return !t.isSheetHidden() && (src.kind !== 'db' || /DB\s*관리/.test(t.getName())); });
+    tabs.forEach(function (sh) {
+      var lr = sh.getLastRow(), lc = Math.min(sh.getLastColumn(), 30); if (lr < 2 || !lc) return;
+      var rows = sh.getRange(1, 1, Math.min(lr, 3000), lc).getDisplayValues(), h = -1;
+      for (var i = 0; i < Math.min(rows.length, 20); i++) { var c0 = callCols_(rows[i]); if (c0.name && c0.phone) { h = i; break; } }
+      if (h < 0) return;
+      var col = callCols_(rows[h]), camp = src.kind === 'db' ? sh.getName().replace(/^.*DB\s*관리\s*[·\-:]?\s*/, '') || sh.getName() : src.name;
+      if (src.kind === 'lc' && !col.m1) { for (var j = lc; j > 0; j--) if (rows.slice(h + 1).some(function (r) { return String(r[j - 1]).trim(); }) && !rows[h][j - 1]) { col.m1 = j; break; } }
+      var month = (sh.getName().match(/(\d{1,2})월/) || [])[1] || '';
+      camps.push({ src: src.id, tab: sh.getName(), name: camp, kind: src.kind, month: month });
+      var g = function (r, k) { return col[k] ? String(r[col[k] - 1] || '').trim() : ''; };
+      for (var r = h + 1; r < rows.length; r++) {
+        var row = rows[r]; if (!g(row, 'name') && !g(row, 'phone')) continue;
+        leads.push({ src: src.id, kind: src.kind, tab: sh.getName(), camp: camp, r: r + 1, no: g(row, 'no'), at: g(row, 'at'), name: g(row, 'name'), phone: g(row, 'phone'), when: g(row, 'when'), check: g(row, 'check'), proc: g(row, 'proc'),
+          s1: g(row, 's1'), m1: g(row, 'm1'), s2: g(row, 's2'), m2: g(row, 'm2'), resv: g(row, 'resv'), conv: /^(true|1|o|y)$/i.test(g(row, 'conv')), stage: g(row, 'stage'), step: g(row, 'step'), ask: g(row, 'ask'), lcState: g(row, 'lcState'), via: g(row, 'via'), cols: col });
+      }
+    });
+  });
+  var out = { leads: leads, camps: camps, edit: CALL_EDIT, at: new Date().toISOString() };
+  try { cache.put('callDb', JSON.stringify(out), 120); } catch (e) {}
+  return out;
+}
+function calls_(b, me, audit) {
+  if (denyFor_(me).indexOf('calls') >= 0 && me !== ADMIN) throw new Error('광고 콜 DB 권한이 없습니다');
+  var op = b.op || 'list';
+  if (op === 'list') { if (b.fresh) CacheService.getScriptCache().remove('callDb'); return callRead_(); }
+  if (audit) throw new Error('검수용 코드는 읽기 전용입니다');
+  if (op === 'cell') {
+    var src = callSources_().filter(function (x) { return x.id === b.src; })[0]; if (!src) throw new Error('목록에 없는 시트입니다');
+    var sh = SpreadsheetApp.openById(src.id).getSheetByName(b.tab); if (!sh) throw new Error('탭을 찾을 수 없어요');
+    var r = Math.floor(+b.r), c = Math.floor(+b.c), key = String(b.k || ''); if (!(r >= 2 && c >= 1 && c <= sh.getMaxColumns())) throw new Error('잘못된 칸입니다');
+    if ((CALL_EDIT[src.kind] || []).indexOf(key) < 0) throw new Error('자동으로 채워지는 칸이라 고칠 수 없어요');
+    var cell = sh.getRange(r, c); if (cell.getFormula()) throw new Error('자동 계산 칸이라 시트에서만 고칠 수 있어요');
+    var v = b.v; if (key === 'conv') v = !!v; else v = String(v == null ? '' : v).slice(0, 1000);
+    if (key === 'resv' && v) { var m = String(v).match(/^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?$/); if (m) v = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)); }
+    cell.setValue(v); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('callDb');
+    var lastCol = Math.min(sh.getLastColumn(), 30), row = sh.getRange(r, 1, 1, lastCol).getDisplayValues()[0]; // 자동 집계(진행 상태·단계)도 다시 읽어 돌려줌
+    return { ok: true, row: row, by: me };
+  }
+  throw new Error('알 수 없는 요청');
 }

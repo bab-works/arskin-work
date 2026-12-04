@@ -1524,7 +1524,7 @@
     document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', (b.dataset.dir === 'sheet') === (v === 'daily')));
     $('viewDaily').classList.toggle('hidden', v !== 'daily');
     $('viewCalendar').classList.toggle('hidden', v !== 'calendar');
-    $('viewRevenue').classList.toggle('hidden', v !== 'revenue'); $('viewTrial').classList.toggle('hidden', v !== 'trial');
+    $('viewRevenue').classList.toggle('hidden', v !== 'revenue'); $('viewTrial').classList.toggle('hidden', v !== 'trial'); $('viewCalls').classList.toggle('hidden', v !== 'calls');
     $('viewDirector').classList.toggle('hidden', v !== 'director');
     $('viewHome').classList.toggle('hidden', v !== 'home'); $('viewClinic').classList.toggle('hidden', v !== 'clinic'); if (v === 'clinic') renderClinic();
     $('viewTeam').classList.toggle('hidden', v !== 'team');
@@ -1541,6 +1541,7 @@
     if (v === 'calendar') window.ContentHub.open();
     if (v === 'revenue') window.RevenueHub.open();
     if (v === 'trial') window.TrialHub.open();
+    if (v === 'calls') window.CallsHub.open();
   }
   function render() { renderDatestrip(); renderShared(); renderReport(); renderTimeline(); loadDone(); $('btnCollapse').classList.toggle('on', state.collapse); $('btnCollapse').setAttribute('aria-pressed', state.collapse); $('btnDoneSort').classList.toggle('on', state.doneLast); $('btnDoneSort').setAttribute('aria-pressed', state.doneLast); }
 
@@ -1842,7 +1843,7 @@
   const setHolidays = list => { state.holidays = {}; (list || []).forEach(h => { state.holidays[h.date] = h; }); };
   // 설정: 휴일 관리(관리자=미스타전 코드만 추가·삭제, 나머지는 보기)
   // 메뉴 권한 (관리자가 설정에서 사람별로 끔). 관리자는 항상 전부.
-  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '아르스킨 연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단']];
+  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '아르스킨 연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단'], ['calls', '광고 콜 DB']];
   const can = k => !(state.deny || []).includes(k);
   // 메모·회의록: 마케터·고객케어팀(상담·코디)·원장님·관리자는 기본으로 보이고, 나머지는 '메뉴 순서 편집'에서 직접 켠다
   const memoDefault = () => state.admin || state.marketer || state.dir?.me === DIRECTOR_WHO || ['상담', '코디'].includes(staffOf(state.dir?.me || '').team);
@@ -1852,7 +1853,7 @@
     if (!on) window.MemoHub?.close?.();
   }
   function applyPerms() {
-    ['calendar', 'daily', 'director', 'team', 'hospital', 'revenue', 'trial'].forEach(k => document.querySelectorAll(`[data-view="${k}"]:not(.gear)`).forEach(b => b.classList.toggle('perm-off', !can(k))));
+    ['calendar', 'daily', 'director', 'team', 'hospital', 'revenue', 'trial', 'calls'].forEach(k => document.querySelectorAll(`[data-view="${k}"]:not(.gear)`).forEach(b => b.classList.toggle('perm-off', !can(k))));
     document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('perm-off', !can('team:' + b.dataset.team)));
     const goKey = { sheet: 'director' }; document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('perm-off', !can(goKey[b.dataset.go] || b.dataset.go)));
     if (state.revOnly) { if (state.view !== 'revenue') setView('revenue'); return; } // 매출표 전용 계정
@@ -2302,7 +2303,7 @@
       </div>
       <div class="cl-grid cl-teams">
         ${team('마케팅팀', [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['sheet', '원장님 워크시트'], ['team', '마케팅 공용']])}
-        ${team('고객케어팀', [['trial', '체험단'], ['', '예약 현황', true]])}
+        ${team('고객케어팀', [['calls', '광고 콜 DB'], ['trial', '체험단'], ['', '예약 현황', true]])}
         ${team('간호·피부팀', [['', '재고 부족 알림', true]])}
         ${team('공용', [['hospital', '연월차 캘린더 · 원내 공지']])}
       </div>`;

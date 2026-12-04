@@ -4,7 +4,7 @@
   const toast = m => window.toast?.(m);
   const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'trial', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
   const mem = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('trial:' + k) || 'null'); localStorage.setItem('trial:' + k, JSON.stringify(v)); } catch { return null; } };
-  const S = { sheets: mem('sheets') || [], admin: false, agency: mem('agency') ?? '', id: '', tab: {}, data: null, q: '', seq: 0, view: mem('view') || 'list', when: 'soon', month: '' };
+  const S = { sheets: mem('sheets') || [], admin: false, agency: mem('agency') ?? '', id: '', tab: {}, data: null, q: '', seq: 0, view: mem('view') === 'table' ? 'table' : 'list', when: 'soon', month: '' };
   let host;
 
   // 머리글 = 위쪽 8줄 중 채워진 칸이 가장 많은 줄 (대행사마다 양식이 달라서)
@@ -17,7 +17,7 @@
   function frame() {
     const ags = agencies(); if (S.view === 'table' ? !ags.includes(S.agency) : S.agency && !ags.includes(S.agency)) S.agency = S.view === 'table' ? ags[0] || '' : '';
     const list = mine(); if (!list.some(s => s.id === S.id)) S.id = list[0]?.id || '';
-    host.innerHTML = `<header class="lv-head"><div><h1>체험단</h1><p>방문 일정을 누르면 바로 고칠 수 있어요. 구글 시트와 마케팅 공용 캘린더에 함께 반영돼요.</p></div><div class="seg tc-views" role="group" aria-label="보기">${[['list', '목록'], ['cal', '캘린더'], ['table', '원본 표']].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}" class="${S.view === k ? 'active' : ''}">${l}</button>`).join('')}</div>${S.admin ? '<button type="button" class="tr-add-btn" aria-expanded="false">시트 추가</button>' : ''}</header>
+    host.innerHTML = `<header class="lv-head"><div><h1>체험단</h1><p>방문 일정을 누르면 바로 고칠 수 있어요. 구글 시트와 마케팅 공용 캘린더에 함께 반영돼요.</p></div><div class="seg tc-views" role="group" aria-label="보기">${[['list', '일정'], ['table', '원본 표']].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}" class="${S.view === k ? 'active' : ''}">${l}</button>`).join('')}</div>${S.admin ? '<button type="button" class="tr-add-btn" aria-expanded="false">시트 추가</button>' : ''}</header>
       ${S.admin ? `<form class="tr-add lv-form" hidden><input name="agency" placeholder="대행사 이름 (예: 메디힌트)" required maxlength="30" aria-label="대행사 이름"><input name="url" placeholder="구글 시트 주소" required aria-label="구글 시트 주소"><button class="primary">추가</button></form>` : ''}
       <div class="sc-who tr-agencies" role="tablist" aria-label="대행사">${S.view === 'table' || !ags.length ? '' : `<button type="button" role="tab" data-ag="" aria-selected="${!S.agency}" aria-pressed="${!S.agency}">전체</button>`}${ags.map(a => `<button type="button" role="tab" data-ag="${esc(a)}" aria-selected="${a === S.agency}" aria-pressed="${a === S.agency}" style="--pc:${agColor(a)}"><i class="lv-dot"></i>${esc(a)}</button>`).join('') || '<p class="muted">등록된 체험단 시트가 없어요</p>'}</div>
       ${S.view === 'table' && list.length > 1 ? `<div class="tr-sheets" role="group" aria-label="시트">${list.map(s => `<button type="button" data-id="${esc(s.id)}" aria-pressed="${s.id === S.id}">${esc(s.title)}</button>`).join('')}</div>` : ''}
@@ -95,43 +95,48 @@
     if (TE.list) paintEv(); else body.innerHTML = '<p class="muted">불러오는 중…</p>';
     TE.get(6e4).then(() => { if (S.view !== 'table') paintEv(); }).catch(e => { if (!TE.list) body.innerHTML = `<p class="muted">${esc(e.message)}</p>`; });
   }
+  // 일정 보기: 위에 캘린더(월간·주간) → 아래 카드 목록. 둘 다 같은 대행사·검색 필터
   function paintEv() {
     const body = host.querySelector('.tr-body'); if (!body || S.view === 'table') return;
     const all = (TE.list || []).filter(e => !S.agency || e.agency === S.agency), q = S.q.trim().toLowerCase(), t = today();
-    const hit = e => !q || [e.name, e.proc, e.sns, e.memo, e.status, e.agency, e.date].join(' ').toLowerCase().includes(q);
-    if (S.view === 'cal') return paintCal(body, all.filter(hit));
-    const when = S.when, rows = all.filter(e => hit(e) && (when === 'all' || (when === 'soon' ? e.date >= t : e.date < t))).sort((a, b) => { const k = (a.date + a.time).localeCompare(b.date + b.time); return when === 'past' ? -k : k; });
-    const cnt = w => all.filter(e => hit(e) && (w === 'all' || (w === 'soon' ? e.date >= t : e.date < t))).length;
-    body.innerHTML = `<div class="tr-tools"><div class="tr-tabs" role="tablist" aria-label="기간">${[['soon', '다가오는'], ['past', '지난'], ['all', '전체']].map(([k, l]) => `<button type="button" role="tab" data-when="${k}" aria-selected="${when === k}">${l} <small>${cnt(k)}</small></button>`).join('')}</div>
+    const hit = e => !q || [e.name, e.proc, e.sns, e.memo, e.status, e.agency, e.date].join(' ').toLowerCase().includes(q), found = all.filter(hit);
+    const when = S.when, rows = found.filter(e => when === 'all' || (when === 'soon' ? e.date >= t : e.date < t)).sort((a, b) => { const k = (a.date + a.time).localeCompare(b.date + b.time); return when === 'past' ? -k : k; });
+    const cnt = w => found.filter(e => w === 'all' || (w === 'soon' ? e.date >= t : e.date < t)).length;
+    body.innerHTML = `<div class="tc-calbox"></div>
+      <div class="tr-tools tc-listtools"><div class="tr-tabs" role="tablist" aria-label="기간">${[['soon', '다가오는'], ['past', '지난'], ['all', '전체']].map(([k, l]) => `<button type="button" role="tab" data-when="${k}" aria-selected="${when === k}">${l} <small>${cnt(k)}</small></button>`).join('')}</div>
       <input type="search" class="tr-q" placeholder="이름·시술·SNS 검색" value="${esc(S.q)}" aria-label="검색"><button type="button" class="tc-refresh" aria-label="시트에서 다시 불러오기">새로고침</button></div>
       <ul class="tc-list">${rows.map(card).join('') || `<li class="muted tc-empty">${when === 'soon' ? '잡힌 방문 일정이 없어요' : '일정이 없어요'}</li>`}</ul>`;
     body.querySelectorAll('[data-when]').forEach(b => b.onclick = () => { S.when = b.dataset.when; paintEv(); });
-    wire(body, rows);
-  }
-  function card(e, i) {
-    const [y, m, d] = e.date.split('-'), tone = STATUS_TONE(e.status), wd = '일월화수목금토'[new Date(e.date + 'T00:00:00').getDay()];
-    return `<li><button type="button" class="tc-card${e.date === today() ? ' today' : ''}" data-i="${i}" style="--pc:${agColor(e.agency)}">
-      <span class="tc-date"><small>${+m}월</small><b>${+d}</b><small>${wd}</small></span>
-      <span class="tc-main"><b class="tc-name">#${esc(e.name)}</b><span class="tc-meta">${esc([e.time || e.rawTime, e.kind, e.proc].filter(Boolean).join(' · ')) || '&nbsp;'}</span>${e.sns ? `<span class="tc-sns">${esc(e.sns)}</span>` : ''}</span>
-      <span class="tc-side">${S.agency ? '' : `<em class="tc-ag"><i class="lv-dot"></i>${esc(e.agency)}</em>`}${e.status ? `<em class="tc-st ${tone}">${esc(e.status)}</em>` : ''}</span></button></li>`;
-  }
-  function wire(body, rows) {
-    const qi = body.querySelector('.tr-q'); if (qi) qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; paintEv(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(pos, pos); };
-    const rf = body.querySelector('.tc-refresh'); if (rf) rf.onclick = () => { rf.disabled = true; TE.load(true).then(paintEv).catch(e => toast(e.message)).finally(() => { rf.disabled = false; }); };
+    paintCal(body.querySelector('.tc-calbox'), found);
+    const qi = body.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; paintEv(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(pos, pos); };
+    const rf = body.querySelector('.tc-refresh'); rf.onclick = () => { rf.disabled = true; TE.load(true).then(paintEv).catch(e => toast(e.message)).finally(() => { rf.disabled = false; }); };
     body.querySelectorAll('[data-i]').forEach(b => b.onclick = () => window.TrialEditor(rows[+b.dataset.i], paintEv));
   }
-  function paintCal(body, list) {
-    const t = today(), month = S.month || t.slice(0, 7), [Y, M] = month.split('-').map(Number), first = new Date(Y, M - 1, 1), start = new Date(Y, M - 1, 1 - (first.getDay() + 6) % 7);
-    const iso = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`, days = [];
-    for (let i = 0; i < 42; i++) { const x = new Date(start); x.setDate(start.getDate() + i); if (i >= 35 && x.getMonth() !== M - 1) break; days.push(iso(x)); }
+  function card(e, i) {
+    const [, m, d] = e.date.split('-'), tone = STATUS_TONE(e.status), wd = '일월화수목금토'[new Date(e.date + 'T00:00:00').getDay()];
+    return `<li><button type="button" class="tc-card${e.date === today() ? ' today' : ''}" data-i="${i}" style="--pc:${agColor(e.agency)}">
+      <span class="tc-date"><small>${+m}월</small><b>${+d}</b><small>${wd}</small></span>
+      <span class="tc-main"><b class="tc-name">${esc(e.name)}</b><span class="tc-meta">${esc([e.time || e.rawTime, e.kind, e.proc].filter(Boolean).join(' · ')) || '&nbsp;'}</span>${e.sns ? `<span class="tc-sns">${esc(e.sns)}</span>` : ''}</span>
+      <span class="tc-side">${S.agency ? '' : `<em class="tc-ag"><i class="lv-dot"></i>${esc(e.agency)}</em>`}${e.status ? `<em class="tc-st ${tone}">${esc(e.status)}</em>` : ''}</span></button></li>`;
+  }
+  const isoD = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const monday = iso => { const x = new Date(iso + 'T00:00:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return isoD(x); };
+  const addD = (iso, n) => { const x = new Date(iso + 'T00:00:00'); x.setDate(x.getDate() + n); return isoD(x); };
+  function paintCal(box, list) {
+    const t = today(), mode = S.calMode || (S.calMode = mem('calMode') || 'month'), week = mode === 'week';
+    const anchor = S.anchor || t, month = anchor.slice(0, 7), [Y, M] = month.split('-').map(Number), days = [];
+    if (week) { const ws = monday(anchor); for (let i = 0; i < 7; i++) days.push(addD(ws, i)); }
+    else { const st = monday(month + '-01'); for (let i = 0; i < 42; i++) { const d = addD(st, i); if (i >= 35 && d.slice(0, 7) !== month) break; days.push(d); } }
     const by = {}; list.forEach((e, i) => (by[e.date] ||= []).push(i)); Object.values(by).forEach(a => a.sort((x, y) => (list[x].time || '').localeCompare(list[y].time || '')));
-    const inMonth = list.filter(e => e.date.startsWith(month)).length;
-    body.innerHTML = `<div class="tr-tools"><span class="tc-mnav"><button type="button" data-mv="-1" aria-label="이전 달">‹</button><b>${Y}년 ${M}월</b><button type="button" data-mv="1" aria-label="다음 달">›</button><button type="button" data-mv="0">오늘</button></span><span class="muted tr-count">${inMonth}건</span>
-      <input type="search" class="tr-q" placeholder="이름·시술 검색" value="${esc(S.q)}" aria-label="검색"><button type="button" class="tc-refresh">새로고침</button></div>
-      <div class="tc-cal" role="grid" aria-label="${M}월 체험단 방문">${['월', '화', '수', '목', '금', '토', '일'].map(w => `<div class="tc-wd" role="columnheader">${w}</div>`).join('')}
-      ${days.map(d => `<div class="tc-day${d === t ? ' today' : ''}${d.slice(0, 7) !== month ? ' out' : ''}" role="gridcell"><span class="tc-dn">${+d.slice(8)}</span>${(by[d] || []).map(i => { const e = list[i]; return `<button type="button" class="tc-chip" data-i="${i}" style="--pc:${agColor(e.agency)}" title="${esc(`${e.agency} · ${e.time} ${e.name} ${e.proc}`)}">${e.time ? `<small>${esc(e.time)}</small> ` : ''}${esc(e.name)}</button>`; }).join('')}</div>`).join('')}</div>`;
-    body.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const v = +b.dataset.mv; S.month = v ? iso(new Date(Y, M - 1 + v, 1)).slice(0, 7) : ''; paintEv(); });
-    wire(body, list);
+    const shown = list.filter(e => days.includes(e.date) && (week || e.date.startsWith(month))).length;
+    const label = week ? `${+days[0].slice(5, 7)}/${+days[0].slice(8)} ~ ${+days[6].slice(5, 7)}/${+days[6].slice(8)}` : `${Y}년 ${M}월`;
+    box.innerHTML = `<div class="tr-tools"><span class="tc-mnav"><button type="button" data-mv="-1" aria-label="이전">‹</button><b>${label}</b><button type="button" data-mv="1" aria-label="다음">›</button><button type="button" data-mv="0">오늘</button></span><span class="muted tr-count">${shown}건</span>
+      <div class="tr-tabs tc-mode" role="group" aria-label="캘린더 보기">${[['month', '월간'], ['week', '주간']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}" aria-selected="${mode === k}">${l}</button>`).join('')}</div></div>
+      <div class="tc-cal${week ? ' tc-week' : ''}" role="grid" aria-label="${esc(label)} 체험단 방문">${days.slice(0, 7).map(d => `<div class="tc-wd" role="columnheader">${'일월화수목금토'[new Date(d + 'T00:00:00').getDay()]}${week ? ` <b>${+d.slice(8)}</b>` : ''}</div>`).join('')}
+      ${days.map(d => `<div class="tc-day${d === t ? ' today' : ''}${!week && d.slice(0, 7) !== month ? ' out' : ''}" role="gridcell">${week ? '' : `<span class="tc-dn">${+d.slice(8)}</span>`}${(by[d] || []).map(i => { const e = list[i]; return `<button type="button" class="tc-chip" data-ci="${i}" style="--pc:${agColor(e.agency)}" title="${esc(`${e.agency} · ${e.time} ${e.name} ${e.proc}`)}">${e.time ? `<small>${esc(e.time)}</small> ` : ''}${esc(e.name)}${week && e.proc ? `<span class="tc-cproc">${esc(e.proc)}</span>` : ''}</button>`; }).join('')}</div>`).join('')}</div>`;
+    box.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const v = +b.dataset.mv; S.anchor = !v ? '' : week ? addD(anchor, 7 * v) : isoD(new Date(Y, M - 1 + v, 1)); paintEv(); });
+    box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.calMode = b.dataset.mode; mem('calMode', S.calMode); paintEv(); });
+    box.querySelectorAll('[data-ci]').forEach(b => b.onclick = () => window.TrialEditor(list[+b.dataset.ci], paintEv));
   }
 
   // 방문 일정 편집: 오른쪽 슬라이드 창. 바꾼 칸만 원래 시트의 그 칸에 저장(시트 형식 유지) → 공용 캘린더·체험단 모두 반영
@@ -144,7 +149,7 @@
     document.querySelector('.slide-panel')?.remove();
     const has = FIELDS.filter(([k]) => ev.cols && ev.cols[k]);
     const wrap = document.createElement('div'); wrap.className = 'slide-panel'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', '체험단 방문 수정');
-    wrap.innerHTML = `<div class="sp-dim"></div><aside class="sp-sheet"><header class="sp-head"><h2>#${esc(ev.name)}</h2><button type="button" class="sp-x" aria-label="닫기">✕</button></header>
+    wrap.innerHTML = `<div class="sp-dim"></div><aside class="sp-sheet"><header class="sp-head"><h2>${esc(ev.name)}</h2><button type="button" class="sp-x" aria-label="닫기">✕</button></header>
       <p class="tc-src" style="--pc:${agColor(ev.agency)}"><i class="lv-dot"></i>${esc(ev.agency)} · ${esc(ev.tab)} · ${ev.r}행</p>
       <form class="sp-form">${has.map(([k, l, ty]) => `<label class="sp-field">${l}<input name="${k}" type="${ty}" value="${esc(ev[k] || (k === 'time' ? '' : ''))}"${k === 'date' ? ' required' : ''}></label>`).join('')}
       <button class="primary">저장</button></form><p class="muted sp-note">원래 구글 시트의 같은 칸에 저장돼요. 마케팅 공용 캘린더에도 바로 반영돼요.</p></aside>`;
