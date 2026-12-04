@@ -99,6 +99,7 @@ function doPost_(e) {
   if (body.action === 'signups') { try { return json(signups_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 가입 신청 승인(관리자)
   if (body.action === 'accounts') { try { return json(accounts_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 직원 계정(접속 코드)
   if (body.action === 'notice') { try { return json(notice_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 원내 공지
+  if (body.action === 'xsheet') { try { return json(xsheet_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 오버타임·오프표
   if (body.action === 'stock') { try { return json(stock_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 간호·피부 재고 · 부족 알림
   if (body.action === 'inventory') { try { return json(inventory_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'calls') { try { return json(calls_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 광고 콜 DB
@@ -1303,11 +1304,11 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.15'; // 배포 확인용: 설정 화면 맨 아래에 표시
-var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock']; // hospital = 연월차 캘린더(연월차·조직도 포함)
+var SERVER_VERSION = '2026-12-04.16'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'offsheet']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
-function denyFor_(me) { var d = denyBase_(me); if (d.indexOf('stock') < 0 && me !== ADMIN && !stockEligible_(me)) d = d.concat(['stock']); if (d.indexOf('calls') < 0 && me !== ADMIN && me !== DIRECTOR && !isMarketer_(me) && !(denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /상담|코디/.test(x.team); })) d = d.concat(['calls']); return d; }
+function denyFor_(me) { var d = denyBase_(me); if (d.indexOf('stock') < 0 && me !== ADMIN && !stockEligible_(me)) d = d.concat(['stock']); if (d.indexOf('calls') < 0 && me !== ADMIN && me !== DIRECTOR && !isMarketer_(me) && !(denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /상담|코디/.test(x.team); })) d = d.concat(['calls']); if (d.indexOf('overtime') < 0 && me !== ADMIN && isMarketingTeam_(me)) d = d.concat(['overtime']); return d; }
 function denyBase_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me].slice(); return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
 function revenueOnly_(me) { var d = denyFor_(me); return PERM_KEYS.every(function (k) { return k === 'revenue' || d.indexOf(k) >= 0; }); }
 function permsAll_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PERMS') || '{}'); } catch (e) { return {}; } }
@@ -1826,7 +1827,7 @@ function accounts_(b, me, audit) {
       var isNew = !list().some(function (a) { return a.name === name; });
       if (was && map[was] !== undefined) { if (String(map[was]) !== name) throw new Error('이름은 바꿀 수 없어요(기록이 이름에 묶여 있음)'); delete map[was]; }
       map[code] = name;
-      if (isNew && !isMarketer_(name) && name !== DIRECTOR) { var all = permsAll_(); all[name] = PERM_KEYS.filter(function (k) { return k !== 'hospital' && !(k === 'stock' && /간호|피부/.test(name)); }); P.setProperty('PERMS', JSON.stringify(all)); }
+      if (isNew && !isMarketer_(name) && name !== DIRECTOR) { var all = permsAll_(); all[name] = PERM_KEYS.filter(function (k) { return k !== 'hospital' && k !== 'overtime' && k !== 'offsheet' && !(k === 'stock' && /간호|피부/.test(name)); }); P.setProperty('PERMS', JSON.stringify(all)); }
     } else if (b.op === 'delete') {
       var c = String(b.was || ''); if (map[c] === undefined) throw new Error('없는 계정입니다');
       if (String(map[c]) === ADMIN && list().filter(function (a) { return a.name === ADMIN; }).length < 2) throw new Error('관리자의 마지막 접속 코드는 지울 수 없어요');
@@ -2000,7 +2001,7 @@ function signups_(b, me, audit) {
     var code = 'g-' + Utilities.getUuid().replace(/-/g, '').slice(0, 20); map[code] = name; P.setProperty('ACCESS_CODES', JSON.stringify(map));
     var ga = gAccounts_(); ga[x.email] = { name: name, code: code }; P.setProperty('GACCOUNTS', JSON.stringify(ga));
     if (!existing && !isMarketer_(name) && name !== DIRECTOR) { // 새 직원: 연월차 캘린더(+고객케어팀은 체험단·광고 콜 DB)만 켜고 시작
-      var allow = /상담|코디/.test(team) ? ['hospital', 'trial', 'calls'] : /간호|피부/.test(team) ? ['hospital', 'stock'] : ['hospital'], all = permsAll_();
+      var allow = (/상담|코디/.test(team) ? ['hospital', 'trial', 'calls'] : /간호|피부/.test(team) ? ['hospital', 'stock'] : ['hospital']).concat(['overtime', 'offsheet']), all = permsAll_();
       all[name] = PERM_KEYS.filter(function (k) { return allow.indexOf(k) < 0; }); P.setProperty('PERMS', JSON.stringify(all));
     }
     sh.getRange(x.row, 8, 1, 3).setValues([['승인', me, now]]);
@@ -2045,4 +2046,105 @@ function offboard_(b, me, audit) {
   } finally { lk.releaseLock(); }
   if (b.dropStaff !== false) { staff = staff.filter(function (y) { return y.name !== name; }); staffSave_(staff); } // 연월차 명단에서도 빼기(지난 연월차 기록은 남음)
   return view();
+}
+
+/* ---------- 오버타임·오프표(연차): 엑셀 양식을 구글 시트로 옮겨 원래 틀 그대로 보기·입력·내려받기 ----------
+   시트 ID 는 스크립트 속성(XS_OVERTIME / XS_OFFSHEET)에만 둔다(직원 이름·입사일이 있어 저장소에 남기지 않음).
+   처음 한 번 관리자가 화면에서 엑셀 파일을 올리면 Drive 가 구글 시트로 변환해 만든다.
+   오버타임: 마케팅팀 외 전 직원 보기, 수정은 차가영 실장만. 오프표: 전 직원 입력, 입력·수정 기록은 관리자(차가영 실장·미스타전)만 */
+var XSHEETS = { overtime: { prop: 'XS_OVERTIME', title: '오버타임' }, offsheet: { prop: 'XS_OFFSHEET', title: '오프표(연차)' } };
+var XS_MGRS = ['차가영', ADMIN], XS_OT_EDITOR = '차가영';
+function isMarketingTeam_(me) { return isMarketer_(me) || (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /마케팅/.test(x.team); }); }
+function xsAccess_(kind, me, audit) {
+  if (!me || !XSHEETS[kind] || revenueOnly_(me)) return { read: false };
+  var read = me === ADMIN || denyFor_(me).indexOf(kind) < 0, mgr = XS_MGRS.indexOf(me) >= 0 && !audit;
+  return { read: read, edit: read && !audit && (kind === 'offsheet' || me === XS_OT_EDITOR), mgr: mgr };
+}
+function xsId_(kind) { return PropertiesService.getScriptProperties().getProperty(XSHEETS[kind].prop) || ''; }
+function xsLogSheet_() {
+  var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('xsLog');
+  if (!sh) { sh = ss.insertSheet('xsLog'); sh.getRange('A:H').setNumberFormat('@'); sh.appendRow(['시각', '표', '탭', '셀', '위치', '이전', '이후', '처리자']); sh.setFrozenRows(1); }
+  return sh;
+}
+function xsGrid_(sh) {
+  var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80), out = { name: sh.getName(), rows: lr, cols: lc, v: [], f: [], s: {}, m: [], w: [] };
+  if (lr < 1 || lc < 1) return out;
+  var rg = sh.getRange(1, 1, lr, lc), v = rg.getDisplayValues(), fo = rg.getFormulas(), bg = rg.getBackgrounds(), fc = rg.getFontColors(), fw = rg.getFontWeights(), ha = rg.getHorizontalAlignments();
+  out.v = v;
+  for (var r = 0; r < lr; r++) for (var c = 0; c < lc; c++) {
+    if (fo[r][c]) out.f.push(r + ',' + c);
+    var b = String(bg[r][c] || '').toLowerCase(), col = String(fc[r][c] || '').toLowerCase(), bold = fw[r][c] === 'bold', al = String(ha[r][c] || '').replace('general-', '').replace('general', '');
+    if ((b && b !== '#ffffff') || (col && col !== '#000000') || bold || al) out.s[r + ',' + c] = [b === '#ffffff' ? '' : b, col === '#000000' ? '' : col, bold ? 1 : 0, al];
+  }
+  rg.getMergedRanges().forEach(function (m) { out.m.push([m.getRow() - 1, m.getColumn() - 1, m.getNumRows(), m.getNumColumns()]); });
+  for (var i = 1; i <= lc; i++) out.w.push(sh.getColumnWidth(i));
+  return out;
+}
+function xsDefaultTab_(ss) {
+  var y = todayKst_().slice(0, 4), names = ss.getSheets().map(function (s) { return s.getName(); });
+  return names.indexOf(y) >= 0 ? y : names[0];
+}
+function xsImport_(kind, b) {
+  var bytes = Utilities.base64Decode(String(b.b64 || '')); if (!bytes.length || bytes.length > 15e6) throw new Error('엑셀 파일을 확인해 주세요');
+  var name = '아르스킨 ' + XSHEETS[kind].title, bd = 'xs' + Date.now(), id = '';
+  var head = Utilities.newBlob('--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name: name, mimeType: 'application/vnd.google-apps.spreadsheet' }) + '\r\n--' + bd + '\r\nContent-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n').getBytes();
+  var tail = Utilities.newBlob('\r\n--' + bd + '--').getBytes();
+  var res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'post', contentType: 'multipart/related; boundary=' + bd, payload: head.concat(bytes).concat(tail), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (res.getResponseCode() < 300) id = JSON.parse(res.getContentText()).id;
+  else if (typeof Drive !== 'undefined') { // Drive 고급 서비스가 켜져 있으면 그걸로
+    var blob = Utilities.newBlob(bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name + '.xlsx');
+    id = Drive.Files.create ? Drive.Files.create({ name: name, mimeType: 'application/vnd.google-apps.spreadsheet' }, blob).id : Drive.Files.insert({ title: name, mimeType: 'application/vnd.google-apps.spreadsheet' }, blob, { convert: true }).id;
+  } else throw new Error('구글 시트로 변환하지 못했어요 (' + res.getResponseCode() + ')');
+  SpreadsheetApp.openById(id); // 열리는지 확인
+  PropertiesService.getScriptProperties().setProperty(XSHEETS[kind].prop, id);
+  return id;
+}
+function xsheet_(b, me, audit) {
+  var kind = String(b.kind || ''), acc = xsAccess_(kind, me, audit);
+  if (!acc.read) throw new Error('이 화면 권한이 없습니다');
+  var op = b.op || 'load', id = xsId_(kind), base = { kind: kind, canEdit: acc.edit, mgr: acc.mgr, ready: !!id };
+  if (op === 'import') {
+    if (!acc.mgr) throw new Error('양식 올리기는 관리자만 할 수 있어요');
+    var lk0 = LockService.getScriptLock(); lk0.waitLock(20000); try { id = xsImport_(kind, b); } finally { lk0.releaseLock(); }
+    base.ready = true; op = 'load';
+  }
+  if (!id) return base;
+  var ss = SpreadsheetApp.openById(id);
+  if (op === 'load') {
+    var tab = ss.getSheetByName(String(b.tab || '')) ? String(b.tab) : xsDefaultTab_(ss);
+    base.tabs = ss.getSheets().map(function (s) { return s.getName(); }); base.grid = xsGrid_(ss.getSheetByName(tab));
+    if (acc.mgr) base.url = ss.getUrl();
+    return base;
+  }
+  if (op === 'download') {
+    var res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + id + '/export?format=xlsx', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (res.getResponseCode() >= 300) throw new Error('내려받기를 만들지 못했어요 (' + res.getResponseCode() + ')');
+    return { b64: Utilities.base64Encode(res.getBlob().getBytes()), name: XSHEETS[kind].title + '_' + todayKst_() + '.xlsx' };
+  }
+  if (op === 'log') {
+    if (!acc.mgr) throw new Error('관리자만 볼 수 있어요');
+    var lsh = xsLogSheet_(), last = lsh.getLastRow(); if (last < 2) return { log: [] };
+    var from = Math.max(2, last - 999);
+    return { log: lsh.getRange(from, 1, last - from + 1, 8).getDisplayValues().filter(function (r) { return r[1] === kind; }).map(function (r) { return { at: r[0], tab: r[2], a1: r[3], label: r[4], was: r[5], v: r[6], by: r[7] }; }).reverse().slice(0, 300) };
+  }
+  if (op === 'set') {
+    if (!acc.edit) throw new Error(kind === 'overtime' ? '오버타임은 차가영 실장님만 수정할 수 있어요' : '수정 권한이 없습니다');
+    var sh = ss.getSheetByName(String(b.tab || '')); if (!sh) throw new Error('탭을 찾지 못했어요');
+    var r = +b.r, c = +b.c; if (!(r >= 1 && c >= 1 && r <= sh.getMaxRows() && c <= sh.getMaxColumns() && r <= sh.getLastRow() + 50)) throw new Error('칸 위치를 확인해 주세요');
+    var v = String(b.v == null ? '' : b.v).replace(/[\r\n]+/g, ' ').slice(0, 100), lk = LockService.getScriptLock(); lk.waitLock(10000);
+    try {
+      var cell = sh.getRange(r, c);
+      if (cell.isPartOfMerge() && cell.getMergedRanges()[0].getCell(1, 1).getA1Notation() !== cell.getA1Notation()) throw new Error('합쳐진 칸은 첫 칸에만 넣을 수 있어요');
+      if (cell.getFormula()) throw new Error('수식 칸(합계 등)은 자동 계산이라 바꿀 수 없어요');
+      var was = cell.getDisplayValue();
+      if (b.was != null && String(b.was) !== was) return { conflict: true, was: was, msg: '다른 사람이 먼저 바꿨어요. 새 값을 확인해 주세요' };
+      if (was !== v) {
+        cell.setValue(/^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v.trim()) : /^[=+\-@]|^\d+\s*[\/.\-]\s*\d+/.test(v) ? "'" + v : v);
+        SpreadsheetApp.flush();
+        try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, sh.getName(), cell.getA1Notation(), String(b.label || '').slice(0, 80), was, cell.getDisplayValue(), me]); } catch (e) {}
+      }
+    } finally { lk.releaseLock(); }
+    return { ok: true, grid: xsGrid_(sh) }; // 합계 수식 다시 계산된 값까지
+  }
+  throw new Error('알 수 없는 요청');
 }
