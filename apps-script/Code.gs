@@ -122,6 +122,7 @@ function doPost_(e) {
   if (body.action === 'reelsType') { try { return json(reelsType_(body.row, body.type)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsReject') { try { return json({ ok: reelsShot_(body.row, '기각') }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsShot') { try { return json({ ok: reelsShot_(body.row, body.undo ? '' : undefined) }); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'leaveLog') { try { return json({ log: leaveLogList_(memberFor_(body.code)) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'leaveAdd' || body.action === 'leaveDelete') { try { return json({ leaves: leaveEdit_(body, memberFor_(body.code)) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'tagDelete' || body.action === 'tagRestore') { try { tagTrash_(body.action, String(body.tag || ''), memberFor_(body.code)); return json({ tags: tagList_(), deletedTags: tagTrashList_() }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'tagSave') { try { return json({ tags: tagSave_(body) }); } catch (err) { return json({ error: err.message }); } }
@@ -1007,19 +1008,37 @@ function leaveList_() {
   return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues().filter(function (r) { return r[0]; })
     .map(function (r) { return { id: r[0], date: r[1], who: r[2], kind: r[3], memo: r[4], by: r[5] }; });
 }
+// 연월차 관리자(전체 명단·지난 내역·기록 보기, 남의 연월차 등록·취소): 관리자·원장님·차가영·장혜린. 나머지는 본인 것만
+function leaveAdmin_(me) { return OFFBOARDERS.indexOf(me) >= 0; }
+function leaveLogSheet_() {
+  var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('leaveLog');
+  if (!sh) { sh = ss.insertSheet('leaveLog'); sh.getRange('A:H').setNumberFormat('@'); sh.appendRow(['시각', '작업', '대상', '날짜', '종류', '메모', '처리자', 'id']); sh.setFrozenRows(1); }
+  return sh;
+}
+function leaveLog_(act, who, date, kind, memo, me, id) { try { leaveLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), act, who, date, kind, memo || '', me, id || '']); } catch (e) {} }
+function leaveLogList_(me) {
+  if (!leaveAdmin_(me)) throw new Error('관리자만 볼 수 있어요');
+  var sh = leaveLogSheet_(), n = sh.getLastRow() - 1; if (n < 1) return [];
+  var from = Math.max(2, sh.getLastRow() - 299);
+  return sh.getRange(from, 1, sh.getLastRow() - from + 1, 8).getDisplayValues().map(function (r) { return { at: r[0], act: r[1], who: r[2], date: r[3], kind: r[4], memo: r[5], by: r[6] }; }).reverse();
+}
 function leaveEdit_(b, me) {
   if (!me) throw new Error('unauthorized');
-  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  var adm = leaveAdmin_(me), lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var sh = leaveSheet_();
     if (b.action === 'leaveDelete') {
-      var last = sh.getLastRow(), ids = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues() : [];
-      for (var i = ids.length - 1; i >= 0; i--) if (ids[i][0] === String(b.id)) sh.deleteRow(i + 2);
+      var last = sh.getLastRow(), rows = last > 1 ? sh.getRange(2, 1, last - 1, 5).getDisplayValues() : [];
+      for (var i = rows.length - 1; i >= 0; i--) if (rows[i][0] === String(b.id)) {
+        if (!adm && rows[i][2] !== me) throw new Error('본인 연월차만 취소할 수 있어요');
+        sh.deleteRow(i + 2); leaveLog_('삭제', rows[i][2], rows[i][1], rows[i][3], rows[i][4], me, rows[i][0]);
+      }
     } else {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) throw new Error('날짜 형식이 올바르지 않습니다');
       if (LEAVE_KINDS.indexOf(b.kind) < 0) throw new Error('종류를 확인해 주세요');
-      var who = String(b.who || me).slice(0, 20);
-      sh.appendRow(['L' + Date.now().toString(36), b.date, who, b.kind, String(b.memo || '').slice(0, 60), me, new Date().toISOString()]);
+      var who = String(b.who || me).slice(0, 20); if (!adm && who !== me) throw new Error('본인 연월차만 등록할 수 있어요');
+      var id = 'L' + Date.now().toString(36), memo = String(b.memo || '').slice(0, 60);
+      sh.appendRow([id, b.date, who, b.kind, memo, me, new Date().toISOString()]); leaveLog_('등록', who, b.date, b.kind, memo, me, id);
     }
   } finally { lock.releaseLock(); }
   return leaveList_();
@@ -1127,7 +1146,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.10'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.11'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
@@ -1605,8 +1624,8 @@ var NOTICE_WRITERS = ['전성환', '박선희', '양욱정', '원장님', '차�
 function noticeSheet_() { var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('notices'); if (!sh) { sh = ss.insertSheet('notices'); sh.appendRow(['id', 'at', 'by', 'title', 'body', 'pin']); } return sh; }
 function noticeList_() {
   var sh = noticeSheet_(); if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues().filter(function (r) { return r[0]; })
-    .map(function (r) { return { id: r[0], at: r[1], by: r[2], title: r[3], body: r[4], pin: r[5] === '1', from: r[6] || '', to: r[7] || r[6] || '' }; })
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 10).getDisplayValues().filter(function (r) { return r[0]; })
+    .map(function (r) { return { id: r[0], at: r[1], by: r[2], title: r[3], body: r[4], pin: r[5] === '1', from: r[6] || '', to: r[7] || r[6] || '', country: r[8] || '', event: r[9] === '1' }; })
     .sort(function (a, b) { return (b.pin - a.pin) || (b.at > a.at ? 1 : -1); });
 }
 function notice_(b, me, audit) {
@@ -1619,11 +1638,12 @@ function notice_(b, me, audit) {
     if (b.op === 'add') {
       var title = String(b.title || '').trim().slice(0, 80), body = String(b.body || '').trim().slice(0, 3000); if (!title) throw new Error('제목을 넣어 주세요');
       var dt = function (v) { v = String(v || ''); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? "'" + v : ''; }, f = dt(b.from), t = dt(b.to) || f;
-      sh.appendRow(['n' + Utilities.getUuid().slice(0, 8), "'" + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), me, "'" + title, "'" + body, b.pin ? '1' : '', f, t]);
+      sh.appendRow(['n' + Utilities.getUuid().slice(0, 8), "'" + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), me, "'" + title, "'" + body, b.pin ? '1' : '', f, t, String(b.country || '').slice(0, 10), b.event ? '1' : '']);
     } else {
       var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(function (r) { return r[0]; }), i = ids.indexOf(String(b.id));
       if (i < 1) throw new Error('없는 공지입니다');
       if (b.op === 'delete') sh.deleteRow(i + 1); else if (b.op === 'pin') sh.getRange(i + 1, 6).setValue(b.pin ? '1' : '');
+      else if (b.op === 'meta') sh.getRange(i + 1, 9, 1, 2).setValues([[String(b.country || '').slice(0, 10), b.event ? '1' : '']]);
       else if (b.op === 'period') { var ok = function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }; sh.getRange(i + 1, 7, 1, 2).setValues([[ok(b.from) ? "'" + b.from : '', ok(b.to) ? "'" + b.to : (ok(b.from) ? "'" + b.from : '')]]); }
     }
   } finally { lk.releaseLock(); }

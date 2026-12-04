@@ -1993,3 +1993,27 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 /* 아르스킨 전체: 좁은 화면에서 가로로 넘치지 않게 */
 .clinic .cl-grid>*{min-width:0}.cl-list b{flex:1 1 auto;min-width:0}
 @media (max-width:640px){.clinic .cl-grid{grid-template-columns:minmax(0,1fr)}}
+/* 연월차: 본인 카드(크게) + 개인 설정 */
+.lv-me{padding:24px}.lvm-top{display:flex;gap:12px;align-items:center}.lvm-top .lv-dot{width:14px;height:14px}.lvm-top h2{margin:0;font-size:22px}.lvm-top h2 small{font-size:14px;color:var(--text-2);font-weight:500}.lvm-top p{margin:4px 0 0;font-size:14px}
+.lvm-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 12px}.lvm-nums div{background:var(--grey50);border-radius:14px;padding:14px 16px}
+.lvm-nums dt{font-size:13px;color:var(--text-2)}.lvm-nums dd{margin:4px 0 0;font-size:28px;font-weight:700;color:var(--text-1)}.lvm-nums dd small{font-size:14px;font-weight:500;margin-left:2px;color:var(--text-2)}.lvm-nums div:first-child dd{color:var(--pc)}.lvm-nums dd.neg{color:#e03131}
+.lvm-meter{display:block;width:100%;height:8px}.lvm-note{margin:10px 0 0;font-size:13px}
+.lvm-h{margin:22px 0 10px;font-size:15px}.lvm-set{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.lvm-set button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:14px 16px;border-radius:14px;background:var(--grey50);min-height:64px}.lvm-set button:hover{background:var(--grey100)}.lvm-set small{color:var(--text-2);font-size:12px;font-weight:500}
+@media(max-width:600px){.lvm-nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lv-log-btn{min-height:44px;padding:0 12px;font-size:14px;background:none;color:var(--text-2)}
+.lv-logt td,.lv-logt th{text-align:left;white-space:nowrap}.lg-act{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px}.lg-act.add{background:#e6f6ee;color:#0a7a4a}.lg-act.del{background:#fff0f0;color:#c92a2a}
+/* 원내 공지: 왼쪽 캘린더·목록, 오른쪽 이벤트(국가별) */
+.nt-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}.nt-main{min-width:0}
+.nt-ev{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+@media(max-width:1100px){.nt-layout{grid-template-columns:minmax(0,1fr)}.nt-ev{position:static;max-height:none;order:-1}}
+.nte-h{margin:0 0 10px;font-size:17px}.nte-h small{color:var(--text-2);font-weight:500;margin-left:4px}
+.nte-tabs{margin-bottom:12px}
+.nte-list{display:flex;flex-direction:column;gap:10px}
+.nte-card{display:flex;gap:12px;align-items:stretch;text-align:left;padding:10px;border-radius:14px;background:var(--grey50);width:100%;min-width:0}.nte-card:hover{background:var(--grey100)}
+.nte-card img{width:64px;height:84px;object-fit:cover;border-radius:10px;flex:none;background:#fff}
+.nte-body{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}.nte-body b{font-size:14px;line-height:1.35;color:var(--text-1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.nte-body small{font-size:12px;color:var(--text-2)}
+.nte-meta{display:flex;gap:6px;align-items:center;font-size:12px}.nte-meta em{font-style:normal;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--blue-weak,#e8f3ff);color:var(--blue-text,#1b64da)}
+.nte-st{font-weight:600;color:#0a7a4a}.nte-card.soon .nte-st{color:#b35300}.nte-card.end{opacity:.6}.nte-card.end .nte-st{color:var(--text-2)}
+.nte-bar{display:block;height:4px;border-radius:2px;background:var(--grey200,#e5e8eb);overflow:hidden;margin-top:auto}.nte-bar i{display:block;height:100%;background:#0a7a4a;border-radius:2px}
+.nte-empty{font-size:13px;margin:4px 0}.nte-past{margin-top:12px}.nte-past summary{cursor:pointer;font-size:13px;color:var(--text-2);margin-bottom:8px}
