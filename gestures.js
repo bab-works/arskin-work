@@ -29,7 +29,7 @@
   const paint = p => { side.style.transform = `translateX(${(p - 1) * 104}%)`; dim.style.opacity = p; };
   const clear = () => { side.style.transform = ''; dim.style.opacity = ''; root.classList.remove('drawer-drag'); };
   document.addEventListener('touchstart', e => {
-    sw = null; if (!mobile() || e.touches.length !== 1 || document.querySelector('dialog[open]')) return;
+    sw = null; if (!mobile() || e.touches.length !== 1 || document.querySelector('dialog[open],.slide-panel')) return;
     const t = e.touches[0], open = isOpen();
     if (!open && t.clientX > 28) return;
     sw = { x0: t.clientX, y0: t.clientY, open, lock: null, dx: 0 };
@@ -49,6 +49,46 @@
   };
   document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
 
+  // ── 오른쪽 슬라이드 패널: 오른쪽으로 쓸어 밀어 닫기 ──
+  let sp = null; // { sheet, x0, y0, dx, lock: null|'x'|'y' }
+  document.addEventListener('touchstart', e => {
+    if (sp) spEnd();
+    if (!mobile() || e.touches.length !== 1) return;
+    const sheet = e.target.closest?.('.slide-panel')?.querySelector('.sp-sheet'); if (!sheet) return;
+    const t = e.touches[0]; sp = { sheet, x0: t.clientX, y0: t.clientY, dx: 0, lock: null };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!sp) return; const t = e.touches[0], dx = t.clientX - sp.x0, dy = t.clientY - sp.y0;
+    if (!sp.lock) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      sp.lock = dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+      if (sp.lock === 'x') sp.sheet.style.transition = 'none';
+    }
+    if (sp.lock !== 'x') { sp = null; return; }
+    if (e.cancelable) e.preventDefault();
+    sp.dx = Math.max(0, dx);
+    const w = sp.sheet.getBoundingClientRect().width || 320;
+    sp.sheet.style.transform = `translateX(${sp.dx}px)`;
+    sp.sheet.style.opacity = String(Math.max(.35, 1 - sp.dx / w * .6));
+  }, { passive: false });
+  const spEnd = () => {
+    if (!sp) return; const { sheet, dx } = sp; sp = null;
+    const w = sheet.getBoundingClientRect().width || 320;
+    sheet.style.transition = '';
+    if (dx > w * 0.3) { sheet.style.transform = 'translateX(100%)'; sheet.style.opacity = '0'; sheet.closest('.slide-panel')?.querySelector('.sp-x')?.click(); }
+    else { sheet.style.transform = ''; sheet.style.opacity = ''; }
+  };
+  document.addEventListener('touchend', spEnd); document.addEventListener('touchcancel', spEnd);
+
+  // ── 가상 키보드가 올라오면 하단 탭을 비켜준다 (체크박스·라디오·슬라이더는 키보드가 아니므로 제외) ──
+  const typable = el => !!(el && el.matches && el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]),textarea,select,[contenteditable]:not([contenteditable=false])'));
+  document.addEventListener('focusin', e => { if (mobile() && typable(e.target)) root.classList.add('kb-open'); });
+  document.addEventListener('focusout', e => {
+    if (!typable(e.target)) return;
+    setTimeout(() => { if (!typable(document.activeElement)) root.classList.remove('kb-open'); }, 0);
+  });
+  addEventListener('resize', () => { if (!mobile()) root.classList.remove('kb-open'); });
+
   // ── 당겨서 새로고침 ──
   const ind = document.createElement('div'); ind.className = 'ptr'; ind.setAttribute('role', 'status'); ind.setAttribute('aria-live', 'polite');
   ind.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg><span class="sr-only"></span>';
@@ -56,10 +96,10 @@
   const say = t => { ind.querySelector('span').textContent = t; };
   const GO = 72; let pl = null, busy = false;
   const blocked = e => {
-    if (busy || isOpen() || window.scrollY > 0 || e.touches.length !== 1 || root.classList.contains('gated') || document.querySelector('dialog[open],.bell-pop,.popover:not(.hidden),.mm-float:not([hidden])')) return true;
+    if (busy || isOpen() || window.scrollY > 0 || e.touches.length !== 1 || root.classList.contains('gated') || document.querySelector('dialog[open],.slide-panel,.bell-pop,.popover:not(.hidden),.mm-float:not([hidden])')) return true;
     for (const n of e.composedPath()) {
       if (!(n instanceof Element)) continue; if (n === document.body) break;
-      if (n.matches('input,textarea,select,[contenteditable=""],[contenteditable=true],.sidebar')) return true;
+      if (n.matches('input,textarea,select,[contenteditable]:not([contenteditable=false]),.sidebar,.sp-sheet,.tr-wrap,.xs-wrap')) return true;
       if (n.scrollTop > 0) return true; // 안쪽 목록이 스크롤된 상태면 그 목록부터 올라가게
       const ta = getComputedStyle(n).touchAction; if (ta === 'none' || ta === 'pan-x') return true; // 끌어서 옮기는 손잡이
     }

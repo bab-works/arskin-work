@@ -15,7 +15,7 @@
 <script>try{if(!localStorage.accessCode)document.documentElement.classList.add('gated');else if(sessionStorage.lgIn){sessionStorage.removeItem('lgIn');document.documentElement.classList.add('entering')}}catch(e){document.documentElement.classList.add('gated')}
 window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li class="skel-li"><span class="skel" style="width:'+(88-i*9%30)+'%"></span><span class="skel skel-s"></span></li>':k==='grid'?'<div class="skel skel-card"></div>':'<div class="skel skel-row" style="width:'+(100-i*7%28)+'%"></div>';return k==='li'?r:'<div class="skel-wrap'+(k==='grid'?' skel-grid':'')+'" role="status" aria-label="불러오는 중">'+r+'</div>'}</script>
 <style>html.gated body>*:not(.lg-wrap):not(.toast){display:none!important}html.gated body,html.entering body{background:#fff}html.entering body>*:not(.toast){visibility:hidden}html.entering body::before{content:"";position:fixed;inset:0;margin:auto;width:min(64vw,360px);aspect-ratio:1022/304;background:#1d1d1f;-webkit-mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;animation:lgPulse 1.2s ease-in-out infinite alternate}@keyframes lgPulse{from{opacity:1}to{opacity:.35}}</style>
-<link rel="stylesheet" href="styles.css?v=202612061100">
+<link rel="stylesheet" href="styles.css?v=202612061200">
 </head>
 <body>
 <div class="app">
@@ -142,20 +142,20 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
 <button type="button" id="bellBtn" class="bell" aria-label="알림 · 업무 요청" aria-haspopup="dialog" aria-expanded="false" title="알림 · 업무 요청" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5c0 3.5-1.5 5-2 5.5h13c-.5-.5-2-2-2-5.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.3 15.5a1.8 1.8 0 0 0 3.4 0"/></svg><span class="bell-n" hidden></span></button>
 <div id="appToast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="profile.js?v=202612061100"></script>
-<script src="config.js?v=202612061100"></script>
-<script src="content-hub.js?v=202612061100"></script>
-<script src="revenue-model.js?v=202612061100"></script>
-<script src="revenue-hub.js?v=202612061100"></script>
-<script src="memo-md.js?v=202612061100"></script>
-<script src="memo-hub.js?v=202612061100"></script>
-<script src="help.js?v=202612061100"></script>
-<script src="calls-hub.js?v=202612061100"></script>
-<script src="stock-hub.js?v=202612061100"></script>
-<script src="sheet-hub.js?v=202612061100"></script>
-<script src="trial-hub.js?v=202612061100"></script>
-<script src="login.js?v=202612061100"></script>
-<script src="app.js?v=202612061100"></script>
-<script src="gestures.js?v=202612061100"></script>
+<script src="profile.js?v=202612061200"></script>
+<script src="config.js?v=202612061200"></script>
+<script src="content-hub.js?v=202612061200"></script>
+<script src="revenue-model.js?v=202612061200"></script>
+<script src="revenue-hub.js?v=202612061200"></script>
+<script src="memo-md.js?v=202612061200"></script>
+<script src="memo-hub.js?v=202612061200"></script>
+<script src="help.js?v=202612061200"></script>
+<script src="calls-hub.js?v=202612061200"></script>
+<script src="stock-hub.js?v=202612061200"></script>
+<script src="sheet-hub.js?v=202612061200"></script>
+<script src="trial-hub.js?v=202612061200"></script>
+<script src="login.js?v=202612061200"></script>
+<script src="app.js?v=202612061200"></script>
+<script src="gestures.js?v=202612061200"></script>
 </body>
 </html>
