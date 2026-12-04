@@ -1976,3 +1976,17 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 /* 권한을 받기 전 사이드바: 빈칸 대신 메뉴 모양 스켈레톤 */
 html.booting .nav>button[data-view]{visibility:visible!important;color:transparent!important;pointer-events:none;background:linear-gradient(90deg,var(--grey100,#f2f4f6) 25%,var(--grey50,#f9fafb) 50%,var(--grey100,#f2f4f6) 75%) 0 50%/200% 60% no-repeat;animation:skel 1.2s ease-in-out infinite}
 html.booting .nav>button[data-view] *{visibility:hidden}
+/* 원내 공지 기간 캘린더 */
+.nt-cal{margin-bottom:16px}
+.ntc-wds,.ntc-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.ntc-wds span{text-align:center;font-size:12px;font-weight:600;color:var(--text-2);padding:6px 0}.ntc-wds .sun,.ntc-d.sun{color:#e03131}.ntc-wds .sat,.ntc-d.sat{color:#1b64da}
+.ntc-grid{border-top:1px solid var(--grey100,#f2f4f6)}
+.ntc-week{grid-auto-rows:min-content;row-gap:4px;border-bottom:1px solid var(--grey100,#f2f4f6);padding:6px 0 8px;align-content:start}
+.ntc-d{grid-row:1;font-size:13px;font-weight:600;color:var(--text-1);padding:0 8px;display:flex;gap:4px;align-items:baseline;min-width:0}.ntc-d em{font-style:normal;font-size:11px;color:#e03131;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ntc-d.out{opacity:.35}.ntc-d.today::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--blue,#3182f6);align-self:center}
+.ntc-bar{height:22px;margin:0 3px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:600;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--bc);cursor:pointer;min-width:0}
+.ntc-bar.cont-l{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:0;border-left:0}.ntc-bar.cont-r{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
+.ntc-bar:hover{filter:brightness(.97)}.ntc-bar:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.ntc-empty{margin:10px 0 0;font-size:13px}
+.nt-period{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}.nt-period input{border:none;border-radius:8px;background:var(--grey50);padding:6px 8px;font:inherit;font-size:13px}
+@media(max-width:600px){.ntc-bar{font-size:11px;padding:0 4px}.ntc-d{padding:0 4px;font-size:12px}.ntc-d em{display:none}}

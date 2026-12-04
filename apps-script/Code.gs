@@ -1127,7 +1127,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.9'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.10'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
@@ -1600,13 +1600,13 @@ function trial_(b, me, audit) {
   return { tabs: tabs, tab: sh.getName(), rows: rows, url: ss.getUrl() + '#gid=' + sh.getSheetId() };
 }
 
-/* ---------- 원내 공지: 공통 시트 'notices' 탭 [id, 작성시각, 작성자, 제목, 내용, 고정]. 모두 보고, 작성은 NOTICE_WRITERS 만 ---------- */
+/* ---------- 원내 공지: 공통 시트 'notices' 탭 [id, 작성시각, 작성자, 제목, 내용, 고정, 기간 시작, 기간 끝]. 모두 보고, 작성은 NOTICE_WRITERS 만 ---------- */
 var NOTICE_WRITERS = ['전성환', '박선희', '양욱정', '원장님', '차가영', '장혜린'];
 function noticeSheet_() { var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('notices'); if (!sh) { sh = ss.insertSheet('notices'); sh.appendRow(['id', 'at', 'by', 'title', 'body', 'pin']); } return sh; }
 function noticeList_() {
   var sh = noticeSheet_(); if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 6).getDisplayValues().filter(function (r) { return r[0]; })
-    .map(function (r) { return { id: r[0], at: r[1], by: r[2], title: r[3], body: r[4], pin: r[5] === '1' }; })
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues().filter(function (r) { return r[0]; })
+    .map(function (r) { return { id: r[0], at: r[1], by: r[2], title: r[3], body: r[4], pin: r[5] === '1', from: r[6] || '', to: r[7] || r[6] || '' }; })
     .sort(function (a, b) { return (b.pin - a.pin) || (b.at > a.at ? 1 : -1); });
 }
 function notice_(b, me, audit) {
@@ -1618,11 +1618,13 @@ function notice_(b, me, audit) {
   try {
     if (b.op === 'add') {
       var title = String(b.title || '').trim().slice(0, 80), body = String(b.body || '').trim().slice(0, 3000); if (!title) throw new Error('제목을 넣어 주세요');
-      sh.appendRow(['n' + Utilities.getUuid().slice(0, 8), "'" + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), me, "'" + title, "'" + body, b.pin ? '1' : '']);
+      var dt = function (v) { v = String(v || ''); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? "'" + v : ''; }, f = dt(b.from), t = dt(b.to) || f;
+      sh.appendRow(['n' + Utilities.getUuid().slice(0, 8), "'" + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), me, "'" + title, "'" + body, b.pin ? '1' : '', f, t]);
     } else {
       var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(function (r) { return r[0]; }), i = ids.indexOf(String(b.id));
       if (i < 1) throw new Error('없는 공지입니다');
       if (b.op === 'delete') sh.deleteRow(i + 1); else if (b.op === 'pin') sh.getRange(i + 1, 6).setValue(b.pin ? '1' : '');
+      else if (b.op === 'period') { var ok = function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }; sh.getRange(i + 1, 7, 1, 2).setValues([[ok(b.from) ? "'" + b.from : '', ok(b.to) ? "'" + b.to : (ok(b.from) ? "'" + b.from : '')]]); }
     }
   } finally { lk.releaseLock(); }
   return { notices: noticeList_(), can: true };
