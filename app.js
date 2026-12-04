@@ -2193,7 +2193,7 @@
   }
   // 아르스킨 캘린더: 병원 전 직원 연월차만 (마케팅 공용 캘린더 월간 보기와 같은 모양)
   function renderHospital() {
-    // 한 화면: 사람별 큰 카드 → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
+    // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
     const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>아르스킨 연월차 캘린더</h1></div></header>`;
     const box = hb, today = todayKst(), anchor = state.hospAnchor || today, month = anchor.slice(0, 7);
     const first = month + '-01', start = weekStart(first), ppl = staffAll(), who = state.hospWho || '';
@@ -2293,14 +2293,12 @@
     const balance = n => { const st = (state.staff || []).find(x => x.name === n), en = entitle(st?.hired, today); if (!en) return null; const used = sum(state.leaves.filter(l => l.who === n && l.date >= en.from && l.date <= today)); return { en, used, left: en.days - used }; };
     const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')), curM = today.slice(5, 7);
     box.append(el(`<div class="lv-people">${ppl.map(p => { const mine = list.filter(l => l.who === p.name), up = mine.filter(l => l.date >= today), b = balance(p.name), on = state.hospWho === p.name;
-      const mm = months.map(m => { const v = sum(mine.filter(l => l.date.slice(5, 7) === m)); return `<i class="${m === curM ? 'cur' : ''}${v ? ' on' : ''}" style="--a:${Math.min(1, .3 + v * .3)}" title="${+m}월 ${v}일"><b>${v || ''}</b><small>${+m}</small></i>`; }).join('');
       return `<section class="lv-card lv-card-big${on ? ' on' : ''}" style="--pc:${col(p.name)}" data-who="${esc(p.name)}" role="button" tabindex="0" aria-pressed="${on}" title="눌러서 캘린더에서 ${esc(p.label)}만 보기">
         <div class="lv-who"><span class="lv-av">${esc(p.label.slice(0, 1))}</span><div><b>${esc(p.label)}</b>${p.team ? `<small class="lv-team">${esc(p.team)}</small>` : ''}</div></div>
         <div class="lv-stats"><div class="lv-big">${b ? `<strong class="${b.left < 0 ? 'neg' : ''}">${b.left}</strong><span>일 남음</span>` : `<strong>${sum(mine)}</strong><span>일 사용</span>`}</div>
           <dl class="lv-mini">${b ? `<div><dt>발생</dt><dd>${b.en.days}</dd></div><div><dt>사용</dt><dd>${b.used}</dd></div>` : `<div><dt>연차</dt><dd>${mine.filter(l => l.kind === '연차').length}</dd></div><div><dt>반차</dt><dd>${mine.filter(l => l.kind !== '연차').length}</dd></div>`}<div><dt>예정</dt><dd>${sum(up)}</dd></div></dl></div>
         ${b ? `<div class="lv-ent-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${b.en.days}" aria-valuenow="${b.used}" aria-label="연차 ${b.en.days}일 중 ${b.used}일 사용"><i style="width:${Math.min(100, b.en.days ? b.used / b.en.days * 100 : 0)}%"></i></div><p class="lv-ent">${b.en.years ? `근속 ${b.en.years}년` : `입사 ${b.en.months}개월`} · 연차 ${mine.filter(l => l.kind === '연차').length} · 반차 ${mine.filter(l => l.kind !== '연차').length}</p>` : '<p class="lv-ent muted">입사일을 넣으면 잔여 연차가 계산돼요</p>'}
-        <div class="lv-mm" aria-label="${y}년 월별 사용">${mm}</div>
-        <ul class="lv-upnext">${up.slice(0, 3).map(l => `<li><span>${fmtD(l.date)}</span><em class="k-${LEAVE_KINDS.indexOf(l.kind)}">${esc(l.kind)}</em></li>`).join('') || '<li class="muted">예정된 휴가 없음</li>'}${up.length > 3 ? `<li class="muted">외 ${up.length - 3}건</li>` : ''}</ul></section>`; }).join('')}</div>`));
+        </section>`; }).join('')}</div>`));
     box.append(el(`<section class="lv-panel"><h2>월별 사용 · 잔여</h2><div class="lv-table-wrap"><table class="lv-table"><thead><tr><th scope="col">이름</th>${months.map(m => `<th scope="col"${m === curM ? ' class="cur"' : ''}>${+m}월</th>`).join('')}<th scope="col">합계</th><th scope="col" class="lv-leftcol">잔여</th></tr></thead><tbody>${ppl.map(p => { const mine = list.filter(l => l.who === p.name);
       return `<tr style="--pc:${col(p.name)}"><th scope="row"><i class="lv-dot"></i>${esc(p.label)}</th>${months.map(m => { const v = sum(mine.filter(l => l.date.slice(5, 7) === m)); return `<td class="${m === curM ? 'cur' : ''}${v ? ' on' : ''}">${v ? `<span style="--a:${Math.min(1, .25 + v * .25)}">${v}</span>` : ''}</td>`; }).join('')}<td class="lv-total">${sum(mine)}</td>${(() => { const b = balance(p.name); return `<td class="lv-left${b && b.left < 0 ? ' neg' : ''}" title="${b ? `발생 ${b.en.days}일 - 사용 ${b.used}일` : '입사일을 넣으면 계산돼요'}">${b ? b.left : '—'}</td>`; })()}</tr>`; }).join('')}</tbody></table></div></section>`));
     const item = l => `<li class="lv-item" style="--pc:${col(l.who)}"><span class="lv-date">${fmtD(l.date)}</span><span class="lv-person"><i class="lv-dot"></i>${esc(staffOf(l.who).label)}</span><span class="lv-kind k-${LEAVE_KINDS.indexOf(l.kind)}">${esc(l.kind)}</span><span class="lv-memo">${esc(l.memo || '')}</span><button type="button" class="del" data-id="${esc(l.id)}" aria-label="${esc(disp(l.who))} ${l.date} ${esc(l.kind)} 삭제">${icon('x', 14)}</button></li>`;

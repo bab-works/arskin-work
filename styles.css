@@ -1686,3 +1686,13 @@ html.printing .pc-line{flex-wrap:nowrap}
 /* 첫 접속: 권한(boot)을 받기 전에는 메뉴 항목을 자리만 두고 숨김(보였다 사라지는 깜빡임 방지) */
 html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .empty-note .link-btn{background:none;border:0;padding:0 2px;color:var(--blue,#3182f6);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+
+/* 연월차 사람 카드: 작게 (월별·예정은 아래 표·목록에 이미 있음) */
+.lv-people:has(.lv-card-big){grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.lv-card-big{padding:10px 12px;gap:6px;border-left-width:4px;border-radius:12px}
+.lv-card-big .lv-who{gap:8px}.lv-card-big .lv-who b{font-size:14px}.lv-card-big .lv-av{width:28px;height:28px;font-size:13px}
+.lv-card-big .lv-big strong{font-size:24px}.lv-card-big .lv-big span{font-size:12px}
+.lv-card-big .lv-mini{gap:10px}.lv-card-big .lv-mini dd{font-size:14px}
+.lv-card-big .lv-ent{font-size:11px}
+.hosp-grid .sc-day{min-height:84px}
+.lv-lists .lv-ul{max-height:360px;overflow-y:auto}
