@@ -21,25 +21,30 @@
   <aside class="sidebar" id="sidebar">
     <div class="brand" role="button" tabindex="0" title="홈으로" id="brandHome"><img src="assets/arskin-icon.png" class="brand-logo" alt="Arskin" width="180" height="58"><small>아르스킨 대시보드</small></div>
     <nav class="nav">
-      <button data-view="clinic"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9l7-6 7 6v8H3z"/><path d="M8 17v-5h4v5"/></svg>아르스킨 전체</button>
-      <button data-view="calendar"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg>콘텐츠 스튜디오</button>
+      <p class="nav-cat" data-cat="clinic" role="presentation">병원</p>
+      <button data-view="clinic" data-cat="clinic"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9l7-6 7 6v8H3z"/><path d="M8 17v-5h4v5"/></svg>아르스킨 전체</button>
+      <button data-view="notice" data-cat="clinic"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4l9 4V4z"/><path d="M13 7h1.5a2.5 2.5 0 0 1 0 5H13"/></svg>원내 공지</button>
+      <button data-view="hospital" data-cat="clinic"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/><path d="M10 10.5v4M8 12.5h4"/></svg>아르스킨 연월차 캘린더</button>
+      <button data-view="revenue" data-cat="clinic"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17h14"/><path d="M5 14V9M9 14V5M13 14v-3M17 14V7"/></svg>월간 매출표</button>
+    
+      <p class="nav-cat" data-cat="mkt" role="presentation">마케팅</p>
+      <button data-view="calendar" data-cat="mkt"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg>콘텐츠 스튜디오</button>
       <div class="subnav content-subnav" aria-label="콘텐츠 스튜디오 메뉴">
         <button data-content-view="cal" class="active" aria-pressed="true">캘린더</button>
         <button data-content-view="ana" aria-pressed="false" disabled>분석</button>
         <button data-content-view="plan" aria-pressed="false" disabled>영상 기획</button>
       </div>
-      <button data-view="daily"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h8l3 3v11H6z" /><path d="M9 9h5M9 12h5M9 15h3"/></svg>일간보고서</button>
+      <button data-view="daily" data-cat="mkt"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h8l3 3v11H6z" /><path d="M9 9h5M9 12h5M9 15h3"/></svg>일간보고서</button>
       <div class="subnav" id="subnav"></div>
-      <button data-view="memo"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h7l3 3v11H5z"/><path d="M8 9h5M8 12h5M8 15h3"/></svg>메모 · 회의록</button>
-      <button data-view="director"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M4 17c.6-3.2 3-5 6-5s5.4 1.8 6 5"/></svg>원장님 워크시트<span class="nav-badge hidden" aria-live="polite"></span></button>
+      <button data-view="memo" data-cat="mkt"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h7l3 3v11H5z"/><path d="M8 9h5M8 12h5M8 15h3"/></svg>메모 · 회의록</button>
+      <button data-view="director" data-cat="mkt"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M4 17c.6-3.2 3-5 6-5s5.4 1.8 6 5"/></svg>원장님 워크시트<span class="nav-badge hidden" aria-live="polite"></span></button>
       <div class="subnav dir-subnav" hidden><button data-dir="list">숙제 목록</button><button data-dir="sheet">원장님 워크시트</button></div>
-      <button data-view="team"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="8" r="2.8"/><circle cx="14" cy="9" r="2.3"/><path d="M2 17c0-3 2.3-5 5-5s5 2 5 5M12.5 16c.3-2 1.5-3.3 3.3-3.3S18 14 18 16"/></svg>마케팅 공용</button>
+      <button data-view="team" data-cat="mkt"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="8" r="2.8"/><circle cx="14" cy="9" r="2.3"/><path d="M2 17c0-3 2.3-5 5-5s5 2 5 5M12.5 16c.3-2 1.5-3.3 3.3-3.3S18 14 18 16"/></svg>마케팅 공용</button>
       <div class="subnav team-subnav"><button data-team="check">업무 체크</button></div>
-      <button data-view="hospital"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/><path d="M10 10.5v4M8 12.5h4"/></svg>아르스킨 연월차 캘린더</button>
-      <button data-view="notice"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4l9 4V4z"/><path d="M13 7h1.5a2.5 2.5 0 0 1 0 5H13"/></svg>원내 공지</button>
-      <button data-view="trial"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z"/><path d="M4 8h12M8 8v8"/></svg>체험단</button>
-      <button data-view="calls"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h3l1 4-2 1a9 9 0 0 0 4 4l1-2 4 1v3a2 2 0 0 1-2 2A13 13 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg>광고 콜 DB</button>
-      <button data-view="revenue"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17h14"/><path d="M5 14V9M9 14V5M13 14v-3M17 14V7"/></svg>월간 매출표</button>
+      <p class="nav-cat" data-cat="care" role="presentation">고객케어팀</p>
+      <button data-view="trial" data-cat="care"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z"/><path d="M4 8h12M8 8v8"/></svg>체험단</button>
+      <button data-view="calls" data-cat="care"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h3l1 4-2 1a9 9 0 0 0 4 4l1-2 4 1v3a2 2 0 0 1-2 2A13 13 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg>광고 콜 DB</button>
+      <p class="nav-cat" data-cat="nurse" role="presentation">간호팀</p>
     </nav>
     <div class="sidefoot"><button type="button" class="help-link" data-help><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4l9 4V4z"/><path d="M13 7h1.5a2.5 2.5 0 0 1 0 5H13"/></svg><span>공지 · 사용법 · 건의</span><i class="help-dot" hidden aria-label="새 공지"></i></button><div class="sidefoot-row"><button type="button" id="navEdit" class="nav-edit" aria-pressed="false">메뉴 순서 편집</button><button type="button" id="navLogout" class="nav-edit">로그아웃</button><button type="button" data-view="settings" class="gear" title="설정 (관리자)" aria-label="설정" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.26.6.85 1 1.51 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/></svg></button></div></div>
   </aside>

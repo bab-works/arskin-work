@@ -1848,10 +1848,11 @@
   function applyMemo() {
     const on = memoOn(); document.querySelectorAll('[data-view="memo"]').forEach(b => { b.classList.toggle('opt-off', !on); const t = b.querySelector('.nav-opt'); if (t) { t.textContent = on ? '숨기기' : '보이기'; t.setAttribute('aria-pressed', on); } });
     if (!on) window.MemoHub?.close?.();
+    navCats();
   }
   function applyPerms() {
     ['calendar', 'daily', 'director', 'team', 'hospital', 'revenue', 'trial', 'calls'].forEach(k => document.querySelectorAll(`[data-view="${k}"]:not(.gear)`).forEach(b => b.classList.toggle('perm-off', !can(k))));
-    document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('perm-off', !can('team:' + b.dataset.team)));
+    document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('perm-off', !can('team:' + b.dataset.team))); navCats();
     const goKey = { sheet: 'director' }; document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('perm-off', !can(goKey[b.dataset.go] || b.dataset.go)));
     if (state.revOnly) { if (state.view !== 'revenue') setView('revenue'); return; } // 매출표 전용 계정
     if (state.view && state.view !== 'home' && state.view !== 'settings' && !can(state.view === 'daily' && isDirector() ? 'director' : state.view)) setView('home');
@@ -2709,12 +2710,21 @@
   function applyNavOrder() {
     let order = []; try { order = JSON.parse(localStorage.navOrder || '[]'); } catch {}
     const nav = document.querySelector('.nav');
-    order.forEach(v => { const b = nav.querySelector(`:scope > button[data-view="${v}"]`); if (!b) return; const sub = b.nextElementSibling?.classList.contains('subnav') ? b.nextElementSibling : null; nav.append(b); if (sub) nav.append(sub); });
+    order.forEach(v => { // 같은 묶음(병원·마케팅·고객케어팀·간호팀) 안에서만 순서를 바꾼다
+      const b = nav.querySelector(`:scope > button[data-view="${v}"]`); if (!b) return; const sub = b.nextElementSibling?.classList.contains('subnav') ? b.nextElementSibling : null;
+      const next = nav.querySelector(`.nav-cat[data-cat="${b.dataset.cat}"] ~ .nav-cat`); nav.insertBefore(b, next); if (sub) nav.insertBefore(sub, next);
+    });
+    navCats();
+  }
+  // 묶음 머리글: 보이는 메뉴가 하나도 없으면 머리글도 숨김
+  function navCats() {
+    const nav = document.querySelector('.nav'), ed = nav.classList.contains('editing');
+    nav.querySelectorAll('.nav-cat').forEach(h => { h.hidden = ![...nav.querySelectorAll(`:scope > button[data-cat="${h.dataset.cat}"]`)].some(b => !b.classList.contains('perm-off') && (ed || !b.classList.contains('opt-off'))); });
   }
   function saveNavOrder() { try { localStorage.navOrder = JSON.stringify(navGroups().map(b => b.dataset.view)); } catch {} }
   $('navEdit').onclick = () => {
     const on = document.querySelector('.nav').classList.toggle('editing');
-    $('navEdit').setAttribute('aria-pressed', on); $('navEdit').textContent = on ? '편집 완료' : '메뉴 순서 편집';
+    navCats(); $('navEdit').setAttribute('aria-pressed', on); $('navEdit').textContent = on ? '편집 완료' : '메뉴 순서 편집';
     navGroups().forEach(b => {
       b.querySelector('.nav-grip')?.remove();
       if (!on) return;
@@ -2723,7 +2733,7 @@
         e.preventDefault(); e.stopPropagation(); b.classList.add('nav-lift'); dragOn(true);
         const move = ev => {
           const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.nav > button[data-view]');
-          if (!over || over === b) return;
+          if (!over || over === b || over.dataset.cat !== b.dataset.cat) return;
           const nav = b.parentNode, sub = b.nextElementSibling?.classList.contains('subnav') ? b.nextElementSibling : null, r = over.getBoundingClientRect();
           const before = ev.clientY < r.top + r.height / 2, anchor = before ? over : (over.nextElementSibling?.classList.contains('subnav') ? over.nextElementSibling : over).nextSibling;
           nav.insertBefore(b, anchor); if (sub) nav.insertBefore(sub, b.nextSibling);
@@ -2734,7 +2744,7 @@
       g.onclick = e => e.stopPropagation();
       g.onkeydown = e => {
         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-        e.preventDefault(); const list = navGroups(), i = list.indexOf(b), t = list[i + (e.key === 'ArrowUp' ? -1 : 1)]; if (!t) return;
+        e.preventDefault(); const list = navGroups(), i = list.indexOf(b), t = list[i + (e.key === 'ArrowUp' ? -1 : 1)]; if (!t || t.dataset.cat !== b.dataset.cat) return;
         const nav = b.parentNode, sub = b.nextElementSibling?.classList.contains('subnav') ? b.nextElementSibling : null;
         if (e.key === 'ArrowUp') nav.insertBefore(b, t); else nav.insertBefore(b, (t.nextElementSibling?.classList.contains('subnav') ? t.nextElementSibling : t).nextSibling);
         if (sub) nav.insertBefore(sub, b.nextSibling); saveNavOrder(); g.focus();

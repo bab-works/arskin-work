@@ -1951,3 +1951,5 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .nt-img{display:block;max-width:min(100%,480px);height:auto;margin:8px 0;border-radius:10px;border:1px solid var(--line,#e5e5e5)}
 .nt-tb{border-collapse:collapse;margin:6px 0 10px;font-size:13px}.nt-tb th,.nt-tb td{border:1px solid var(--line,#e5e5e5);padding:5px 10px;text-align:left}.nt-tb th{background:var(--bg-2,#f5f5f5);font-weight:600}
 .sc-ev-sp{flex:none;width:16px}
+.nav-cat{margin:14px 12px 4px;font-size:12px;font-weight:600;letter-spacing:.2px;color:var(--text-3,#8b95a1)}.nav-cat:first-child{margin-top:4px}.nav-cat[hidden]{display:none}
+@media(min-width:901px) and (max-width:1279px){.nav-cat{font-size:0;width:32px;height:1px;margin:8px auto;background:var(--grey200,#e5e8eb)}.nav-cat:first-child{display:none}}
