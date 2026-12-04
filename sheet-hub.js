@@ -107,7 +107,7 @@
       try {
         const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was, label: cellLabel(g, r, c) });
         if (j.conflict) { toast(j.msg); g.v[r][c] = j.was; }
-        else { if (j.grid) s.grid[tab] = j.grid; toast(`${cellLabel(g, r, c) || colName(c) + (r + 1)} 저장했어요`); }
+        else { if (j.grid) s.grid[tab] = j.grid; toast(`${cellLabel(g, r, c) || colName(c) + (r + 1)} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
       } catch (er) { toast(er.message); }
       if (s.logOpen) s.log = null;
       paint(kind); if (s.logOpen) call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {});
@@ -207,7 +207,7 @@
     const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); }, out = e => { if (!pop.contains(e.target)) close(); };
     setTimeout(() => document.addEventListener('mousedown', out, true));
     const save = async vals => { close(); for (let i = 0; i < fields.length; i++) { const f = fields[i], v = vals[i].trim(); if (v === String(f.was).trim()) continue; if (f.num && v && !isFinite(+v)) { toast('숫자로 넣어 주세요'); continue; }
-      try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.conflict) { toast(j.msg); if (j.grid) s.grid[s.tab] = j.grid; } else { if (j.grid) s.grid[s.tab] = j.grid; toast(`${f.title} 저장했어요`); } } catch (er) { toast(er.message); } }
+      try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.conflict) { toast(j.msg); if (j.grid) s.grid[s.tab] = j.grid; } else { if (j.grid) s.grid[s.tab] = j.grid; toast(`${f.title} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); } } catch (er) { toast(er.message); } }
       if (s.logOpen) { s.log = null; call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {}); } paint(kind); };
     pop.onsubmit = e => { e.preventDefault(); save(fields.map((_, i) => pop.querySelector(`[name=f${i}]`).value)); };
     pop.querySelector('[data-x]').onclick = close; pop.onkeydown = e => { if (e.key === 'Escape') close(); };
