@@ -1801,7 +1801,7 @@
         evsOf(d).forEach(r => {
           const wrap = el(`<div class="sc-ev-wrap${isDone(r) ? ' done' : ''}${isExt(r) ? ' ext' : ''}"><input type="checkbox" aria-label="${esc(r.text)} 완료"${isDone(r) ? ' checked' : ''}><button class="sc-ev"><small>${esc(r.start || '시간 미정')}${r.end ? '–' + esc(r.end) : ''}${isExt(r) ? '<em class="ext-badge">외부</em>' : ''}${isInt(r) ? '<em class="int-badge">내부</em>' : ''}</small>${ruleOf(r) ? '<b class="rep" title="반복 일정" aria-label="반복 일정">↻</b>' : ''}${!dir && calMuted().has(String(r.id)) ? `<b class="mute" title="이 일정 알림 꺼짐 (나에게만)" aria-label="알림 꺼짐">${BELL(true, 10)}</b>` : ''}<span>${esc(r.text)}</span></button></div>`);
           const ev = wrap.querySelector('.sc-ev'), ec = TL_COLORS[evColor(r)];
-          if (dir && r._who === SHARED) wrap.classList.add('from-mkt'); if (ec) Object.assign(ev.style, { background: ec[0], color: ec[1] });
+          if (dir && r._who === SHARED) wrap.classList.add('from-mkt'); if (ec) { Object.assign(ev.style, { background: ec[0], color: ec[1] }); ev.style.setProperty('--c', ec[1]); }
           ev.title = `${r.start || ''}${r.end ? '~' + r.end : ''} ${r.text}${r.col ? ' · ' + disp(r.col) : ''}`;
           ev.onclick = () => { if (!wrap.dragged) openEditor(r, ev); wrap.dragged = false; };
           ev.onpointerdown = e => longPressMove(e, wrap, r);
@@ -1814,6 +1814,14 @@
       }
       grid.append(col);
     });
+    if (!renderShared.mq) { renderShared.mq = matchMedia('(max-width:600px)'); renderShared.mq.addEventListener('change', () => whenIdle('shared', renderShared)); }
+    if (!monthly && CalKit.narrow()) { // 모바일 주간: 위 날짜 띠(점) + 아래 날짜별 목록(같은 칸 요소를 목록 모양으로 → 체크·끌어 옮기기·추가 그대로)
+      grid.classList.add('sc-agenda'); grid.querySelectorAll('.sc-add').forEach(b => { b.textContent = '+ 추가'; });
+      const dots = d => [...(dir ? [] : state.leaves.filter(l => l.date === d && marketers().some(p => p.name === l.who)).map(() => '#e8590c')), ...(trialEv || []).filter(e => e.date === d).map(() => TL_COLORS.purple[1]), ...evsOf(d).map(r => (TL_COLORS[evColor(r)] || TL_COLORS.blue)[1])];
+      const strip = el(CalKit.strip({ start: ws, n: N, sel: dates.includes(state.sel) ? state.sel : dates.includes(today) ? today : '', holidays: state.holidays || {}, dots }));
+      CalKit.bindStrip(strip, { onPick: d => grid.querySelector(`.sc-day[data-date="${d}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), onSwipe: n => (n > 0 ? nav.querySelector('.sc-next') : nav.querySelector('.sc-prev')).click() });
+      body.append(strip);
+    }
     if (!monthly) body.append(grid);
     const notes = state.shared.filter(r => r.section === '일정메모' && (monthly ? r.date.startsWith(month) : r.date >= ws && r.date <= shiftDate(ws, N - 1)));
     if (notes.length) { const box = el('<div class="sc-notes"><h4>날짜 확인이 필요한 회의 일정</h4></div>'); notes.forEach(r => box.append(itemRow(r, { noStatus: true }))); body.append(box); }

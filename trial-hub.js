@@ -130,8 +130,10 @@
     const tabs = `<span class="tr-tabs tc-mode" role="group" aria-label="캘린더 보기">${[['month', '월간'], ['week', '주간']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</span>`;
     const items = d => (by[d] || []).map(i => { const e = list[i]; return { id: i, text: e.name, time: e.time || e.rawTime, color: agColor(e.agency), title: [e.time, e.name, e.proc, e.agency, e.status].filter(Boolean).join(' · ') }; });
     box.innerHTML = CalKit.head({ month: week ? ws.slice(0, 7) : month, sub: '체험단 방문', label, extra: tabs })
-      + CalKit.grid(week ? { start: ws, weeks: 1, items, max: 12, label: `${label} 체험단 방문` } : { month, items, label: `${+month.slice(5)}월 체험단 방문` });
+      + (week && CalKit.narrow() ? CalKit.strip({ start: ws, dots: d => (by[d] || []).map(i => agColor(list[i].agency)) }) + CalKit.agenda({ start: ws, items: d => items(d).map(it => ({ ...it, time: it.time || '', sub: list[it.id].proc || '' })) })
+        : CalKit.grid(week ? { start: ws, weeks: 1, items, max: 12, label: `${label} 체험단 방문` } : { month, items, label: `${+month.slice(5)}월 체험단 방문` }));
     CalKit.bind(box, { onNav: v => { S.anchor = !v ? '' : week ? addD(anchor, 7 * v) : CalKit.navMonth(month, v) + '-01'; paintEv(); }, onItem: id => window.TrialEditor(list[+id], paintEv) });
+    const st = box.querySelector('.ck-strip'); if (st) CalKit.bindStrip(st, { onPick: d => box.querySelector(`.ck-agd[data-ck-date="${d}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), onSwipe: v => { S.anchor = addD(anchor, 7 * v); paintEv(); } });
     box.querySelectorAll('[data-mode]').forEach(b => b.onclick = e => { e.stopPropagation(); S.calMode = b.dataset.mode; mem('calMode', S.calMode); paintEv(); });
   }
 

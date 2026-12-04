@@ -2305,3 +2305,35 @@ button.is-busy,.is-busy{pointer-events:none;opacity:.75}
 .org-dlg .org-perm label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);margin:0}.org-dlg .org-perm label input{display:inline;width:auto;min-height:0;margin:0}
 .org-dlg{max-height:calc(100vh - 32px);overflow:auto}.org-pick .op-q{width:100%;min-height:44px;border:none;border-radius:var(--r-sm);background:var(--grey100);padding:0 12px;font:inherit;margin-bottom:10px}
 .op-list{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;margin-bottom:12px}.op-list .org-p{background:var(--grey50)}.op-list .org-p[hidden]{display:none}
+/* 모바일 주간(마케팅·원장님): 공통 모듈의 날짜 띠 + 날짜별 목록 모양. 칸 요소(.sc-day)는 그대로라 체크·끌어 옮기기·추가 유지 */
+#sharedcal .sc-week.sc-agenda{display:flex;flex-direction:column;gap:0;border-top:none}
+#sharedcal .sc-agenda .sc-day{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;width:100%;min-height:0;max-height:none;overflow:visible;padding:10px 0 8px;margin:0;background:#fff;border:none;border-bottom:1px solid #e5e5ea;border-radius:0;box-shadow:none;scroll-margin-top:84px}
+#sharedcal .sc-agenda .sc-day.sel,#sharedcal .sc-agenda .sc-day.holiday{background:#fff}
+#sharedcal .sc-agenda .sc-day>*{grid-column:1/-1}
+#sharedcal .sc-agenda .sc-date{grid-column:1;grid-row:1;display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:8px;min-height:32px;padding:0;background:none;text-align:left}
+#sharedcal .sc-agenda .sc-date b{font-size:17px;min-width:30px;height:30px;border-radius:15px}
+#sharedcal .sc-agenda .sc-date span{font-size:14px;font-weight:600;color:#3c3c43}
+#sharedcal .sc-agenda .sc-date span::after{content:"요일"}
+#sharedcal .sc-agenda .sc-date .sc-hol{order:-1;font-style:normal;font-size:13px;font-weight:600;color:var(--ck-red,#e03131)}
+#sharedcal .sc-agenda .sc-day.sat .sc-date b{color:var(--ck-blue,#1b64da)}
+#sharedcal .sc-agenda .sc-day>.sc-add{grid-column:2;grid-row:1;position:static;width:auto;height:36px;padding:0 12px;border-radius:999px;font-size:14px;font-weight:600;color:var(--ck-red,#e03131);background:none}
+#sharedcal .sc-agenda .sc-day>.sc-add::after{content:none!important}
+#sharedcal .sc-agenda .sc-day>.sc-add:hover{background:#fff0f0}
+#sharedcal .sc-agenda .sc-ev-wrap{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:0}
+#sharedcal .sc-agenda .sc-ev-wrap>input{order:2;flex:none;width:22px;height:22px;margin:0 4px 0 0}
+#sharedcal .sc-agenda .sc-ev-sp{display:none}
+#sharedcal .sc-agenda .sc-ev{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 4px 4px 8px;border-radius:10px;background:none!important;box-shadow:none;border:none;text-align:left;font-size:15px}
+#sharedcal .sc-agenda .sc-ev::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--c,currentColor)}
+#sharedcal .sc-agenda .sc-ev:hover{background:#f5f5f8!important}
+#sharedcal .sc-agenda .sc-ev small{flex:none;min-width:40px;font-size:13px;font-weight:500;color:#6c6c70;display:inline}
+#sharedcal .sc-agenda .sc-ev span{flex:1;min-width:0;font-weight:600;color:#111;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sharedcal .sc-agenda .sc-ev-wrap.done .sc-ev span{text-decoration:line-through;color:#8e8e93}
+#sharedcal .sc-agenda .sc-leave{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:0;padding:4px 4px 4px 8px;border-radius:10px;background:none;color:#111;font-size:15px;font-weight:600;text-align:left}
+#sharedcal .sc-agenda .sc-leave::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#e8590c}
+#sharedcal .sc-agenda .sc-leave:hover{background:#f5f5f8}
+#sharedcal .sc-agenda .sc-day:not(:has(.sc-ev-wrap,.sc-leave))::after{content:"일정 없음";grid-column:1/-1;padding-left:38px;font-size:13px;color:#8e8e93}
+#sharedcal .sc-agenda .sc-day:not(:has(.sc-ev-wrap,.sc-leave)){padding:6px 0}
+#sharedcal .sc-agenda .sc-day.sc-outside{opacity:1}
+#sharedcal>.sc-body>.ck-strip,#sharedcal .ck-strip{margin-top:4px}
+#sharedcal .sc-agenda .sc-day,#sharedcal .sc-agenda .sc-day.sel,#sharedcal .sc-agenda .sc-day.today{background:#fff!important;box-shadow:none!important}
+#sharedcal .sc-agenda .sc-day>.sc-add{display:inline-flex!important;align-items:center;position:static!important;width:auto!important;white-space:nowrap}
