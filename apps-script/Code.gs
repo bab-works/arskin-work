@@ -21,12 +21,20 @@ var CALENDAR_TAB = '컨텐츠 캘린더';
 // 속성이 없으면 모든 요청을 거부한다(실패 시 차단).
 // 외부 AI 검수용 임시 코드: 코드 원문은 저장소에 두지 않고 SHA-256 해시만 둔다. 관리자 화면 전체를 '읽기만' 할 수 있고,
 // 만료 시각이 지나거나 ?action=auditEnd 로 종료하면(스크립트 속성 AUDIT_REVOKED) 더는 통하지 않는다.
-var AUDIT_ = { hash: '1d1a23e0568fc0ec048e368cd3cf89d4e06add0058ab53a8809dfb1205b57636', until: '2026-12-04T17:00:00Z' }; // 2차 검수용(12-05 02:00 KST 만료)
+var AUDIT_ = { hash: '0d73290891ab0de047d0648c67c1d95f72a7df0133a632f34e04992f195f4fdc', until: '2026-12-11T15:00:00Z' }; // 3차 검수용(1주일, 12-12 00:00 KST 만료). 접근은 공통 시트 auditLog 탭에 기록
 function isAudit_(code) {
   if (!code || !AUDIT_.hash || new Date() > new Date(AUDIT_.until)) return false;
   if (PropertiesService.getScriptProperties().getProperty('AUDIT_REVOKED') === AUDIT_.hash) return false;
   var hex = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(code), Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
   return hex === AUDIT_.hash;
+}
+// 검수 코드로 들어온 요청을 공통 시트 auditLog 탭에 남긴다(실패해도 요청은 계속)
+function auditLog_(kind, action, op) {
+  try {
+    var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('auditLog');
+    if (!sh) { sh = ss.insertSheet('auditLog'); sh.getRange('A:D').setNumberFormat('@'); sh.appendRow(['시각(KST)', '방식', 'action', 'op']); sh.setFrozenRows(1); }
+    sh.appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, String(action || '').slice(0, 40), String(op || '').slice(0, 40)]);
+  } catch (e) {}
 }
 function memberFor_(code) {
   if (isAudit_(code)) return ADMIN; // 읽기 전용(쓰기는 doPost_ 에서 막음)
@@ -43,6 +51,7 @@ function doGet_(e) {
   var p = e.parameter || {};
   if (!memberFor_(p.code)) return json({ error: 'unauthorized' });
   if (isAudit_(p.code)) { // 검수 코드: 종료 요청, 부수효과 있는 조회 막기
+    auditLog_('GET', p.action || ('rows:' + (p.who || '')), '');
     if (p.action === 'auditEnd') { PropertiesService.getScriptProperties().setProperty('AUDIT_REVOKED', AUDIT_.hash); return json({ ok: true, message: '검수용 코드를 종료했습니다. 이제 이 코드로는 접속할 수 없습니다.' }); }
     if (p.action === 'jandiTest') return json({ error: '검수용 코드는 읽기 전용입니다' });
     p.fresh = '0'; // 새로고침 수집(블로그·Instagram 쓰기) 없이 읽기만
@@ -93,6 +102,7 @@ function doPost_(e) {
   if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
   if (body.action === 'gauth') { try { return json(gauth_(body)); } catch (err) { return json({ error: err.message }); } } // 구글 로그인·가입 신청(접속 코드 없이)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
+  if (isAudit_(body.code)) auditLog_('POST', body.action, body.op);
   if (isAudit_(body.code) && body.action === 'memo' && body.op === 'load') { try { return json(memoApply_(memoPeek_(memberFor_(body.code)), { op: 'load' }, new Date().toISOString())); } catch (err) { return json({ error: err.message }); } } // 검수: 메모 읽기만(폴더·파일을 새로 만들지 않음)
   if (body.action === 'myAlias') { try { return json({ staff: myAlias_(memberFor_(body.code), body.alias, isAudit_(body.code)) }); } catch (err) { return json({ error: err.message }); } } // 내 별칭(화면 표시 이름)
   if (body.action === 'offboard') { try { return json(offboard_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 퇴사 처리
@@ -1304,7 +1314,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.16'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.17'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'offsheet']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
