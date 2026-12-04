@@ -91,8 +91,11 @@ function doPost_(e) {
   if (body.action === 'autoNotify') { try { return json(autoNotify_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴 완료 소식 → 키 주인의 알림 「완료 소식」 탭
   if (body.action === 'reelsRefAdd') { try { return json(reelsRefAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용: 단톡방 레퍼런스 → 영상 기획
   if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
+  if (body.action === 'gauth') { try { return json(gauth_(body)); } catch (err) { return json({ error: err.message }); } } // 구글 로그인·가입 신청(접속 코드 없이)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
   if (isAudit_(body.code) && body.action === 'memo' && body.op === 'load') { try { return json(memoApply_(memoPeek_(memberFor_(body.code)), { op: 'load' }, new Date().toISOString())); } catch (err) { return json({ error: err.message }); } } // 검수: 메모 읽기만(폴더·파일을 새로 만들지 않음)
+  if (body.action === 'myAlias') { try { return json({ staff: myAlias_(memberFor_(body.code), body.alias, isAudit_(body.code)) }); } catch (err) { return json({ error: err.message }); } } // 내 별칭(화면 표시 이름)
+  if (body.action === 'signups') { try { return json(signups_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 가입 신청 승인(관리자)
   if (body.action === 'accounts') { try { return json(accounts_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 직원 계정(접속 코드)
   if (body.action === 'notice') { try { return json(notice_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 원내 공지
   if (body.action === 'calls') { try { return json(calls_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 광고 콜 DB
@@ -829,7 +832,7 @@ var DIR_STATUS = ['pending', 'approved', 'rejected', 'done'];
 function directorSheet_() {
   var ss = SpreadsheetApp.openById(sheetIdFor('공통'));
   var sh = ss.getSheetByName('director_tasks');
-  if (!sh) { sh = ss.insertSheet('director_tasks'); sh.getRange('A:J').setNumberFormat('@'); sh.appendRow(DIR_HEADER); sh.setFrozenRows(1); }
+  if (!sh) { sh = ss.insertSheet('director_tasks'); sh.getRange('A:L').setNumberFormat('@'); sh.appendRow(DIR_HEADER); sh.setFrozenRows(1); }
   return sh;
 }
 function directorRows_(sh) { return sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, DIR_HEADER.length).getDisplayValues(); }
@@ -1123,7 +1126,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.6'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.7'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
@@ -1745,4 +1748,80 @@ function calls_(b, me, audit) {
     return { ok: true, row: row, by: me };
   }
   throw new Error('알 수 없는 요청');
+}
+
+
+/* ---------- 구글 로그인 + 가입 신청 → 관리자 승인 ----------
+   스크립트 속성 GOOGLE_CLIENT_ID(설정 화면에서 관리자가 넣음), GACCOUNTS = {"이메일": {"name":"이름","code":"접속코드"}}
+   구글 ID 토큰을 Google tokeninfo 로 확인 → 승인된 사람이면 그 사람의 접속 코드를 돌려줘 기존 방식 그대로 쓴다 */
+function gClientId_() { return PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_ID') || ''; }
+function gAccounts_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('GACCOUNTS') || '{}'); } catch (e) { return {}; } }
+function gVerify_(tok) {
+  var cid = gClientId_(); if (!cid) throw new Error('구글 로그인이 아직 설정되지 않았어요');
+  var r = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(String(tok || '')), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('구글 로그인을 확인하지 못했어요. 다시 시도해 주세요');
+  var t = JSON.parse(r.getContentText());
+  if (t.aud !== cid || String(t.email_verified) !== 'true' || !t.email || +t.exp * 1000 < Date.now()) throw new Error('구글 로그인을 확인하지 못했어요');
+  return { email: String(t.email).toLowerCase(), name: String(t.name || '') };
+}
+function signupSheet_() {
+  var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('signups');
+  if (!sh) { sh = ss.insertSheet('signups'); sh.getRange('A:L').setNumberFormat('@'); sh.appendRow(['id', '신청시각', '이메일', '이름', '연락처', '생년월일', '팀', '상태', '처리자', '처리시각', '입사일', '별칭']); sh.setFrozenRows(1); }
+  return sh;
+}
+function signupRows_() { var sh = signupSheet_(); if (sh.getLastRow() < 2) return []; return sh.getRange(2, 1, sh.getLastRow() - 1, 12).getDisplayValues().map(function (r, i) { return { row: i + 2, alias: r[11], id: r[0], at: r[1], email: r[2], name: r[3], phone: r[4], birth: r[5], team: r[6], status: r[7], hired: r[10] }; }).filter(function (x) { return x.id; }); }
+var SIGNUP_TEAMS = ['상담', '코디', '간호', '피부', '마케팅', '기타'];
+function gauth_(b) {
+  if (b.op === 'config') return { clientId: gClientId_(), teams: SIGNUP_TEAMS };
+  var g = gVerify_(b.idToken), acc = gAccounts_()[g.email];
+  if (acc && memberFor_(acc.code)) return { status: 'ok', code: acc.code, name: acc.name };
+  var mine = signupRows_().filter(function (x) { return x.email === g.email; }).pop();
+  if (b.op === 'signup') {
+    if (mine && mine.status === '대기') return { status: 'pending' };
+    var name = String(b.name || '').trim().slice(0, 20), phone = String(b.phone || '').replace(/[^\d-]/g, '').slice(0, 20), birth = String(b.birth || ''), hired = String(b.hired || ''), alias = String(b.alias || '').trim().slice(0, 20), team = String(b.team || '');
+    if (!name) throw new Error('본명을 넣어 주세요');
+    if (!/^01\d-?\d{3,4}-?\d{4}$/.test(phone)) throw new Error('연락처를 010-0000-0000 형식으로 넣어 주세요');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) throw new Error('생년월일을 골라 주세요');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(hired)) throw new Error('입사일을 골라 주세요');
+    if (SIGNUP_TEAMS.indexOf(team) < 0) throw new Error('팀을 골라 주세요');
+    signupSheet_().appendRow(['s' + Utilities.getUuid().slice(0, 8), Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), g.email, name, phone, birth, team, '대기', '', '', hired, alias]);
+    return { status: 'pending' };
+  }
+  if (mine && mine.status === '대기') return { status: 'pending' };
+  return { status: mine && mine.status === '거절' ? 'rejected' : 'new', email: g.email, name: g.name };
+}
+function signups_(b, me, audit) {
+  if (me !== ADMIN) throw new Error('가입 승인은 관리자(미스타전)만 할 수 있습니다');
+  var op = b.op || 'list', P = PropertiesService.getScriptProperties();
+  if (op === 'list') return { signups: signupRows_().filter(function (x) { return x.status === '대기'; }), clientId: gClientId_() };
+  if (audit) throw new Error('검수용 코드는 읽기 전용입니다');
+  if (op === 'clientId') { var cid = String(b.clientId || '').trim(); if (cid && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(cid)) throw new Error('클라이언트 ID 형식이 아니에요 (…apps.googleusercontent.com)'); P.setProperty('GOOGLE_CLIENT_ID', cid); return { clientId: cid }; }
+  var lk = LockService.getScriptLock(); lk.waitLock(10000);
+  try {
+    var x = signupRows_().filter(function (y) { return y.id === String(b.id); })[0]; if (!x || x.status !== '대기') throw new Error('이미 처리된 신청이에요');
+    var sh = signupSheet_(), now = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+    if (op === 'reject') { sh.getRange(x.row, 8, 1, 3).setValues([['거절', me, now]]); return signups_({ op: 'list' }, me); }
+    if (op !== 'approve') throw new Error('알 수 없는 요청');
+    var name = String(b.name || x.name).trim().slice(0, 20), alias = String(b.alias != null ? b.alias : x.alias || '').trim().slice(0, 20), team = SIGNUP_TEAMS.indexOf(b.team) >= 0 ? b.team : x.team;
+    var map = {}; try { map = JSON.parse(P.getProperty('ACCESS_CODES') || '{}'); } catch (e) {}
+    var existing = Object.keys(map).some(function (c) { return String(map[c]) === name; });
+    var code = 'g-' + Utilities.getUuid().replace(/-/g, '').slice(0, 20); map[code] = name; P.setProperty('ACCESS_CODES', JSON.stringify(map));
+    var ga = gAccounts_(); ga[x.email] = { name: name, code: code }; P.setProperty('GACCOUNTS', JSON.stringify(ga));
+    if (!existing && !isMarketer_(name) && name !== DIRECTOR) { // 새 직원: 연월차 캘린더(+고객케어팀은 체험단·광고 콜 DB)만 켜고 시작
+      var allow = /상담|코디/.test(team) ? ['hospital', 'trial', 'calls'] : ['hospital'], all = permsAll_();
+      all[name] = PERM_KEYS.filter(function (k) { return allow.indexOf(k) < 0; }); P.setProperty('PERMS', JSON.stringify(all));
+    }
+    sh.getRange(x.row, 8, 1, 3).setValues([['승인', me, now]]);
+  } finally { lk.releaseLock(); }
+  var staff = staffList_(); if (!staff.some(function (y) { return y.name === name; })) { staff.push({ name: name, team: team === '기타' ? '' : team, color: '', alias: alias, hired: x.hired, birth: x.birth }); staffSave_(staff); } // 연월차 캘린더 명단에도(잠금 밖에서)
+  return signups_({ op: 'list' }, me);
+}
+
+// 별칭: 본명은 관리자만, 화면에 보이는 별칭은 본인이 직접 정한다(연월차 캘린더 명단의 별칭 칸)
+function myAlias_(me, alias, audit) {
+  if (audit) throw new Error('검수용 코드는 읽기 전용입니다');
+  alias = String(alias || '').trim().slice(0, 20); if (/[<>]/.test(alias)) throw new Error('별칭에 쓸 수 없는 글자가 있어요');
+  var staff = staffList_(), hit = staff.filter(function (y) { return y.name === me; })[0];
+  if (hit) hit.alias = alias; else staff.push({ name: me, team: isMarketer_(me) ? '마케팅' : '', color: '', alias: alias, hired: '', birth: '' });
+  staffSave_(staff); return staffList_();
 }

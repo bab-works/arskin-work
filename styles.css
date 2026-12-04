@@ -1867,6 +1867,44 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .cd-cols i{display:block;width:100%;max-width:18px;background:var(--blue);border-radius:4px 4px 0 0;min-height:2px}.cd-cols small{font-size:10px;color:var(--text-2)}
 .cd-cols span:hover i{background:#1b64da}
 @media (max-width:900px){.cd-split{grid-template-columns:1fr}.cd-ana{position:static;max-height:none}.cd-kpis{grid-template-columns:repeat(2,1fr)}}
+/* 로그인 · 가입 신청 */
+.lg-wrap{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:16px;background:var(--bg,#f2f4f6);opacity:0;transition:opacity .25s var(--ease,ease);overflow:auto}
+.lg-wrap.open{opacity:1}
+.lg-card{width:min(400px,100%);background:var(--card);border-radius:24px;padding:32px 28px;box-shadow:0 12px 40px rgba(0,27,55,.08);text-align:center;transform:translateY(8px);transition:transform .3s var(--ease,ease)}
+.lg-wrap.open .lg-card{transform:none}
+.lg-logo{height:44px;width:auto;margin:0 auto 6px;display:block}.lg-card h1{font-size:20px;margin:0 0 20px}
+.lg-body{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.lg-msg{margin:0;font-size:14px;color:var(--text-1);line-height:1.5}.lg-mail{margin:-6px 0 0;font-size:13px}
+.lg-google{display:flex;justify-content:center;min-height:44px}
+.lg-code-btn,.lg-back{background:none;color:var(--text-2);font-size:13px;min-height:40px;text-decoration:underline;text-underline-offset:3px}
+.lg-code{display:flex;gap:8px}.lg-code[hidden]{display:none}.lg-code input{flex:1;min-width:0;min-height:48px;border:none;border-radius:12px;background:var(--grey50);padding:0 14px;font:inherit}
+.lg-form{display:flex;flex-direction:column;gap:12px;text-align:left}
+.lg-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--text-2)}
+.lg-form input:not([type=radio]){min-height:48px;border:none;border-radius:12px;background:var(--grey50);padding:0 14px;font:inherit;font-size:15px;color:var(--text-1)}
+.lg-form fieldset{border:0;margin:0;padding:0}.lg-form legend{font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:6px}
+.lg-teams{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.lg-teams label{position:relative}
+.lg-teams input{position:absolute;opacity:0;inset:0}.lg-teams span{display:grid;place-items:center;min-height:44px;border-radius:12px;background:var(--grey100);color:var(--text-1);font-size:14px;font-weight:600;cursor:pointer}
+.lg-teams input:checked+span{background:var(--blue);color:#fff}.lg-teams input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
+.lg-form .primary{min-height:52px;font-size:16px;margin-top:4px}
+.lg-done{width:56px;height:56px;margin:0 auto;border-radius:50%;background:#e3f8ef;color:#00835d;display:grid;place-items:center;font-size:28px;font-weight:700;animation:cdIn .3s var(--ease,ease)}
+/* 관리자: 가입 신청 큰 알림 */
+.su-wrap{position:fixed;inset:0;z-index:150;display:grid;place-items:center;padding:16px;background:rgba(0,27,55,.45);opacity:0;transition:opacity .25s var(--ease,ease)}
+.su-wrap.open{opacity:1}
+.su-card{width:min(560px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--card);border-radius:24px;padding:28px;box-shadow:0 20px 60px rgba(0,27,55,.25);transform:scale(.94);transition:transform .3s cubic-bezier(.2,1.3,.4,1)}
+.su-wrap.open .su-card{transform:none}
+.su-kicker{margin:0;font-size:13px;font-weight:700;color:var(--blue)}.su-card h2{margin:4px 0 16px;font-size:24px}
+.su-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.su-list li{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:14px;border-radius:16px;background:var(--grey50);transition:opacity .25s,transform .25s}
+.su-list li.busy{opacity:.5;pointer-events:none}.su-list li.gone{opacity:0;transform:translateX(20px)}
+.su-who{display:flex;flex-direction:column;gap:2px;min-width:0}.su-who b{font-size:17px}.su-who span{font-size:13px;color:var(--text-1)}.su-who small{font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis}
+.su-list select{min-height:40px;border-radius:10px;border:none;background:var(--card);padding:0 10px;font:inherit}
+.su-acts{grid-column:1/-1;display:flex;gap:8px}.su-acts button{flex:1;min-height:44px;border-radius:12px}.su-no{background:var(--grey100);color:var(--text-2)}
+.su-later{display:block;margin:14px auto 0;background:none;color:var(--text-2);min-height:40px}
+.su-guide code{font-size:12px;background:var(--grey100);padding:1px 5px;border-radius:4px}.su-cid input{flex:1}
+@media(prefers-reduced-motion:reduce){.lg-wrap,.lg-card,.su-wrap,.su-card{transition:none}}
+.su-names{display:flex;gap:6px;margin-bottom:2px}.su-names input{min-width:0;flex:1;min-height:38px;border:none;border-radius:10px;background:var(--card);padding:0 10px;font:inherit;font-size:15px}.su-names .su-name{font-weight:700}
+.lg-form label small{font-weight:500}
+.home-alias{background:none;color:var(--blue-text,var(--blue));font-size:12px;padding:2px 6px;margin-left:4px;border-radius:6px}.home-alias:hover{background:var(--grey100)}
 /* 연월차: 직원별 한 줄 리스트(미니멀) — 이름 · 진행바 · 사용/발생 · 남은 일수 */
 .lv-roster{list-style:none;margin:0 0 12px;padding:6px 8px;background:var(--card);border-radius:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));column-gap:20px;row-gap:0}
 .lv-roster li{border-bottom:1px solid var(--grey100)}
