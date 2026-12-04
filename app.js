@@ -1176,12 +1176,12 @@
     const outside = e => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
     addEventListener('pointerdown', outside, true);
     const paint = () => {
-      const first = month + '-01', start = weekStart(first), y = +month.slice(0, 4), mo = +month.slice(5, 7);
+      const first = month + '-01', start = sunStart(first), y = +month.slice(0, 4), mo = +month.slice(5, 7);
       let cells = ''; for (let i = 0; i < 42; i++) { const d = shiftDate(start, i); if (i >= 35 && !d.startsWith(month)) break;
         const lo = pick || from, hi = pick ? pick : to, inR = d >= lo && d <= hi;
         cells += `<button type="button" data-d="${d}" class="${d.startsWith(month) ? '' : 'out'}${inR ? ' in' : ''}${d === lo ? ' edge' : ''}${d === hi ? ' edge' : ''}${d === todayKst() ? ' today' : ''}">${+d.slice(8)}</button>`; }
       pop.innerHTML = `<div class="rp-head"><button type="button" data-m="-1" aria-label="이전 달">‹</button><b>${y}년 ${mo}월</b><button type="button" data-m="1" aria-label="다음 달">›</button></div>
-        <div class="rp-dow">${['월', '화', '수', '목', '금', '토', '일'].map(w => `<span>${w}</span>`).join('')}</div><div class="rp-grid">${cells}</div>
+        <div class="rp-dow">${['일', '월', '화', '수', '목', '금', '토'].map(w => `<span>${w}</span>`).join('')}</div><div class="rp-grid">${cells}</div>
         <p class="rp-hint">${pick ? '끝 날짜를 고르세요' : '시작 날짜를 고르세요'}</p>
         <div class="rp-presets"><button type="button" data-p="w">이번 주</button><button type="button" data-p="m">이번 달</button><button type="button" data-p="l">지난달</button><button type="button" data-p="30">최근 30일</button></div>`;
     };
@@ -1510,7 +1510,7 @@
   function leaveDirSheet() { state.person = state.prevPerson || C.DEFAULT_PERSON; state.rows = []; state.sel = null; state.sharedAnchor = null; load(); }
 
   function setView(v) {
-    if (v === 'leaves') v = 'hospital'; // 연월차는 아르스킨 연월차 캘린더 안으로 합침
+    if (v === 'leaves') v = 'hospital'; // 연월차는 연월차 캘린더 안으로 합침
     if (state.revOnly && v !== 'revenue') v = 'revenue';
     state.view = v;
     const navV = v === 'daily' && isDirector() ? 'director' : v;
@@ -1613,6 +1613,7 @@
   /* ---------- 공통 캘린더 · 공통 업무 (아르스킨 공통 시트, 모든 사람 보고서 상단에 동일하게 표시) ---------- */
   const SHARED = '공통';
   const weekStart = d => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return iso(x); };
+  const sunStart = d => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - x.getDay()); return iso(x); }; // 달력 칸: 일요일부터
   // 옛 배포(v1)는 who 를 무시하고 전성환 시트에 쓰므로, v2 확인 전에는 다른 사람·공통 데이터를 막는다
   let backendOk = null;
   const checkBackend = async () => backendOk ??= await api.get({ action: 'ping' }).then(j => j.v >= 2).catch(() => false);
@@ -1627,7 +1628,7 @@
     const anchor = state.sharedAnchor || state.sel, ws = weekStart(anchor);
     const monthEnd = iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7), 0));
     const dir = isDirector(), owner = dir ? DIRECTOR_WHO : SHARED;
-    const from = ['2026-10-01', ws].sort()[0], to = [shiftDate(weekStart(monthEnd), 6), shiftDate(ws, 6), todayKst()].sort().pop(); // 월간 보기 마지막 줄(다음 달 앞 며칠)까지
+    const from = ['2026-10-01', shiftDate(ws, -1)].sort()[0], to = [shiftDate(weekStart(monthEnd), 6), shiftDate(ws, 6), todayKst()].sort().pop(); // 월간 보기 마지막 줄(다음 달 앞 며칠)까지
     const requested = anchor;
 
     const sk = `shared:${owner}:${from}:${to}`, sc = cacheGet(sk);
@@ -1701,11 +1702,11 @@
     if (backendOk === false) { cal.innerHTML = '<div class="sc-head"><b>공통 캘린더</b><small>Apps Script를 새 버전으로 재배포하면 켜집니다</small></div>'; tasks.hidden = true; return; }
     const dir = isDirector(), N = dir ? 7 : 5, EV = dir ? '원장님일정' : '일정', OWNER = dir ? DIRECTOR_WHO : SHARED; // 원장님: 월~일, 자기 시트의 일정
     tasks.hidden = dir;
-    const anchor = state.sharedAnchor || state.sel, ws = weekStart(anchor), today = todayKst();
+    const anchor = state.sharedAnchor || state.sel, cs = isDirector() ? sunStart : weekStart, ws = cs(anchor), today = todayKst(); // 원장님(7일): 일~토, 마케팅(평일): 월~금
     const monthly = state.sharedMode === 'month', month = anchor.slice(0, 7);
     cal.classList.toggle('sc-collapsed', state.sharedCollapsed);
     cal.classList.toggle('sc-month-view', monthly);
-    cal.innerHTML = `<div class="sc-header"><div><b>${dir ? '원장님 캘린더' : '마케팅 공용 캘린더'}</b><small>${monthly ? month.replace('-', '년 ') + '월' : ws.slice(5).replace('-', '.') + ' ~ ' + shiftDate(ws, N - 1).slice(5).replace('-', '.')} · ${dir ? '월~일' : '월~금'}</small></div><div class="sc-hd-r">${dir ? '' : `<button type="button" class="sc-alarm${calMuteAll() ? ' off' : ''}" aria-pressed="${!calMuteAll()}" title="마케팅 캘린더 일정 알림(아침 요약·30분 전) 전체 켜기/끄기 · 나에게만 적용">${BELL(calMuteAll(), 14)}알림 ${calMuteAll() ? '꺼짐' : '켜짐'}</button>`}<div class="sc-mode" role="group" aria-label="캘린더 보기"><button data-mode="week" aria-pressed="${!monthly}">주간</button><button data-mode="month" aria-pressed="${monthly}">월간</button></div></div></div>`;
+    cal.innerHTML = `<div class="sc-header"><div><b>${dir ? '원장님 캘린더' : '마케팅 공용 캘린더'}</b><small>${monthly ? month.replace('-', '년 ') + '월' : ws.slice(5).replace('-', '.') + ' ~ ' + shiftDate(ws, N - 1).slice(5).replace('-', '.')} · ${dir ? '일~토' : '월~금'}</small></div><div class="sc-hd-r">${dir ? '' : `<button type="button" class="sc-alarm${calMuteAll() ? ' off' : ''}" aria-pressed="${!calMuteAll()}" title="마케팅 캘린더 일정 알림(아침 요약·30분 전) 전체 켜기/끄기 · 나에게만 적용">${BELL(calMuteAll(), 14)}알림 ${calMuteAll() ? '꺼짐' : '켜짐'}</button>`}<div class="sc-mode" role="group" aria-label="캘린더 보기"><button data-mode="week" aria-pressed="${!monthly}">주간</button><button data-mode="month" aria-pressed="${monthly}">월간</button></div></div></div>`;
     cal.querySelector('.sc-alarm')?.addEventListener('click', () => { const off = !calMuteAll(); try { localStorage[muteKey('calMuteAll')] = off ? '1' : '0'; } catch {} toast(off ? '마케팅 캘린더 일정 알림을 모두 껐어요 (나에게만)' : '마케팅 캘린더 일정 알림을 켰어요'); renderShared(); });
     const who = el(`<div class="sc-who" role="group" aria-label="담당자 필터">${['', ...C.PEOPLE.filter(p => !p.director).map(p => p.name)].map(n => `<button type="button" data-who="${esc(n)}" aria-pressed="${state.calWho === n}">${n ? esc(disp(n)) : '전체'}</button>`).join('')}</div>`);
     who.onclick = e => { const b = e.target.closest('[data-who]'); if (!b) return; state.calWho = b.dataset.who; try { localStorage.calWho = state.calWho; } catch {} renderShared(); };
@@ -1726,8 +1727,8 @@
     const dates = [];
     if (monthly) {
       const first = month + '-01', end = iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7), 0));
-      const lastWeek = weekStart(end);
-      for (let w = weekStart(first); w <= lastWeek; w = shiftDate(w, 7)) for (let i = 0; i < N; i++) dates.push(shiftDate(w, i));
+      const lastWeek = cs(end);
+      for (let w = cs(first); w <= lastWeek; w = shiftDate(w, 7)) for (let i = 0; i < N; i++) dates.push(shiftDate(w, i));
     } else for (let i = 0; i < N; i++) dates.push(shiftDate(ws, i));
     const trialEv = !dir && can('trial') && window.TrialEvents ? (window.TrialEvents.get().catch(() => {}), window.TrialEvents.list || []) : null; // 체험단 방문(10분 캐시)
     if (trialEv && !renderShared.trialSub) { renderShared.trialSub = true; window.TrialEvents.subs.add(() => whenIdle('shared', renderShared)); }
@@ -1840,7 +1841,7 @@
   const setHolidays = list => { state.holidays = {}; (list || []).forEach(h => { state.holidays[h.date] = h; }); };
   // 설정: 휴일 관리(관리자=미스타전 코드만 추가·삭제, 나머지는 보기)
   // 메뉴 권한 (관리자가 설정에서 사람별로 끔). 관리자는 항상 전부.
-  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '아르스킨 연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단'], ['calls', '광고 콜 DB']];
+  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단'], ['calls', '광고 콜 DB']];
   const can = k => !(state.deny || []).includes(k);
   // 메모·회의록: 마케터·고객케어팀(상담·코디)·원장님·관리자는 기본으로 보이고, 나머지는 '메뉴 순서 편집'에서 직접 켠다
   const memoDefault = () => state.admin || state.marketer || state.dir?.me === DIRECTOR_WHO || ['상담', '코디'].includes(staffOf(state.dir?.me || '').team);
@@ -2354,9 +2355,9 @@
   }
   function renderHospital() {
     // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
-    const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>아르스킨 연월차 캘린더</h1></div></header>`;
+    const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>연월차 캘린더</h1></div></header>`;
     const box = hb, today = todayKst(), anchor = state.hospAnchor || today, month = anchor.slice(0, 7);
-    const first = month + '-01', start = weekStart(first), ppl = staffAll(), who = state.hospWho || '';
+    const first = month + '-01', start = sunStart(first), ppl = staffAll(), who = state.hospWho || '';
     const lastDay = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
     const end = shiftDate(month + '-' + String(lastDay).padStart(2, '0'), 0), weeks = Math.ceil((Math.round((new Date(end) - new Date(start)) / 864e5) + 1) / 7);
     box.innerHTML = head + `<section class="sharedcal hosp-cal"><div class="sc-header"><div><b>아르스킨 캘린더</b><small>${+month.slice(0, 4)}년 ${+month.slice(5)}월 · 병원 전 직원 연월차</small></div></div>
@@ -2364,7 +2365,7 @@
       <div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" aria-label="이전 달">‹</button><b class="hosp-month">${+month.slice(0, 4)}년 ${+month.slice(5)}월</b><button type="button" class="sc-next" aria-label="다음 달">›</button><button type="button" class="sc-today">오늘</button></span></div>
       <div class="sc-week sc-month sc-7 hosp-grid" role="grid" aria-label="${+month.slice(5)}월 연월차"></div></section>`;
     const grid = box.querySelector('.hosp-grid'); paintNotices();
-    ['월', '화', '수', '목', '금', '토', '일'].forEach(w => grid.append(el(`<div class="hosp-wd" role="columnheader">${w}</div>`)));
+    ['일', '월', '화', '수', '목', '금', '토'].forEach(w => grid.append(el(`<div class="hosp-wd" role="columnheader">${w}</div>`)));
     for (let i = 0; i < weeks * 7; i++) {
       const d = shiftDate(start, i), out = d.slice(0, 7) !== month, hol = state.holidays?.[d], wd = new Date(d + 'T00:00:00').getDay();
       const ls = state.leaves.filter(l => l.date === d && (!who || l.who === who));
