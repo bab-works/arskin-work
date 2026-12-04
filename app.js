@@ -59,7 +59,7 @@
       document.body.append(d); d.showModal(); d.querySelector('[data-v="1"]').focus();
     });
   }
-  window.ask = ask;
+  window.ask = ask; window.toast = toast;
   function toast(msg, action) { // action: { label, ms, run } → 되돌리기 같은 버튼
     if (/unauthorized/.test(msg)) return; // 코드가 틀리면 코드 입력 창이 대신 뜬다
     const t = $('appToast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t);
@@ -1501,7 +1501,7 @@
     document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', (b.dataset.dir === 'sheet') === (v === 'daily')));
     $('viewDaily').classList.toggle('hidden', v !== 'daily');
     $('viewCalendar').classList.toggle('hidden', v !== 'calendar');
-    $('viewRevenue').classList.toggle('hidden', v !== 'revenue');
+    $('viewRevenue').classList.toggle('hidden', v !== 'revenue'); $('viewTrial').classList.toggle('hidden', v !== 'trial');
     $('viewDirector').classList.toggle('hidden', v !== 'director');
     $('viewHome').classList.toggle('hidden', v !== 'home');
     $('viewTeam').classList.toggle('hidden', v !== 'team');
@@ -1517,6 +1517,7 @@
     { const bell = $('bellBtn'), act = document.querySelector('.topbar .actions'); if (v === 'daily') { act.append(bell); bell.classList.remove('floating'); } else { document.body.append(bell); bell.classList.add('floating'); } } // 일간보고서는 ☰ 오른쪽, 다른 화면은 오른쪽 위
     if (v === 'calendar') window.ContentHub.open();
     if (v === 'revenue') window.RevenueHub.open();
+    if (v === 'trial') window.TrialHub.open();
   }
   function render() { renderDatestrip(); renderShared(); renderReport(); renderTimeline(); loadDone(); $('btnCollapse').classList.toggle('on', state.collapse); $('btnCollapse').setAttribute('aria-pressed', state.collapse); $('btnDoneSort').classList.toggle('on', state.doneLast); $('btnDoneSort').setAttribute('aria-pressed', state.doneLast); }
 
@@ -1812,10 +1813,10 @@
   const setHolidays = list => { state.holidays = {}; (list || []).forEach(h => { state.holidays[h.date] = h; }); };
   // 설정: 휴일 관리(관리자=미스타전 코드만 추가·삭제, 나머지는 보기)
   // 메뉴 권한 (관리자가 설정에서 사람별로 끔). 관리자는 항상 전부.
-  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '아르스킨 연월차 캘린더'], ['revenue', '월간 매출표']];
+  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '아르스킨 연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단']];
   const can = k => !(state.deny || []).includes(k);
   function applyPerms() {
-    ['calendar', 'daily', 'director', 'team', 'hospital', 'revenue'].forEach(k => document.querySelectorAll(`[data-view="${k}"]:not(.gear)`).forEach(b => b.classList.toggle('perm-off', !can(k))));
+    ['calendar', 'daily', 'director', 'team', 'hospital', 'revenue', 'trial'].forEach(k => document.querySelectorAll(`[data-view="${k}"]:not(.gear)`).forEach(b => b.classList.toggle('perm-off', !can(k))));
     document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('perm-off', !can('team:' + b.dataset.team)));
     const goKey = { sheet: 'director' }; document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('perm-off', !can(goKey[b.dataset.go] || b.dataset.go)));
     if (state.revOnly) { if (state.view !== 'revenue') setView('revenue'); return; } // 매출표 전용 계정
