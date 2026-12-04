@@ -21,7 +21,7 @@
       ${S.admin ? `<form class="tr-add lv-form" hidden><input name="agency" placeholder="대행사 이름 (예: 메디힌트)" required maxlength="30" aria-label="대행사 이름"><input name="url" placeholder="구글 시트 주소" required aria-label="구글 시트 주소"><button class="primary">추가</button></form>` : ''}
       <div class="sc-who tr-agencies" role="tablist" aria-label="대행사">${S.view === 'table' || !ags.length ? '' : `<button type="button" role="tab" data-ag="" aria-selected="${!S.agency}" aria-pressed="${!S.agency}">전체</button>`}${ags.map(a => `<button type="button" role="tab" data-ag="${esc(a)}" aria-selected="${a === S.agency}" aria-pressed="${a === S.agency}" style="--pc:${agColor(a)}"><i class="lv-dot"></i>${esc(a)}</button>`).join('') || '<p class="muted">등록된 체험단 시트가 없어요</p>'}</div>
       ${S.view === 'table' && list.length > 1 ? `<div class="tr-sheets" role="group" aria-label="시트">${list.map(s => `<button type="button" data-id="${esc(s.id)}" aria-pressed="${s.id === S.id}">${esc(s.title)}</button>`).join('')}</div>` : ''}
-      <section class="lv-panel tr-panel"><div class="tr-body"><p class="muted">불러오는 중…</p></div></section>`;
+      <section class="lv-panel tr-panel"><div class="tr-body">${window.SKEL(5)}</div></section>`;
     host.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { S.agency = b.dataset.ag; mem('agency', S.agency); S.id = ''; S.q = ''; frame(); show(); });
     host.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.view = b.dataset.v; mem('view', S.view); S.q = ''; frame(); show(); });
     host.querySelectorAll('.tr-sheets [data-id]').forEach(b => b.onclick = () => { S.id = b.dataset.id; S.q = ''; frame(); load(); });
@@ -92,7 +92,7 @@
 
   function events() {
     const body = host.querySelector('.tr-body'); if (!body) return;
-    if (TE.list) paintEv(); else body.innerHTML = '<p class="muted">불러오는 중…</p>';
+    if (TE.list) paintEv(); else body.innerHTML = window.SKEL(5);
     TE.get(6e4).then(() => { if (S.view !== 'table') paintEv(); }).catch(e => { if (!TE.list) body.innerHTML = `<p class="muted">${esc(e.message)}</p>`; });
   }
   // 일정 보기: 위에 캘린더(월간·주간) → 아래 카드 목록. 둘 다 같은 대행사·검색 필터

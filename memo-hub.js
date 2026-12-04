@@ -22,7 +22,7 @@
 
   async function open() {
     host = $('memoHub');
-    if (!data) { host.innerHTML = '<div class="mm-loading">메모 불러오는 중…</div>'; try { data = (await call({ op: 'load' })).data; } catch (e) { host.innerHTML = `<div class="mm-loading">메모를 불러오지 못했어요 <small>${esc(e.message)}</small> <button type="button" class="more">다시 시도</button></div>`; host.querySelector('.more').onclick = () => { data = null; open(); }; return; }
+    if (!data) { host.innerHTML = window.SKEL(5); try { data = (await call({ op: 'load' })).data; } catch (e) { host.innerHTML = `<div class="mm-loading">메모를 불러오지 못했어요 <small>${esc(e.message)}</small> <button type="button" class="more">다시 시도</button></div>`; host.querySelector('.more').onclick = () => { data = null; open(); }; return; }
       const last = data.notes.find(n => n.id === ls('memoCur')) || [...data.notes].sort((a, b) => b.updated < a.updated ? -1 : 1)[0]; cur = last || null; }
     if (folder && folder !== 'trash' && !fOf(folder)) folder = '';
     paint();
