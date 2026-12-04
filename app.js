@@ -1526,7 +1526,7 @@
     $('viewCalendar').classList.toggle('hidden', v !== 'calendar');
     $('viewRevenue').classList.toggle('hidden', v !== 'revenue'); $('viewTrial').classList.toggle('hidden', v !== 'trial');
     $('viewDirector').classList.toggle('hidden', v !== 'director');
-    $('viewHome').classList.toggle('hidden', v !== 'home');
+    $('viewHome').classList.toggle('hidden', v !== 'home'); $('viewClinic').classList.toggle('hidden', v !== 'clinic'); if (v === 'clinic') renderClinic();
     $('viewTeam').classList.toggle('hidden', v !== 'team');
     $('viewSettings').classList.toggle('hidden', v !== 'settings');
     $('viewLeaves').classList.toggle('hidden', v !== 'leaves'); $('viewHospital').classList.toggle('hidden', v !== 'hospital');
@@ -1838,6 +1838,13 @@
   // 메뉴 권한 (관리자가 설정에서 사람별로 끔). 관리자는 항상 전부.
   const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '아르스킨 연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단']];
   const can = k => !(state.deny || []).includes(k);
+  // 메모·회의록: 마케터·고객케어팀(상담·코디)·원장님·관리자는 기본으로 보이고, 나머지는 '메뉴 순서 편집'에서 직접 켠다
+  const memoDefault = () => state.admin || state.marketer || state.dir?.me === DIRECTOR_WHO || ['상담', '코디'].includes(staffOf(state.dir?.me || '').team);
+  const memoOn = () => { try { const v = localStorage.memoMenu; return v == null ? memoDefault() : v === '1'; } catch { return memoDefault(); } };
+  function applyMemo() {
+    const on = memoOn(); document.querySelectorAll('[data-view="memo"]').forEach(b => { b.classList.toggle('opt-off', !on); const t = b.querySelector('.nav-opt'); if (t) { t.textContent = on ? '숨기기' : '보이기'; t.setAttribute('aria-pressed', on); } });
+    if (!on) window.MemoHub?.close?.();
+  }
   function applyPerms() {
     ['calendar', 'daily', 'director', 'team', 'hospital', 'revenue', 'trial'].forEach(k => document.querySelectorAll(`[data-view="${k}"]:not(.gear)`).forEach(b => b.classList.toggle('perm-off', !can(k))));
     document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('perm-off', !can('team:' + b.dataset.team)));
@@ -1923,7 +1930,7 @@
   function applyBoot(j) {
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
     document.querySelectorAll('[data-team="check"]').forEach(b => { b.hidden = j.me === DIRECTOR_WHO; });
-    state.dir = { tasks: j.tasks || [], me: j.me || '' }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); document.querySelector('.gear').hidden = !state.admin; document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
+    state.dir = { tasks: j.tasks || [], me: j.me || '' }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); document.querySelector('.gear').hidden = !state.admin; document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
   }
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });
@@ -2192,7 +2199,7 @@
       <section class="ext-meet" aria-live="polite"></section>
       <div class="home-cards"><div class="home-logo" aria-hidden="true"><span class="deboss"></span></div>
         ${can('director') ? '' : '<!--'}<section class="home-card"><h2>원장님 숙제</h2><dl class="home-nums"><div><dt>대기</dt><dd>${cnt('pending')}</dd></div><div><dt>승인</dt><dd>${cnt('approved')}</dd></div><div><dt>완료</dt><dd>${cnt('done')}</dd></div></dl><button type="button" class="home-go" data-go="sheet">원장님 워크시트 열기</button></section>${can('director') ? '' : '-->'}
-        <section class="home-card"><h2>바로가기</h2><nav class="home-links" aria-label="바로가기"><button type="button" data-go="daily"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8"/></svg><span>일간보고서</span><i aria-hidden="true">›</i></button><button type="button" data-go="calendar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>콘텐츠 스튜디오</span><i aria-hidden="true">›</i></button><button type="button" data-go="sheet"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="15" rx="2"/><path d="M7 8h6M7 11h6M7 14h3"/></svg><span>원장님 워크시트</span><i aria-hidden="true">›</i></button><button type="button" data-go="team"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="14" cy="9" r="2.5"/><path d="M2 17c0-3 2.5-5 5-5s5 2 5 5M12 16c.3-2 1.6-3.5 3.5-3.5S18 14 18 16"/></svg><span>마케팅 공용</span><i aria-hidden="true">›</i></button><button type="button" data-go="hospital"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>연월차 캘린더 · 원내 공지</span><i aria-hidden="true">›</i></button><button type="button" data-go="trial"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z"/><path d="M4 8h12M8 8v8"/></svg><span>체험단</span><i aria-hidden="true">›</i></button></nav></section>
+        <section class="home-card"><h2>바로가기</h2><nav class="home-links" aria-label="바로가기"><button type="button" data-go="clinic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9l7-6 7 6v8H3z"/><path d="M8 17v-5h4v5"/></svg><span>아르스킨 전체</span><i aria-hidden="true">›</i></button><button type="button" data-go="daily"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8"/></svg><span>일간보고서</span><i aria-hidden="true">›</i></button><button type="button" data-go="calendar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>콘텐츠 스튜디오</span><i aria-hidden="true">›</i></button><button type="button" data-go="sheet"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="15" rx="2"/><path d="M7 8h6M7 11h6M7 14h3"/></svg><span>원장님 워크시트</span><i aria-hidden="true">›</i></button><button type="button" data-go="team"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="14" cy="9" r="2.5"/><path d="M2 17c0-3 2.5-5 5-5s5 2 5 5M12 16c.3-2 1.6-3.5 3.5-3.5S18 14 18 16"/></svg><span>마케팅 공용</span><i aria-hidden="true">›</i></button><button type="button" data-go="hospital"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>연월차 캘린더 · 원내 공지</span><i aria-hidden="true">›</i></button><button type="button" data-go="trial"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z"/><path d="M4 8h12M8 8v8"/></svg><span>체험단</span><i aria-hidden="true">›</i></button></nav></section>
       </div>`;
     box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => b.dataset.go === 'sheet' ? openDirSheet() : setView(b.dataset.go)); applyPerms(); // 다시 그린 바로가기에도 권한 반영
     box.querySelector('[data-nudge]')?.addEventListener('click', nudgeBoss); box.querySelector('[data-nudge-edit]')?.addEventListener('click', editNudge);
@@ -2270,6 +2277,36 @@
       const del = e.target.closest('[data-del]'); if (del) return ask(n.notices.find(y => y.id === del.dataset.del)?.title || '', { title: '공지를 삭제할까요?', ok: '삭제', danger: true }).then(ok => ok && noticeEdit({ op: 'delete', id: del.dataset.del }));
       if (e.target.closest('.nt-more')) { state.ntAll = !state.ntAll; paintNotices(); }
     };
+  }
+  // 아르스킨 전체: 오늘 한눈에 (공지 · 오늘 휴무 · 체험단 방문 · 팀별 바로가기). 볼 수 있는 것만
+  async function renderClinic() {
+    const box = $('clinicHub'), today = todayKst(), wk = shiftDate(today, 6), my = (renderClinic.seq = (renderClinic.seq || 0) + 1);
+    const off = state.leaves.filter(l => l.date === today), ppl = n => staffOf(n);
+    const ev = state.trialEv || [], soon = ev.filter(e => e.date >= today && e.date <= wk).sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1);
+    const nts = (state.notices?.notices || []).slice(0, 4), md = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+    const team = (h, items) => `<section class="home-card cl-team"><h2>${h}</h2><nav class="home-links cl-links">${items.map(([go, label, soon]) => soon ? `<span class="cl-soon">${label}<small>준비 중</small></span>` : `<button type="button" data-go="${go}"><span>${label}</span><i aria-hidden="true">›</i></button>`).join('')}</nav></section>`;
+    box.innerHTML = `<header class="lv-head"><div><h1>아르스킨 전체</h1><p>${fmtDate(today)} · 오늘 병원 전체 현황</p></div></header>
+      <div class="cl-grid">
+        <section class="home-card cl-card"><div class="cl-h"><h2>원내 공지</h2><button type="button" class="cl-more" data-go="hospital">전체 ›</button></div>
+          <ul class="cl-list">${nts.map(x => `<li${x.pin ? ' class="pin"' : ''}>${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><small>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</small></li>`).join('') || `<li class="muted">${state.notices ? '아직 공지가 없어요' : '불러오는 중…'}</li>`}</ul></section>
+        <section class="home-card cl-card"><div class="cl-h"><h2>오늘 휴무 <small>${off.length}명</small></h2><button type="button" class="cl-more" data-go="hospital">캘린더 ›</button></div>
+          <ul class="cl-chips">${off.map(l => `<li style="--pc:${esc(ppl(l.who).color)}"><i class="lv-dot"></i>${esc(ppl(l.who).label)} <small>${esc(l.kind)}</small></li>`).join('') || '<li class="muted">모두 출근해요</li>'}</ul></section>
+        ${can('trial') ? `<section class="home-card cl-card cl-wide"><div class="cl-h"><h2>체험단 방문 · 7일 <small>${soon.length}건</small></h2><button type="button" class="cl-more" data-go="trial">체험단 ›</button></div>
+          <ul class="cl-list cl-trial">${soon.slice(0, 8).map(e => `<li><span class="cl-d${e.date === today ? ' on' : ''}">${e.date === today ? '오늘' : md(e.date)}</span><b>${esc(e.name)}</b><small>${esc([e.time, e.agency, e.proc].filter(Boolean).join(' · '))}</small></li>`).join('') || `<li class="muted">${state.trialEv ? '7일 안에 잡힌 방문이 없어요' : '불러오는 중…'}</li>`}</ul></section>` : ''}
+      </div>
+      <div class="cl-grid cl-teams">
+        ${team('마케팅팀', [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['sheet', '원장님 워크시트'], ['team', '마케팅 공용']])}
+        ${team('고객케어팀', [['trial', '체험단'], ['', '예약 현황', true]])}
+        ${team('간호·피부팀', [['', '재고 부족 알림', true]])}
+        ${team('공용', [['hospital', '연월차 캘린더 · 원내 공지']])}
+      </div>`;
+    box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => b.dataset.go === 'sheet' ? openDirSheet() : setView(b.dataset.go)); applyPerms();
+    box.querySelectorAll('.cl-team').forEach(c => { c.hidden = !c.querySelector('.cl-links > :not(.perm-off)'); }); // 열 수 있는 메뉴가 없는 팀 카드는 숨김
+    if (renderClinic.busy || Date.now() - (renderClinic.at || 0) < 6e4) return; renderClinic.busy = true; renderClinic.at = Date.now();
+    const jobs = [api.post({ action: 'notice', op: 'list' }).then(j => { state.notices = j; }).catch(() => {})];
+    if (can('trial')) jobs.push(api.post({ action: 'trial', op: 'events' }).then(j => { state.trialEv = j.events || []; }).catch(() => { state.trialEv = state.trialEv || []; }));
+    await Promise.all(jobs); renderClinic.busy = false;
+    if (my === renderClinic.seq && state.view === 'clinic') renderClinic();
   }
   function renderHospital() {
     // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
@@ -2661,7 +2698,9 @@
         if (sub) nav.insertBefore(sub, b.nextSibling); saveNavOrder(); g.focus();
       };
       b.prepend(g);
+      if (b.dataset.view === 'memo') { const t = el('<span class="nav-opt" role="button" tabindex="0"></span>'); t.onclick = e => { e.stopPropagation(); try { localStorage.memoMenu = memoOn() ? '0' : '1'; } catch {} applyMemo(); }; t.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.click(); } }; b.append(t); }
     });
+    if (!on) document.querySelectorAll('.nav-opt').forEach(t => t.remove()); applyMemo();
   };
   applyNavOrder();
   // 잔디 링크는 사이드바에서 제거됨

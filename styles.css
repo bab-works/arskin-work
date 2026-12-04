@@ -1777,3 +1777,20 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .acct-go{font-style:normal;color:var(--text-2);font-size:18px}
 
 @media(max-width:700px){.lv-card-big .lv-stats{flex-direction:column;align-items:flex-start;gap:4px}.lv-card-big .lv-mini dt{white-space:nowrap}}
+/* 아르스킨 전체 */
+.clinic .cl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:14px}
+.cl-wide{grid-column:1/-1}
+.cl-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.cl-h h2{font-size:16px;margin:0}.cl-h small{color:var(--text-2);font-weight:500;margin-left:4px}
+.cl-more{background:none;border:0;color:var(--text-2);font-size:13px;cursor:pointer;padding:4px 6px;border-radius:6px}.cl-more:hover{color:var(--text);background:var(--hover,rgba(0,0,0,.04))}
+.cl-list,.cl-chips{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.cl-list li{display:flex;align-items:baseline;gap:8px;min-width:0}.cl-list b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cl-list small{color:var(--text-2);margin-left:auto;white-space:nowrap}
+.cl-list em{flex:none;white-space:nowrap;font-style:normal;font-size:11px;color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent);padding:1px 6px;border-radius:99px}
+.cl-chips{flex-direction:row;flex-wrap:wrap}.cl-chips li{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--pc,#8b95a1) 12%,transparent)}.cl-chips small{color:var(--text-2)}
+.cl-d{flex:none;min-width:44px;text-align:center;font-size:12px;font-weight:600;padding:2px 6px;border-radius:6px;background:var(--bg,rgba(0,0,0,.04));color:var(--text-2)}.cl-d.on{background:var(--blue);color:#fff}
+.clinic .cl-teams{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.cl-teams .home-card h2{font-size:15px;margin:0}
+.cl-links{grid-template-columns:1fr}
+.cl-soon{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:0 14px;border-radius:12px;border:1px dashed var(--line,#e5e8eb);color:var(--text-2)}.cl-soon small{font-size:12px}
+.nav-opt{margin-left:auto;font-size:12px;padding:2px 8px;border-radius:6px;background:var(--bg,rgba(0,0,0,.05));color:var(--text-2);cursor:pointer}
+.nav:not(.editing) .opt-off{display:none!important}.nav.editing .opt-off{opacity:.5}
+.opt-off:not(.nav *){display:none!important}
+@media (max-width:640px){.clinic .cl-grid{grid-template-columns:1fr}}
