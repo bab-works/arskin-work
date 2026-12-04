@@ -133,7 +133,7 @@ function doPost_(e) {
   if (body.action === 'nudgeTextSave') { try { return json({ nudgeText: nudgeTextSave_(memberFor_(body.code), body) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'trialSync') { try { return json(trialSync_(body.date)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'generate') { try { return json(generateDay_(body.who, body.date, body.force === true)); } catch (err) { return json({ error: err.message }); } }
-  if (body.action === 'staffSave') { try { if (denyFor_(memberFor_(body.code)).indexOf('hospital') >= 0 && memberFor_(body.code) !== ADMIN) throw new Error('아르스킨 연월차 캘린더 권한이 없습니다'); return json({ staff: staffSave_(body.staff) }); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'staffSave') { try { if (denyFor_(memberFor_(body.code)).indexOf('hospital') >= 0 && memberFor_(body.code) !== ADMIN) throw new Error('연월차 캘린더 권한이 없습니다'); return json({ staff: staffSave_(body.staff) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'permsSave') { try { if (memberFor_(body.code) !== ADMIN) throw new Error('권한은 관리자(미스타전)만 바꿀 수 있습니다'); return json({ perms: permsSave_(body.perms) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'holidayAdd' || body.action === 'holidayDelete') { try { if (memberFor_(body.code) !== ADMIN) throw new Error('휴일은 관리자(미스타전)만 바꿀 수 있습니다'); return json({ holidays: holidayEdit_(body) }); } catch (err) { return json({ error: err.message }); } }
   var who = body.who;
@@ -1128,7 +1128,7 @@ function tagTrash_(action, tag, me) {
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
 var SERVER_VERSION = '2026-12-04.9'; // 배포 확인용: 설정 화면 맨 아래에 표시
-var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
+var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
 function denyFor_(me) { var d = denyBase_(me); if (d.indexOf('calls') < 0 && me !== ADMIN && me !== DIRECTOR && !isMarketer_(me) && !(denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /상담|코디/.test(x.team); })) d = d.concat(['calls']); return d; }

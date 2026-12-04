@@ -120,7 +120,7 @@
       <span class="tc-side">${S.agency ? '' : `<em class="tc-ag"><i class="lv-dot"></i>${esc(e.agency)}</em>`}${e.status ? `<em class="tc-st ${tone}">${esc(e.status)}</em>` : ''}</span></button></li>`;
   }
   const isoD = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-  const monday = iso => { const x = new Date(iso + 'T00:00:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return isoD(x); };
+  const monday = iso => { const x = new Date(iso + 'T00:00:00'); x.setDate(x.getDate() - x.getDay()); return isoD(x); }; // 일요일부터
   const addD = (iso, n) => { const x = new Date(iso + 'T00:00:00'); x.setDate(x.getDate() + n); return isoD(x); };
   function paintCal(box, list) {
     const t = today(), mode = S.calMode || (S.calMode = mem('calMode') || 'month'), week = mode === 'week';

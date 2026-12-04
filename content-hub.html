@@ -36,7 +36,7 @@ h1{font-size:22px;margin:0;letter-spacing:-.02em}
 .cal{background:var(--surface);border-radius:16px;padding:16px;border:1px solid var(--line)}
 .dow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .dow div{text-align:center;color:var(--muted);font-size:12px;padding:4px 0 10px}
-.dow div:nth-child(6){color:var(--c-global)} .dow div:nth-child(7){color:var(--down)}
+.dow div:nth-child(7){color:var(--c-global)} .dow div:nth-child(1){color:var(--down)}
 .day{background:var(--cell);border-radius:10px;min-height:112px;padding:8px;display:flex;flex-direction:column;gap:5px;min-width:0}
 .day .n{font-size:12px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .day.out{background:transparent;border:1px dashed var(--line)} .day.out .n{color:var(--soft)}
@@ -199,7 +199,7 @@ header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap
 
   <section id="calView" class="main">
     <div class="cal">
-      <div class="dow"><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div><div>일</div></div>
+      <div class="dow"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
       <div class="grid" id="grid"></div>
     </div>
     <div class="cal-results" id="calResults" hidden></div>

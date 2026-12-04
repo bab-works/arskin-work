@@ -89,8 +89,8 @@ function renderSearch(q){
 }
 function renderCal(){
   if (renderSearch($('calQ').value.trim())) return;
-  var y = cur.y, m = cur.m, first = new Date(y,m,1), start = new Date(y,m,1-((first.getDay()+6)%7));
-  var last = new Date(y,m+1,0), weeks = Math.ceil(((first.getDay()+6)%7 + last.getDate())/7);
+  var y = cur.y, m = cur.m, first = new Date(y,m,1), start = new Date(y,m,1-first.getDay());
+  var last = new Date(y,m+1,0), weeks = Math.ceil((first.getDay() + last.getDate())/7);
   var byDay = {}; visible().forEach(function(p){ (byDay[key(p.date)] = byDay[key(p.date)] || []).push(p); });
   var todayK = key(new Date()), html = '';
   for (var i=0;i<weeks*7;i++){
