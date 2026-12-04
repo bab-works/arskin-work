@@ -1743,3 +1743,14 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
   .lv-people:has(.lv-card-big){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:900px) and (prefers-reduced-motion:reduce){.sidebar,.drawer-dim{transition:none}}
+
+/* 타임라인 일정 알림 켜고 끄기 */
+.tl-acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.tl-allbell{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line,#e5e8eb);background:var(--card,#fff);color:var(--blue-dark,#1b64da);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.tl-allbell.off{color:var(--muted,#8b95a1);background:#f2f4f6}
+.tl-bell{position:absolute;top:2px;right:2px;width:20px;height:20px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:inherit;opacity:0;cursor:pointer;padding:0}
+.tl-block:hover .tl-bell,.tl-bell:focus-visible,.tl-bell.off,.tl-bell.all-off{opacity:.8}
+.tl-bell:hover{background:rgba(0,0,0,.07);opacity:1}
+.tl-block.tl-muted{padding-right:22px}
+.tl-block:hover{padding-right:22px}
+@media (hover:none){.tl-bell{opacity:.6}.tl-block{padding-right:22px}}
