@@ -61,7 +61,7 @@ function doGet_(e) {
   if (p.action === 'jandiTest') { return json(jandiSend_('✅ 아르스킨 대시보드 잔디 연결 시험', (memberFor_(p.code) || '') + '님이 연결을 시험했습니다.')); }
   if (p.action === 'boot') { // 첫 화면에 필요한 작은 데이터들을 한 번에 (요청 수를 줄여 빠르게)
     try { var me = memberFor_(p.code), adm = me === ADMIN; if (adm && !isAudit_(p.code)) try { genMarks_(); } catch (e) {} // 관리자 접속 때 예전 GEN_ 속성 정리(없으면 읽기만)
-      return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), staff: staffList_(), perms: adm ? permsAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveList_(), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), offboard: OFFBOARDERS.indexOf(me) >= 0, nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
+      return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), staff: staffList_(), perms: adm ? permsAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveList_(), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), offboard: OFFBOARDERS.indexOf(me) >= 0, inventory: inventoryAccess_(me), nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
   }
   if (p.action === 'blogTags') { try { return json({ tags: blogTags_(p.url) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'notifs') { try { return json(notifList_(memberFor_(p.code))); } catch (err) { return json({ error: err.message }); } }
@@ -100,6 +100,7 @@ function doPost_(e) {
   if (body.action === 'accounts') { try { return json(accounts_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 직원 계정(접속 코드)
   if (body.action === 'notice') { try { return json(notice_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 원내 공지
   if (body.action === 'stock') { try { return json(stock_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 간호·피부 재고 · 부족 알림
+  if (body.action === 'inventory') { try { return json(inventory_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'calls') { try { return json(calls_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 광고 콜 DB
   if (body.action === 'trial') { try { return json(trial_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 체험단(대행사별 시트)
   if (isAudit_(body.code)) return json({ error: '검수용 코드는 읽기 전용이라 저장·수정할 수 없습니다' });
@@ -783,7 +784,75 @@ function dailyGenerate() {
 }
 // 간호·피부 재고조사표: 달이 바뀌면 지난달 파일 사본 → 기준 월 변경, 현재고를 전월 마감 재고로, 입고·출고 비움 (매일 돌지만 달마다 한 번만 만든다)
 var INVENTORY_START_ID = '1VAUS3GAJ5Hf4muUlHtFRnoksRw54TOnyiJz40OrnsEM'; // 2026년 12월 파일
+// 관리자 범위는 기존 직원 관리·연월차 관리자와 동일. 수정은 직원 명단의 간호·피부팀만.
+function inventoryAccess_(me) {
+  if (!me || revenueOnly_(me)) return { read: false, edit: false };
+  var edit = staffList_().some(function (s) { return s.name === me && /^(간호|피부)(팀)?$/.test(s.team); });
+  return { read: edit || OFFBOARDERS.indexOf(me) >= 0, edit: edit };
+}
+function inventoryVersion_(values, formulas) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify([values, formulas]), Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+function inventoryRow_(row, values, display, formulas, layout) {
+  if (!values[0] || formulas[2] || typeof values[5] !== 'number') return null; // 제목·합계행은 저장 대상으로 쓰지 않는다
+  return { row: row, values: display, quantities: [values[3], values[4]], formulas: formulas.map(Boolean), version: inventoryVersion_(values, formulas),
+    editable: [3, 4].map(function (c) { return layout && !formulas[c] && (values[c] === '' || typeof values[c] === 'number'); }) };
+}
+function inventoryLayout_(sh) {
+  var h = sh.getRange(1, 1, 5, 6).getDisplayValues();
+  return h.some(function (r) { return /입고/.test(r[3]); }) && h.some(function (r) { return /출고/.test(r[4]); });
+}
+function inventoryData_(ss, tab, access) {
+  var tabs = ss.getSheets().map(function (sh) { return sh.getName(); }).filter(function (n) { return /^(간호|피부)_/.test(n); });
+  if (!tabs.length) throw new Error('간호·피부 재고 탭을 찾지 못했습니다');
+  if (tab && tabs.indexOf(tab) < 0) throw new Error('허용된 재고 분류가 아닙니다');
+  var name = tab || tabs[0], sh = ss.getSheetByName(name), count = sh.getLastRow() - 5, rows = [], layout = inventoryLayout_(sh);
+  if (count > 0) {
+    var range = sh.getRange(6, 1, count, 6), v = range.getValues(), d = range.getDisplayValues(), f = range.getFormulas();
+    v.forEach(function (r, i) { var row = inventoryRow_(i + 6, r, d[i], f[i], layout); if (row) rows.push(row); });
+  }
+  return { fileId: ss.getId(), period: ss.getSheetByName('통합 요약').getRange('B4').getDisplayValue(), tabs: tabs, tab: name,
+    canEdit: access.edit, rows: rows, warning: layout ? '' : '입고·출고 열 구조를 확인할 수 없어 조회만 가능합니다. 원본 표를 확인해 주세요.' };
+}
+function inventory_(b, me, audit) {
+  var access = inventoryAccess_(me);
+  if (!access.read || audit) throw new Error('재고조사표 접근 권한이 없습니다');
+  if (b.op !== 'read' && b.op !== 'save') throw new Error('지원하지 않는 재고 요청입니다');
+  if (b.op === 'save' && !access.edit) throw new Error('입고·출고 수정은 간호·피부팀원만 가능합니다');
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var id = PropertiesService.getScriptProperties().getProperty('INVENTORY_CUR') || INVENTORY_START_ID;
+    var ss = SpreadsheetApp.openById(id);
+    if (b.op === 'read') return inventoryData_(ss, String(b.tab || ''), access);
+    if (b.fileId !== id || b.period !== ss.getSheetByName('통합 요약').getRange('B4').getDisplayValue()) throw new Error('기준 월이 변경됐습니다. 새로고침 후 다시 입력해 주세요');
+    if (typeof b.tab !== 'string' || !/^(간호|피부)_/.test(b.tab)) throw new Error('허용된 재고 분류가 아닙니다');
+    var sh = ss.getSheetByName(b.tab);
+    if (!sh || !Number.isInteger(b.row) || b.row < 6 || b.row > sh.getLastRow()) throw new Error('올바른 재고 품목이 아닙니다');
+    var range = sh.getRange(b.row, 1, 1, 6), v = range.getValues()[0], f = range.getFormulas()[0];
+    var row = inventoryRow_(b.row, v, range.getDisplayValues()[0], f, inventoryLayout_(sh));
+    if (!row || b.version !== row.version) throw new Error('다른 사람이 먼저 수정했거나 품목이 바뀌었습니다. 새로고침 후 확인해 주세요');
+    var changes = b.changes;
+    if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error('입고·출고 값을 확인해 주세요');
+    var keys = Object.keys(changes);
+    if (!keys.length || keys.some(function (k) { return k !== 'incoming' && k !== 'outgoing'; })) throw new Error('입고·출고만 수정할 수 있습니다');
+    // 모든 값을 확인한 뒤 한 번에 저장해 일부만 반영되는 일을 피한다. 수식·다른 열은 쓰지 않는다.
+    keys.forEach(function (k) {
+      var i = k === 'incoming' ? 0 : 1, value = changes[k];
+      if (!row.editable[i]) throw new Error('수식 또는 보호된 재고 칸은 수정할 수 없습니다');
+      if (value !== '' && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1e12)) throw new Error('수량은 0 이상의 숫자로 입력해 주세요');
+    });
+    if (keys.length === 2) sh.getRange(b.row, 4, 1, 2).setValues([[changes.incoming, changes.outgoing]]);
+    else { var key = keys[0]; sh.getRange(b.row, key === 'incoming' ? 4 : 5).setValue(changes[key]); }
+    SpreadsheetApp.flush();
+    return inventoryData_(ss, b.tab, access);
+  } finally { lock.releaseLock(); }
+}
 function inventoryNewMonth() {
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try { return inventoryNewMonthLocked_(); } finally { lock.releaseLock(); }
+}
+function inventoryNewMonthLocked_() {
   var P = PropertiesService.getScriptProperties(), srcId = P.getProperty('INVENTORY_CUR') || INVENTORY_START_ID;
   var now = new Date(), y = +Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'), m = +Utilities.formatDate(now, 'Asia/Seoul', 'M'), label = y + '년 ' + m + '월';
   var b4 = SpreadsheetApp.openById(srcId).getSheetByName('통합 요약').getRange('B4');
@@ -1211,7 +1280,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.12'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.13'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음

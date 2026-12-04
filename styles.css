@@ -2064,3 +2064,16 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .sk-row em{font-style:normal;font-size:12px;font-weight:600;padding:3px 8px;border-radius:99px;white-space:nowrap;justify-self:start}
 .sk-empty{padding:16px 8px}
 @media (max-width:720px){.sk-row{grid-template-columns:minmax(0,1fr) 52px 72px 46px;font-size:13px}.sk-table.ed .sk-row{grid-template-columns:22px minmax(0,1fr) 52px 72px 46px}.sk-row>:nth-last-child(4),.sk-row>:nth-last-child(5){display:none}.sk-bulk-in{margin-left:0}}
+/* 간호·피부 재고조사표 */
+.inv-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:16px 0}
+.inv-tools label{display:flex;align-items:center;gap:8px}
+.inv-tools input{flex:1;min-width:180px}
+.inv-scroll{overflow-x:auto;padding:0}
+.inv-table{width:100%;border-collapse:collapse;min-width:700px}
+.inv-table th,.inv-table td{padding:12px;text-align:left;border-bottom:1px solid var(--grey100,#f2f4f6);vertical-align:middle}
+.inv-table thead{background:var(--grey50,#f9fafb)}
+.inv-table input{width:100px;max-width:100%;box-sizing:border-box}
+.inv-row-status{display:block;font-size:12px;max-width:240px;margin-top:4px}
+.inv-status:empty{display:none}
+.inv-status,.inv-warning{color:#b54708}
+.inventory .lv-head{gap:12px;flex-wrap:wrap}
