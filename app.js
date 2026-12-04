@@ -1507,7 +1507,7 @@
     $('viewTeam').classList.toggle('hidden', v !== 'team');
     $('viewSettings').classList.toggle('hidden', v !== 'settings');
     $('viewLeaves').classList.toggle('hidden', v !== 'leaves'); $('viewHospital').classList.toggle('hidden', v !== 'hospital');
-    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') renderHospital();
+    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') { renderHospital(); loadNotices(); }
     if (v === 'settings') renderSettings();
     if (v === 'home') renderHome();
     if (v === 'team') { state.teamPage = state.teamPage || (isBoss() ? 'tags' : 'check'); renderTeam(); if (!isBoss() && can('team:check')) loadTeam(todayKst()).then(renderTeam); }
@@ -2193,6 +2193,26 @@
     box.append(grid);
   }
   // 아르스킨 캘린더: 병원 전 직원 연월차만 (마케팅 공용 캘린더 월간 보기와 같은 모양)
+  // 원내 공지: 모두 보고, 작성은 관리자 6명(서버 NOTICE_WRITERS)
+  async function loadNotices() { try { const j = await api.post({ action: 'notice', op: 'list' }); state.notices = j; } catch {} paintNotices(); }
+  async function noticeEdit(body) { try { state.notices = await api.post({ action: 'notice', ...body }); } catch (e) { toast(e.message); } paintNotices(); }
+  function paintNotices() {
+    const box = document.querySelector('#hospitalHub .nt-panel'); if (!box) return;
+    const n = state.notices || { notices: [], can: false }, open = state.ntOpen || new Set(); state.ntOpen = open;
+    box.innerHTML = `<div class="nt-head"><h2>원내 공지 <small>${n.notices.length}</small></h2>${n.can ? '<button type="button" class="nt-write" aria-expanded="false">공지 쓰기</button>' : ''}</div>
+      ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}
+      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${esc(x.body).replace(/\n/g, '<br>') || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || '<li class="muted nt-empty">아직 공지가 없어요</li>'}</ul>
+      ${n.notices.length > 5 ? `<button type="button" class="nt-more">${state.ntAll ? '접기' : `전체 ${n.notices.length}개 보기`}</button>` : ''}`;
+    const f = box.querySelector('.nt-form'), w = box.querySelector('.nt-write');
+    if (w) w.onclick = () => { f.hidden = !f.hidden; w.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.title.focus(); };
+    if (f) f.onsubmit = e => { e.preventDefault(); noticeEdit({ op: 'add', title: f.title.value, body: f.body.value, pin: f.pin.checked }); };
+    box.onclick = e => {
+      const t = e.target.closest('.nt-title'); if (t) { open.has(t.dataset.id) ? open.delete(t.dataset.id) : open.add(t.dataset.id); return paintNotices(); }
+      const pin = e.target.closest('[data-pin]'); if (pin) { const x = n.notices.find(y => y.id === pin.dataset.pin); return noticeEdit({ op: 'pin', id: x.id, pin: !x.pin }); }
+      const del = e.target.closest('[data-del]'); if (del) return ask(n.notices.find(y => y.id === del.dataset.del)?.title || '', { title: '공지를 삭제할까요?', ok: '삭제', danger: true }).then(ok => ok && noticeEdit({ op: 'delete', id: del.dataset.del }));
+      if (e.target.closest('.nt-more')) { state.ntAll = !state.ntAll; paintNotices(); }
+    };
+  }
   function renderHospital() {
     // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
     const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>아르스킨 연월차 캘린더</h1></div></header>`;
@@ -2200,11 +2220,11 @@
     const first = month + '-01', start = weekStart(first), ppl = staffAll(), who = state.hospWho || '';
     const lastDay = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
     const end = shiftDate(month + '-' + String(lastDay).padStart(2, '0'), 0), weeks = Math.ceil((Math.round((new Date(end) - new Date(start)) / 864e5) + 1) / 7);
-    box.innerHTML = head + `<section class="sharedcal hosp-cal"><div class="sc-header"><div><b>아르스킨 캘린더</b><small>${+month.slice(0, 4)}년 ${+month.slice(5)}월 · 병원 전 직원 연월차</small></div></div>
+    box.innerHTML = head + `<section class="lv-panel nt-panel" aria-label="원내 공지"></section><section class="sharedcal hosp-cal"><div class="sc-header"><div><b>아르스킨 캘린더</b><small>${+month.slice(0, 4)}년 ${+month.slice(5)}월 · 병원 전 직원 연월차</small></div></div>
       <div class="sc-who" role="group" aria-label="직원 필터">${[{ name: '', label: '전체' }, ...ppl].map(p => `<button type="button" data-who="${esc(p.name)}" aria-pressed="${who === p.name}"${p.name ? ` style="--pc:${esc(p.color)}"` : ''}>${p.name ? '<i class="lv-dot"></i>' : ''}${esc(p.label)}</button>`).join('')}</div>
       <div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" aria-label="이전 달">‹</button><b class="hosp-month">${+month.slice(0, 4)}년 ${+month.slice(5)}월</b><button type="button" class="sc-next" aria-label="다음 달">›</button><button type="button" class="sc-today">오늘</button></span></div>
       <div class="sc-week sc-month sc-7 hosp-grid" role="grid" aria-label="${+month.slice(5)}월 연월차"></div></section>`;
-    const grid = box.querySelector('.hosp-grid');
+    const grid = box.querySelector('.hosp-grid'); paintNotices();
     ['월', '화', '수', '목', '금', '토', '일'].forEach(w => grid.append(el(`<div class="hosp-wd" role="columnheader">${w}</div>`)));
     for (let i = 0; i < weeks * 7; i++) {
       const d = shiftDate(start, i), out = d.slice(0, 7) !== month, hol = state.holidays?.[d], wd = new Date(d + 'T00:00:00').getDay();
