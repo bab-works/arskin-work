@@ -99,6 +99,7 @@ function doPost_(e) {
   if (body.action === 'signups') { try { return json(signups_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 가입 신청 승인(관리자)
   if (body.action === 'accounts') { try { return json(accounts_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 직원 계정(접속 코드)
   if (body.action === 'notice') { try { return json(notice_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 원내 공지
+  if (body.action === 'stock') { try { return json(stock_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 간호·피부 재고 · 부족 알림
   if (body.action === 'inventory') { try { return json(inventory_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'calls') { try { return json(calls_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 광고 콜 DB
   if (body.action === 'trial') { try { return json(trial_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 체험단(대행사별 시트)
@@ -779,6 +780,7 @@ function dailyGenerate() {
   Object.keys(REPORT_SHEETS).forEach(function (who) { if (who !== '공통' && isWorkday_(d, who)) try { generateDay_(who, d, false); } catch (e) { console.error(who, e); } });
   try { trialSync_(d); } catch (e) { console.error('trialSync', e); } // 체험단·리얼모델 예약 → 미스타전 변동업무
   try { inventoryNewMonth(); } catch (e) { console.error('inventoryNewMonth', e); }
+  try { stockDaily_(); } catch (e) { console.error('stockDaily', e); } // 재고 부족 → 간호팀 잔디(웹훅 있을 때만)
 }
 // 간호·피부 재고조사표: 달이 바뀌면 지난달 파일 사본 → 기준 월 변경, 현재고를 전월 마감 재고로, 입고·출고 비움 (매일 돌지만 달마다 한 번만 만든다)
 var INVENTORY_START_ID = '1VAUS3GAJ5Hf4muUlHtFRnoksRw54TOnyiJz40OrnsEM'; // 2026년 12월 파일
@@ -870,6 +872,69 @@ function inventoryNewMonthLocked_() {
   });
   P.setProperty('INVENTORY_CUR', copy.getId());
   return copy.getId();
+}
+/* ---------- 간호·피부 재고 · 부족 알림: 이번 달 재고조사표(INVENTORY_CUR)를 읽기만 한다. 부족 기준은 스크립트 속성 STOCK_MIN {키: 수량}
+   보기 = 간호·피부 직원(연월차 명단 부서) + 이름에 간호·피부가 든 공용 계정 + 원장님 + 관리자. 기준 수정 = 간호 팀장(STOCK_LEAD, 관리자가 지정) + 관리자 ---------- */
+function stockEligible_(me) {
+  if (!me) return false; if (me === ADMIN || me === DIRECTOR || /간호|피부/.test(me)) return true;
+  return (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /간호|피부/.test(x.team); });
+}
+function stockLead_() {
+  var v = PropertiesService.getScriptProperties().getProperty('STOCK_LEAD'); if (v !== null) return v;
+  var n = staffList_().filter(function (x) { return /간호/.test(x.team); }); return n.length === 1 ? n[0].name : ''; // 지정 전: 간호 부서가 한 명뿐이면 그 사람
+}
+function stockMins_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('STOCK_MIN') || '{}'); } catch (e) { return {}; } }
+function stockNum_(v) { var s = String(v == null ? '' : v).replace(/[,\s]/g, ''); return /^-?\d+(\.\d+)?$/.test(s) ? +s : null; }
+// 분류 탭마다: 6행부터 품목(빈 줄까지), 일자별 표의 「계 (월말)」 줄에서 품목별 입고·출고·현재고(일자별 기록이 실제 재고). 없으면 위 요약 칸
+function stockRead_(fresh) {
+  var cache = CacheService.getScriptCache(), id = PropertiesService.getScriptProperties().getProperty('INVENTORY_CUR') || INVENTORY_START_ID, ck = 'stock:' + id;
+  if (!fresh) { var hit = cache.get(ck); if (hit) return JSON.parse(hit); }
+  var ss = SpreadsheetApp.openById(id), items = [], month = '';
+  try { month = ss.getSheetByName('통합 요약').getRange('B4').getDisplayValue(); } catch (e) {}
+  ss.getSheets().forEach(function (sh) {
+    var m = sh.getName().match(/^(간호|피부)_(.+)$/); if (!m || sh.getLastRow() < 6) return;
+    var v = sh.getDataRange().getDisplayValues(), hi = -1, si = -1;
+    for (var i = 5; i < v.length; i++) { if (hi < 0 && String(v[i][0]).trim() === '날짜') hi = i; if (hi >= 0 && /^계/.test(String(v[i][0]).trim())) { si = i; break; } }
+    for (var r = 5; r < v.length && String(v[r][0]).trim() && String(v[r][0]).trim() !== '일자별 입고 · 출고 · 현재고'; r++) {
+      var name = String(v[r][0]).trim(), it = { key: m[1] + '|' + m[2] + '|' + name, team: m[1], cat: m[2], name: name, prev: stockNum_(v[r][2]), inQ: stockNum_(v[r][3]), outQ: stockNum_(v[r][4]), stock: stockNum_(v[r][5]) };
+      if (hi >= 0 && si >= 0) { var c = v[hi].indexOf(name); if (c >= 0 && stockNum_(v[si][c + 2]) !== null) { it.stock = stockNum_(v[si][c + 2]); it.inQ = stockNum_(v[si][c]) || 0; it.outQ = stockNum_(v[si][c + 1]) || 0; } }
+      items.push(it);
+    }
+  });
+  var out = { items: items, month: month, url: 'https://docs.google.com/spreadsheets/d/' + id + '/edit', at: new Date().toISOString() };
+  try { cache.put(ck, JSON.stringify(out), 300); } catch (e) {}
+  return out;
+}
+// 부족 = 현재고 ≤ 기준 수량, 품절 = 현재고 ≤ 0 (기준이 없어도 알림)
+function stockShort_(d, mins) { return d.items.filter(function (x) { var mn = mins[x.key]; return x.stock !== null && (x.stock <= 0 || (typeof mn === 'number' && x.stock <= mn)); }); }
+function stock_(b, me, audit) {
+  if (!stockEligible_(me) || denyFor_(me).indexOf('stock') >= 0 && me !== ADMIN) throw new Error('재고 화면 권한이 없습니다');
+  var op = b.op || 'list', P = PropertiesService.getScriptProperties(), lead = stockLead_(), canEdit = !audit && (me === ADMIN || (!!lead && me === lead));
+  var pack = function (d) { var mins = stockMins_(); return { items: d.items, month: d.month, url: d.url, at: d.at, mins: mins, short: stockShort_(d, mins).length, lead: lead, canEdit: canEdit, admin: me === ADMIN && !audit, cands: me === ADMIN ? staffList_().filter(function (x) { return /간호|피부/.test(x.team); }).map(function (x) { return x.name; }) : undefined }; };
+  if (op === 'list') return pack(stockRead_(!!b.fresh));
+  if (op === 'count') { var d0 = stockRead_(false); return { short: stockShort_(d0, stockMins_()).length }; }
+  if (audit) throw new Error('검수용 코드는 읽기 전용입니다');
+  var lk = LockService.getScriptLock(); lk.waitLock(10000);
+  try {
+    if (op === 'lead') { if (me !== ADMIN) throw new Error('간호 팀장 지정은 관리자(미스타전)만 할 수 있습니다'); P.setProperty('STOCK_LEAD', String(b.name || '').slice(0, 30)); lead = stockLead_(); canEdit = true; return pack(stockRead_(false)); }
+    if (op === 'min') {
+      if (!canEdit) throw new Error('부족 기준은 간호 팀장과 관리자만 바꿀 수 있습니다');
+      var mins = stockMins_(), set = b.mins || {}, n = 0;
+      Object.keys(set).slice(0, 500).forEach(function (k) { var q = set[k]; k = String(k).slice(0, 120); if (q === null || q === '') delete mins[k]; else { q = Math.floor(+q); if (!(q >= 0 && q < 100000)) throw new Error('기준 수량은 0 이상의 숫자로 넣어 주세요'); mins[k] = q; } n++; });
+      P.setProperty('STOCK_MIN', JSON.stringify(mins)); P.setProperty('STOCK_MIN_AT', JSON.stringify({ by: me, at: new Date().toISOString(), n: n }));
+      return pack(stockRead_(false));
+    }
+    throw new Error('알 수 없는 요청입니다');
+  } finally { lk.releaseLock(); }
+}
+// 매일 아침(dailyGenerate): 부족 품목이 있으면 잔디로 한 번. 간호팀 잔디 웹훅(스크립트 속성 STOCK_JANDI_WEBHOOK)이 있을 때만
+function stockDaily_() {
+  var url = String(PropertiesService.getScriptProperties().getProperty('STOCK_JANDI_WEBHOOK') || '').trim();
+  if (!/^https:\/\/wh\.jandi\.com\/connect-api\/webhook\//.test(url)) return;
+  var list = stockShort_(stockRead_(true), stockMins_()); if (!list.length) return;
+  var mins = stockMins_(), lines = list.slice(0, 30).map(function (x) { return '· ' + x.name + ' (' + x.team + '·' + x.cat + ') 현재 ' + x.stock + (typeof mins[x.key] === 'number' ? ' / 기준 ' + mins[x.key] : '') + (x.stock <= 0 ? ' 품절' : ''); }).join('\n');
+  UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: { Accept: 'application/vnd.tosslab.jandi-v2+json' }, muteHttpExceptions: true,
+    payload: JSON.stringify({ body: '📦 재고 부족 ' + list.length + '개 품목', connectColor: '#F04452', connectInfo: [{ title: '아르스킨 대시보드 → 간호·피부 재고', description: lines + (list.length > 30 ? '\n외 ' + (list.length - 30) + '개' : '') }] }) });
 }
 // 편집기에서 한 번만 실행: 기존 트리거를 지우고 매일 00:05(Asia/Seoul) 트리거를 다시 만든다
 function setupDailyTrigger() {
@@ -1215,11 +1280,11 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.12'; // 배포 확인용: 설정 화면 맨 아래에 표시
-var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls']; // hospital = 연월차 캘린더(연월차·조직도 포함)
+var SERVER_VERSION = '2026-12-04.13'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
-function denyFor_(me) { var d = denyBase_(me); if (d.indexOf('calls') < 0 && me !== ADMIN && me !== DIRECTOR && !isMarketer_(me) && !(denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /상담|코디/.test(x.team); })) d = d.concat(['calls']); return d; }
+function denyFor_(me) { var d = denyBase_(me); if (d.indexOf('stock') < 0 && me !== ADMIN && !stockEligible_(me)) d = d.concat(['stock']); if (d.indexOf('calls') < 0 && me !== ADMIN && me !== DIRECTOR && !isMarketer_(me) && !(denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /상담|코디/.test(x.team); })) d = d.concat(['calls']); return d; }
 function denyBase_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me].slice(); return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
 function revenueOnly_(me) { var d = denyFor_(me); return PERM_KEYS.every(function (k) { return k === 'revenue' || d.indexOf(k) >= 0; }); }
 function permsAll_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PERMS') || '{}'); } catch (e) { return {}; } }
@@ -1736,7 +1801,7 @@ function accounts_(b, me, audit) {
       var isNew = !list().some(function (a) { return a.name === name; });
       if (was && map[was] !== undefined) { if (String(map[was]) !== name) throw new Error('이름은 바꿀 수 없어요(기록이 이름에 묶여 있음)'); delete map[was]; }
       map[code] = name;
-      if (isNew && !isMarketer_(name) && name !== DIRECTOR) { var all = permsAll_(); all[name] = PERM_KEYS.filter(function (k) { return k !== 'hospital'; }); P.setProperty('PERMS', JSON.stringify(all)); }
+      if (isNew && !isMarketer_(name) && name !== DIRECTOR) { var all = permsAll_(); all[name] = PERM_KEYS.filter(function (k) { return k !== 'hospital' && !(k === 'stock' && /간호|피부/.test(name)); }); P.setProperty('PERMS', JSON.stringify(all)); }
     } else if (b.op === 'delete') {
       var c = String(b.was || ''); if (map[c] === undefined) throw new Error('없는 계정입니다');
       if (String(map[c]) === ADMIN && list().filter(function (a) { return a.name === ADMIN; }).length < 2) throw new Error('관리자의 마지막 접속 코드는 지울 수 없어요');
@@ -1910,7 +1975,7 @@ function signups_(b, me, audit) {
     var code = 'g-' + Utilities.getUuid().replace(/-/g, '').slice(0, 20); map[code] = name; P.setProperty('ACCESS_CODES', JSON.stringify(map));
     var ga = gAccounts_(); ga[x.email] = { name: name, code: code }; P.setProperty('GACCOUNTS', JSON.stringify(ga));
     if (!existing && !isMarketer_(name) && name !== DIRECTOR) { // 새 직원: 연월차 캘린더(+고객케어팀은 체험단·광고 콜 DB)만 켜고 시작
-      var allow = /상담|코디/.test(team) ? ['hospital', 'trial', 'calls'] : ['hospital'], all = permsAll_();
+      var allow = /상담|코디/.test(team) ? ['hospital', 'trial', 'calls'] : /간호|피부/.test(team) ? ['hospital', 'stock'] : ['hospital'], all = permsAll_();
       all[name] = PERM_KEYS.filter(function (k) { return allow.indexOf(k) < 0; }); P.setProperty('PERMS', JSON.stringify(all));
     }
     sh.getRange(x.row, 8, 1, 3).setValues([['승인', me, now]]);

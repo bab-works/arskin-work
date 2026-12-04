@@ -1,0 +1,72 @@
+// 간호·피부 재고 · 부족 알림: 이번 달 재고조사표를 읽어 현재고와 부족 기준을 비교. 기준 수정은 간호 팀장·관리자(개별·선택·일괄)
+(() => {
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const toast = m => window.toast?.(m);
+  const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'stock', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
+  const S = { d: null, tab: 'short', q: '', sel: new Set(), at: 0, busy: false, err: '' };
+  let host;
+  const minOf = x => (S.d?.mins || {})[x.key];
+  const stateOf = x => x.stock == null ? '' : x.stock <= 0 ? 'out' : (typeof minOf(x) === 'number' && x.stock <= minOf(x)) ? 'low' : 'ok';
+  const shortList = () => (S.d?.items || []).filter(x => ['out', 'low'].includes(stateOf(x)));
+  const TABS = [['short', '부족 알림', x => stateOf(x) !== 'ok' && stateOf(x) !== ''], ['all', '전체', () => true], ['간호', '간호', x => x.team === '간호'], ['피부', '피부', x => x.team === '피부'], ['none', '기준 없음', x => typeof minOf(x) !== 'number']];
+
+  function badge() { const n = S.d ? shortList().length : 0; document.querySelectorAll('.stock-badge').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); b.setAttribute('aria-label', `재고 부족 ${n}개`); }); }
+  async function load(fresh) {
+    if (S.busy) return; S.busy = true;
+    try { S.d = await call({ op: 'list', fresh: !!fresh }); S.at = Date.now(); S.err = ''; badge(); window.dispatchEvent(new Event('stockchange')); }
+    catch (e) { S.err = e.message; if (S.d) toast(e.message); }
+    S.busy = false; paint();
+  }
+  async function save(body, msg) {
+    try { S.d = await call(body); badge(); window.dispatchEvent(new Event('stockchange')); toast(msg); paint(); } catch (e) { toast(e.message); paint(); }
+  }
+
+  function paint() {
+    if (!host || host.closest('.hidden')) return; const d = S.d;
+    if (!d) { host.innerHTML = `<header class="lv-head"><div><h1>간호·피부 재고</h1></div></header>${S.err ? `<p class="muted">${esc(S.err)}</p>` : window.SKEL(6)}`; return; }
+    const all = d.items, sh = shortList(), out = sh.filter(x => stateOf(x) === 'out').length, q = S.q.trim().toLowerCase();
+    const t = TABS.find(x => x[0] === S.tab) || TABS[0], rows = all.filter(x => t[2](x) && (!q || (x.name + ' ' + x.cat).toLowerCase().includes(q)));
+    const ed = d.canEdit, setN = all.filter(x => typeof minOf(x) === 'number').length;
+    [...S.sel].forEach(k => { if (!all.some(x => x.key === k)) S.sel.delete(k); });
+    const cats = []; rows.forEach(x => { const g = x.team + ' · ' + x.cat; if (cats[cats.length - 1]?.g !== g) cats.push({ g, xs: [] }); cats[cats.length - 1].xs.push(x); });
+    host.innerHTML = `<header class="lv-head"><div><h1>간호·피부 재고</h1><p>${esc(d.month || '이번 달')} 재고조사표 · 현재고가 부족 기준 이하이거나 품절이면 알려요. 간호팀·원장님·관리자에게 같은 알림이 보여요.</p></div>
+        <span class="sk-acts"><a class="tc-refresh" href="${esc(d.url)}" target="_blank" rel="noopener">원본 시트 ↗</a><button type="button" class="tc-refresh sk-reload">새로고침</button></span></header>
+      <section class="lv-panel"><div class="cd-kpis sk-kpis"><div><dt>전체 품목</dt><dd>${all.length}</dd></div><div class="${sh.length ? 'sk-warn' : ''}"><dt>부족</dt><dd>${sh.length - out}</dd></div><div class="${out ? 'sk-bad' : ''}"><dt>품절</dt><dd>${out}</dd></div><div><dt>기준 설정</dt><dd>${setN}<small>/${all.length}</small></dd></div></div>
+        ${sh.length ? `<p class="cd-alert sk-alert" role="alert"><b>재고 부족 ${sh.length}개</b> · ${sh.slice(0, 6).map(x => esc(x.name)).join(', ')}${sh.length > 6 ? ` 외 ${sh.length - 6}개` : ''}</p>` : '<p class="sk-okline">지금 부족한 품목이 없어요</p>'}
+        <p class="sk-who muted">부족 기준 수정: ${d.lead ? `간호 팀장 <b>${esc(d.lead)}</b> · ` : ''}관리자${d.admin ? ` <label class="sk-lead">간호 팀장 지정 <select aria-label="간호 팀장 지정"><option value="">지정 안 함</option>${(d.cands || []).map(n => `<option${n === d.lead ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}${ed ? '' : ' · 지금 계정은 보기만 할 수 있어요'}</p></section>
+      <section class="lv-panel">
+        <div class="tr-tools"><div class="tr-tabs" role="tablist" aria-label="품목 보기">${TABS.map(([k, l, fn]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${l} <small>${all.filter(fn).length}</small></button>`).join('')}</div>
+          <input type="search" class="tr-q" placeholder="품목 검색" value="${esc(S.q)}" aria-label="품목 검색"></div>
+        ${ed ? `<div class="sk-bulk"><label class="sk-chk"><input type="checkbox" class="sk-all" ${rows.length && rows.every(x => S.sel.has(x.key)) ? 'checked' : ''} aria-label="보이는 품목 모두 선택"> 보이는 품목 모두</label><span class="muted">${S.sel.size ? `<b>${S.sel.size}개</b> 선택` : '체크해서 여러 품목 기준을 한 번에 바꿔요'}</span>
+          <span class="sk-bulk-in"><input type="number" min="0" inputmode="numeric" class="sk-bulk-n" placeholder="기준 수량" aria-label="선택한 품목 기준 수량"><button type="button" class="primary sk-apply"${S.sel.size ? '' : ' disabled'}>선택 품목에 적용</button><button type="button" class="sk-clear"${S.sel.size ? '' : ' disabled'}>기준 지우기</button></span></div>` : ''}
+        <div class="sk-table${ed ? ' ed' : ''}" role="table" aria-label="재고 목록"><div class="sk-row sk-th" role="row">${ed ? '<span role="columnheader"></span>' : ''}<span role="columnheader">품목</span><span role="columnheader">입고</span><span role="columnheader">출고</span><span role="columnheader">현재고</span><span role="columnheader">부족 기준</span><span role="columnheader">상태</span></div>
+        ${cats.map(c => `<div class="sk-cat" role="row"><span role="cell">${esc(c.g)}</span></div>${c.xs.map(row).join('')}`).join('') || `<p class="muted sk-empty">${S.tab === 'short' ? '부족한 품목이 없어요' : '해당하는 품목이 없어요'}</p>`}</div></section>`;
+    wire(rows);
+  }
+  function row(x) {
+    const st = stateOf(x), mn = minOf(x), ed = S.d.canEdit;
+    const tag = st === 'out' ? '<em class="tc-st off">품절</em>' : st === 'low' ? '<em class="tc-st wait">부족</em>' : st === 'ok' ? '<em class="tc-st ok">충분</em>' : '';
+    return `<div class="sk-row${st === 'out' || st === 'low' ? ' sk-' + st : ''}" role="row" data-k="${esc(x.key)}">${ed ? `<span role="cell"><input type="checkbox" class="sk-sel" ${S.sel.has(x.key) ? 'checked' : ''} aria-label="${esc(x.name)} 선택"></span>` : ''}
+      <span role="cell" class="sk-name"><b>${esc(x.name)}</b></span><span role="cell" class="sk-n">${x.inQ || '-'}</span><span role="cell" class="sk-n">${x.outQ || '-'}</span><span role="cell" class="sk-n sk-stock">${x.stock ?? '-'}</span>
+      <span role="cell">${ed ? `<input type="number" min="0" inputmode="numeric" class="sk-min" value="${typeof mn === 'number' ? mn : ''}" placeholder="없음" aria-label="${esc(x.name)} 부족 기준">` : `<span class="sk-n">${typeof mn === 'number' ? mn : '<span class="muted">없음</span>'}</span>`}</span><span role="cell">${tag}</span></div>`;
+  }
+  function wire(rows) {
+    host.querySelector('.sk-reload').onclick = () => load(true);
+    host.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; paint(); });
+    const qi = host.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const p = qi.selectionStart; paint(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(p, p); };
+    const lead = host.querySelector('.sk-lead select'); if (lead) lead.onchange = () => save({ op: 'lead', name: lead.value }, lead.value ? `${lead.value}님을 간호 팀장으로 지정했어요` : '간호 팀장 지정을 풀었어요');
+    if (!S.d.canEdit) return;
+    host.querySelectorAll('.sk-min').forEach(i => { i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { const k = i.closest('[data-k]').dataset.k, v = i.value.trim(); if (v !== '' && !(+v >= 0)) return toast('0 이상의 숫자로 넣어 주세요'); save({ op: 'min', mins: { [k]: v === '' ? null : +v } }, v === '' ? '기준을 지웠어요' : '기준을 저장했어요'); }; });
+    host.querySelectorAll('.sk-sel').forEach(c => c.onchange = () => { const k = c.closest('[data-k]').dataset.k; c.checked ? S.sel.add(k) : S.sel.delete(k); paint(); });
+    host.querySelector('.sk-all').onchange = e => { rows.forEach(x => e.target.checked ? S.sel.add(x.key) : S.sel.delete(x.key)); paint(); };
+    const bulk = v => { const m = {}; S.sel.forEach(k => { m[k] = v; }); const n = S.sel.size; S.sel.clear(); save({ op: 'min', mins: m }, v === null ? `${n}개 품목 기준을 지웠어요` : `${n}개 품목 기준을 ${v}개로 바꿨어요`); };
+    host.querySelector('.sk-apply').onclick = () => { const v = host.querySelector('.sk-bulk-n').value.trim(); if (v === '' || !(+v >= 0)) return toast('적용할 기준 수량을 넣어 주세요'); bulk(+v); };
+    host.querySelector('.sk-clear').onclick = () => window.ask(`선택한 ${S.sel.size}개 품목의 부족 기준을 지워요. 품절이면 계속 알려요.`, { title: '기준을 지울까요?', ok: '지우기', danger: true }).then(ok => ok && bulk(null));
+  }
+
+  window.StockHub = {
+    open() { host = document.getElementById('stockHub'); paint(); if (!S.d || Date.now() - S.at > 6e4) load(); },
+    refresh() { if (!S.d || Date.now() - S.at > 3e5) load(); }, // 홈·사이드바 배지용(서버 5분 캐시)
+    short: () => S.d ? shortList() : null, data: () => S.d,
+  };
+})();
