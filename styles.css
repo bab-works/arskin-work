@@ -2104,3 +2104,7 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .xs-menu a,.xs-menu label{padding:9px 10px;border-radius:8px;font-size:13px;color:var(--text-1);text-decoration:none;cursor:pointer}.xs-menu a:hover,.xs-menu label:hover{background:var(--grey100)}
 .xs-log .lv-table-wrap{max-height:320px;overflow:auto}
 @media (max-width:720px){.xs-wrap{max-height:calc(100vh - 260px)}.xsheet .sk-acts{margin-left:0;flex-wrap:wrap}}
+.sk-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.sk-chip{border:1px solid var(--line);background:var(--card);border-radius:999px;min-height:32px;padding:0 12px;font-size:13px;color:var(--text-2);display:inline-flex;gap:6px;align-items:center}
+.sk-chip b{font-weight:600;color:var(--text-1)}.sk-chip[aria-pressed=true]{background:var(--text-1);border-color:var(--text-1);color:#fff}.sk-chip[aria-pressed=true] b{color:#fff}
+.sk-dot{width:7px;height:7px;border-radius:50%;flex:none}.sk-dot.ns{background:#3182f6}.sk-dot.sk{background:#00a868}

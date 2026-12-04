@@ -3,7 +3,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => window.toast?.(m);
   const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'stock', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
-  const S = { d: null, tab: 'short', q: '', sel: new Set(), at: 0, busy: false, err: '', day: '' };
+  const S = { d: null, tab: 'short', q: '', sel: new Set(), at: 0, busy: false, err: '', day: '', cat: '' };
   const todayK = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
   const monthRange = d => { const m = String(d?.month || '').match(/(20\d\d)\D+(\d{1,2})/); if (!m) return null; const y = +m[1], mo = +m[2], last = new Date(y, mo, 0).getDate(), p = n => String(n).padStart(2, '0'); return [`${y}-${p(mo)}-01`, `${y}-${p(mo)}-${p(last)}`]; };
   const md = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
@@ -24,29 +24,32 @@
     try { S.d = await call(body); badge(); window.dispatchEvent(new Event('stockchange')); toast(msg); paint(); } catch (e) { toast(e.message); paint(); }
   }
 
-  function paint() {
+  function paint(bodyOnly) {
     if (!host || host.closest('.hidden')) return; const d = S.d;
     if (!d) { host.innerHTML = `<header class="lv-head"><div><h1>간호·피부 재고</h1></div></header>${S.err ? `<p class="muted">${esc(S.err)}</p>` : window.SKEL(6)}`; return; }
     const all = d.items, sh = shortList(), out = sh.filter(x => stateOf(x) === 'out').length, q = S.q.trim().toLowerCase();
-    const t = TABS.find(x => x[0] === S.tab) || TABS[0], rows = all.filter(x => t[2](x) && (!q || (x.name + ' ' + x.cat).toLowerCase().includes(q)));
+    const t = TABS.find(x => x[0] === S.tab) || TABS[0], catOf = x => x.team + '|' + x.cat, inTab = all.filter(x => t[2](x)), rows = inTab.filter(x => (!S.cat || catOf(x) === S.cat) && (!q || (x.name + ' ' + x.cat).toLowerCase().includes(q)));
     const rg = monthRange(d); if (!S.day || (rg && (S.day < rg[0] || S.day > rg[1]))) S.day = rg ? (todayK() < rg[0] ? rg[0] : todayK() > rg[1] ? rg[1] : todayK()) : todayK();
     const ed = d.canEdit, setN = all.filter(x => typeof minOf(x) === 'number').length;
     [...S.sel].forEach(k => { if (!all.some(x => x.key === k)) S.sel.delete(k); });
     const cats = []; rows.forEach(x => { const g = x.team + ' · ' + x.cat; if (cats[cats.length - 1]?.g !== g) cats.push({ g, xs: [] }); cats[cats.length - 1].xs.push(x); });
-    host.innerHTML = `<header class="lv-head"><div><h1>간호·피부 재고</h1><p>${esc(d.month || '이번 달')} 재고조사표 · 현재고가 부족 기준 이하이거나 품절이면 알려요. 간호팀·원장님·관리자에게 같은 알림이 보여요.</p></div>
+    const cl = [...new Set(all.map(catOf))].map(k => [k, inTab.filter(x => catOf(x) === k).length]).filter(([k, n]) => n || k === S.cat);
+    const html = `<header class="lv-head"><div><h1>간호·피부 재고</h1><p>${esc(d.month || '이번 달')} 재고조사표 · 현재고가 부족 기준 이하이거나 품절이면 알려요. 간호팀·원장님·관리자에게 같은 알림이 보여요.</p></div>
         <span class="sk-acts"><a class="tc-refresh" href="${esc(d.url)}" target="_blank" rel="noopener">원본 시트 ↗</a><button type="button" class="tc-refresh sk-reload">새로고침</button></span></header>
       <section class="lv-panel"><div class="cd-kpis sk-kpis"><div><dt>전체 품목</dt><dd>${all.length}</dd></div><div class="${sh.length ? 'sk-warn' : ''}"><dt>부족</dt><dd>${sh.length - out}</dd></div><div class="${out ? 'sk-bad' : ''}"><dt>품절</dt><dd>${out}</dd></div><div><dt>기준 설정</dt><dd>${setN}<small>/${all.length}</small></dd></div></div>
         ${sh.length ? `<p class="cd-alert sk-alert" role="alert"><b>재고 부족 ${sh.length}개</b> · ${sh.slice(0, 6).map(x => esc(x.name)).join(', ')}${sh.length > 6 ? ` 외 ${sh.length - 6}개` : ''}</p>` : '<p class="sk-okline">지금 부족한 품목이 없어요</p>'}
         <p class="sk-who muted">부족 기준 수정: ${d.lead ? `간호 팀장 <b>${esc(d.lead)}</b> · ` : ''}관리자${d.admin ? ` <label class="sk-lead">간호 팀장 지정 <select aria-label="간호 팀장 지정"><option value="">지정 안 함</option>${(d.cands || []).map(n => `<option${n === d.lead ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}${ed ? '' : ' · 지금 계정은 기준을 볼 수만 있어요'}</p></section>
       <section class="lv-panel">
+        <div class="sk-chips" role="group" aria-label="분류 필터"><button type="button" class="sk-chip" data-cat="" aria-pressed="${!S.cat}">전체 <b>${inTab.length}</b></button>${cl.map(([k, n]) => `<button type="button" class="sk-chip" data-cat="${esc(k)}" aria-pressed="${S.cat === k}"><i class="sk-dot ${k.startsWith('피부') ? 'sk' : 'ns'}" aria-hidden="true"></i>${esc(k.split('|')[1])} <b>${n}</b></button>`).join('')}</div>
         <div class="tr-tools"><div class="tr-tabs" role="tablist" aria-label="품목 보기">${TABS.map(([k, l, fn]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${l} <small>${all.filter(fn).length}</small></button>`).join('')}</div>
           <input type="search" class="tr-q" placeholder="품목 검색" value="${esc(S.q)}" aria-label="품목 검색">
           ${d.canLog ? `<label class="sk-day">기록 날짜 <input type="date" class="sk-day-in" value="${S.day}"${rg ? ` min="${rg[0]}" max="${rg[1]}"` : ''}></label>` : ''}</div>
         ${d.canLog ? `<p class="sk-lognote muted">입고·출고 칸에 숫자를 넣으면 원본 시트의 ${md(S.day)} 칸에 바로 저장되고 현재고가 다시 계산돼요.</p>` : ''}
-        ${ed ? `<div class="sk-bulk"><label class="sk-chk"><input type="checkbox" class="sk-all" ${rows.length && rows.every(x => S.sel.has(x.key)) ? 'checked' : ''} aria-label="보이는 품목 모두 선택"> 보이는 품목 모두</label><span class="muted">${S.sel.size ? `<b>${S.sel.size}개</b> 선택` : '체크해서 여러 품목 기준을 한 번에 바꿔요'}</span>
+        <div class="sk-body">${ed ? `<div class="sk-bulk"><label class="sk-chk"><input type="checkbox" class="sk-all" ${rows.length && rows.every(x => S.sel.has(x.key)) ? 'checked' : ''} aria-label="보이는 품목 모두 선택"> 보이는 품목 모두</label><span class="muted">${S.sel.size ? `<b>${S.sel.size}개</b> 선택` : '체크해서 여러 품목 기준을 한 번에 바꿔요'}</span>
           <span class="sk-bulk-in"><input type="number" min="0" inputmode="numeric" class="sk-bulk-n" placeholder="기준 수량" aria-label="선택한 품목 기준 수량"><button type="button" class="primary sk-apply"${S.sel.size ? '' : ' disabled'}>선택 품목에 적용</button><button type="button" class="sk-clear"${S.sel.size ? '' : ' disabled'}>기준 지우기</button></span></div>` : ''}
         <div class="sk-table${ed ? ' ed' : ''}${d.canLog ? ' lg' : ''}" role="table" aria-label="재고 목록"><div class="sk-row sk-th" role="row">${ed ? '<span role="columnheader"></span>' : ''}<span role="columnheader">품목</span><span role="columnheader">${d.canLog ? md(S.day) + ' 입고' : '이달 입고'}</span><span role="columnheader">${d.canLog ? md(S.day) + ' 출고' : '이달 출고'}</span><span role="columnheader">현재고</span><span role="columnheader">부족 기준</span><span role="columnheader">상태</span></div>
-        ${cats.map(c => `<div class="sk-cat" role="row"><span role="cell">${esc(c.g)}</span></div>${c.xs.map(row).join('')}`).join('') || `<p class="muted sk-empty">${S.tab === 'short' ? '부족한 품목이 없어요' : '해당하는 품목이 없어요'}</p>`}</div></section>`;
+        ${cats.map(c => `<div class="sk-cat" role="row"><span role="cell">${esc(c.g)}</span></div>${c.xs.map(row).join('')}`).join('') || `<p class="muted sk-empty">${S.tab === 'short' ? '부족한 품목이 없어요' : '해당하는 품목이 없어요'}</p>`}</div></div></section>`;
+    if (bodyOnly && host.querySelector('.sk-body')) { const tmp = document.createElement('div'); tmp.innerHTML = html; host.querySelector('.sk-body').replaceWith(tmp.querySelector('.sk-body')); } else host.innerHTML = html; // 검색은 목록만 다시 그려 입력칸(한글 조합)을 건드리지 않는다
     wire(rows);
   }
   function row(x) {
@@ -59,7 +62,8 @@
   function wire(rows) {
     host.querySelector('.sk-reload').onclick = () => load(true);
     host.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; paint(); });
-    const qi = host.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const p = qi.selectionStart; paint(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(p, p); };
+    const qi = host.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; paint(true); };
+    host.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { S.cat = b.dataset.cat; paint(); });
     const lead = host.querySelector('.sk-lead select'); if (lead) lead.onchange = () => save({ op: 'lead', name: lead.value }, lead.value ? `${lead.value}님을 간호 팀장으로 지정했어요` : '간호 팀장 지정을 풀었어요');
     const di = host.querySelector('.sk-day-in'); if (di) di.onchange = () => { if (di.value) { S.day = di.value; paint(); } };
     host.querySelectorAll('.sk-log').forEach(i => { i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => {
