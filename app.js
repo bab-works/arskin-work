@@ -96,6 +96,11 @@
       checkAuth(j); if (j.error) throw new Error(j.error);
       return j;
     },
+    // 여러 조회를 한 번의 요청으로(서버 action=multi). 옛 서버면 따로따로 보낸다. 각 결과는 실패해도 { error } 로 돌아온다
+    async many(list, ms = 0) {
+      try { const j = await api.get({ action: 'multi', q: JSON.stringify(list) }, ms); if (Array.isArray(j.results) && j.results.length === list.length) return j.results; } catch (e) { if (e.name === 'TimeoutError') throw e; }
+      return Promise.all(list.map(q => api.get(q, ms).catch(e => ({ error: e.message }))));
+    },
     async post(body) { // text/plain body → CORS preflight 없이 Apps Script 로 전달. 진행 중·마지막 저장 시각은 상단 저장 표시에
       saveState.busy++; paintSave();
       try {
@@ -2039,7 +2044,8 @@
   }
   function loadCalendar() { // 이번 주 발행용 콘텐츠 캘린더 (실패 이유를 카드에 보여주고 다시 시도 가능)
     if (loadCalendar.busy) return; loadCalendar.busy = true;
-    api.get({ action: 'calendar' }).then(j => { if (!j.grid) throw new Error(j.error || '빈 응답'); state.calendar = parseCalendar(j.grid); loadCalendar.err = ''; })
+    if (!state.calendar) { const c = cacheGet('calendar'); if (c) { try { state.calendar = parseCalendar(c); renderReport(); } catch {} } } // 지난번 캘린더를 먼저
+    api.get({ action: 'calendar' }).then(j => { if (!j.grid) throw new Error(j.error || '빈 응답'); state.calendar = parseCalendar(j.grid); cacheSet('calendar', j.grid); loadCalendar.err = ''; })
       .catch(e => { loadCalendar.err = e.message || '알 수 없는 오류'; }).finally(() => { loadCalendar.busy = false; whenIdle('report', renderReport); });
   }
   function afterLoad(asked) {
@@ -2193,8 +2199,9 @@
   /* ---------- 팀 데이터(3명의 하루치): 홈 요약과 업무 체크 페이지가 같이 씀 ---------- */
   const marketers = () => C.PEOPLE.filter(p => !p.director && p.sheet);
   async function loadTeam(d) {
-    const got = await Promise.all(marketers().map(p => api.get({ who: p.name, from: d, to: d }).then(j => [p.name, j.rows]).catch(() => [p.name, null])));
-    state.team = { date: d, ...Object.fromEntries(got) }; return state.team;
+    const ck = 'team:' + d, c = cacheGet(ck); if (c && state.team?.date !== d) { state.team = c; if (state.view === 'team') renderTeam(); } // 지난번 내용을 먼저
+    const ms = marketers(), res = await api.many(ms.map(p => ({ who: p.name, from: d, to: d })));
+    state.team = { date: d, ...Object.fromEntries(ms.map((p, i) => [p.name, res[i]?.rows || null])) }; if (ms.every(p => state.team[p.name])) cacheSet(ck, state.team); return state.team;
   }
   const FIXED = ['데일리고정', '주간고정'], FLEX = ['배치예정', '변동업무', '팔로업'];
 
@@ -2203,8 +2210,10 @@
   async function loadExtMeets() {
     if (state.ext && Date.now() - state.ext.at < 3e5) return;
     const from = todayKst(), to = shiftDate(from, 14);
-    const lists = await Promise.all([SHARED, DIRECTOR_WHO].map(who => api.get({ who, from, to }).then(j => j.rows.filter(r => ['일정', '원장님일정'].includes(r.section) && isExt(r) && r.start && !isDone(r)).map(r => ({ ...r, _who: who }))).catch(() => [])));
-    state.ext = { at: Date.now(), rows: lists.flat() };
+    if (!state.ext) { const c = cacheGet('ext'); if (c) state.ext = { at: 0, rows: c }; } // 지난번 내용을 먼저(at 0 → 곧 새로 받음)
+    const res = await api.many([SHARED, DIRECTOR_WHO].map(who => ({ who, from, to })));
+    const lists = [SHARED, DIRECTOR_WHO].map((who, i) => (res[i]?.rows || []).filter(r => ['일정', '원장님일정'].includes(r.section) && isExt(r) && r.start && !isDone(r)).map(r => ({ ...r, _who: who })));
+    state.ext = { at: Date.now(), rows: lists.flat() }; if (!res.some(x => x?.error)) cacheSet('ext', state.ext.rows);
   }
   const kstMs = (d, t) => Date.parse(`${d}T${t}:00+09:00`);
   function paintExt(box) {
@@ -2711,7 +2720,7 @@
   async function loadMyDay() {
     const me = state.dir.me, d = todayKst(); if (!me || state.revOnly || !C.PEOPLE.some(p => p.name === me)) return;
     try {
-      const dir = me === DIRECTOR_WHO, [mine, sh] = await Promise.all([api.get({ who: me, from: d, to: d }), dir ? Promise.resolve({ rows: [] }) : api.get({ who: SHARED, from: d, to: d })]);
+      const dir = me === DIRECTOR_WHO, [mine, sh = { rows: [] }] = await api.many([{ who: me, from: d, to: d }, ...(dir ? [] : [{ who: SHARED, from: d, to: d }])]); if (mine.error) throw new Error(mine.error);
       const evs = [...(mine.rows || []).filter(r => r.date === d && r.section === '원장님일정' && r.start),
         ...(sh.rows || []).filter(r => r.date === d && r.section === '일정' && r.start && (!r.col || r.col === '공용' || r.col === me))]
         .filter(r => isFinite(toMin(r.start)) && !isDone(r) && !remOff(r.id)).map(r => ({ k: r.id, start: r.start, end: r.end, text: String(r.text).replace(/\s*\n\s*/g, ' / ') }));
