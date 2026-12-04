@@ -1732,6 +1732,8 @@
       const lastWeek = weekStart(end);
       for (let w = weekStart(first); w <= lastWeek; w = shiftDate(w, 7)) for (let i = 0; i < N; i++) dates.push(shiftDate(w, i));
     } else for (let i = 0; i < N; i++) dates.push(shiftDate(ws, i));
+    const trialEv = !dir && can('trial') && window.TrialEvents ? (window.TrialEvents.get().catch(() => {}), window.TrialEvents.list || []) : null; // 체험단 방문(10분 캐시)
+    if (trialEv && !renderShared.trialSub) { renderShared.trialSub = true; window.TrialEvents.subs.add(() => whenIdle('shared', renderShared)); }
     dates.forEach(d => {
       const dt = new Date(d + 'T00:00:00'), outside = monthly && !d.startsWith(month);
       const col = el(`<div class="sc-day${d === today ? ' today' : ''}${d === state.sel ? ' sel' : ''}${outside ? ' sc-outside' : ''}" data-date="${d}"><button type="button" class="sc-date" aria-label="${d} 보고서 보기"><span>${WD[dt.getDay()]}</span><b>${dt.getDate()}</b>${state.holidays[d] ? `<em class="sc-hol">${esc(state.holidays[d].name)}</em>` : ''}</button></div>`);
@@ -1739,6 +1741,10 @@
         const chip = el(`<button type="button" class="sc-leave k-${LEAVE_KINDS.indexOf(l.kind)}" title="${esc(disp(l.who))} ${esc(l.kind)}${l.memo ? ' · ' + esc(l.memo) : ''} (누르면 취소)">${esc(disp(l.who))} ${esc(l.kind.replace(' 반차', '반차'))}</button>`);
         chip.onclick = e => { e.stopPropagation(); ask(`${disp(l.who)} · ${d.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
         col.append(chip);
+      });
+      if (trialEv) trialEv.filter(e => e.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')).forEach(e => { // 체험단 방문: 대행사 시트가 원본, 누르면 그 칸을 바로 수정
+        const chip = el(`<button type="button" class="sc-trial" title="체험단 · ${esc(e.agency)} ${esc(e.time)} ${esc(e.name)} ${esc(e.proc)} (누르면 수정)">${e.time ? `<small>${esc(e.time)}</small> ` : ''}${esc(e.name)}</button>`);
+        chip.onclick = ev => { ev.stopPropagation(); window.TrialEditor(e); }; col.append(chip);
       });
       if (state.leaveMode && !dir) { col.classList.add('leave-pick'); col.onclick = e => { if (e.target.closest('.sc-leave')) return; leaveEdit({ action: 'leaveAdd', date: d, kind: state.leaveMode, who: state.person }); state.leaveMode = ''; }; }
       col.querySelector('.sc-date').onclick = () => { // 캘린더 → 그날 보고서
