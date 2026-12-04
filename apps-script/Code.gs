@@ -159,7 +159,7 @@ function doPost_(e) {
   if (body.action === 'nudgeTextSave') { try { return json({ nudgeText: nudgeTextSave_(memberFor_(body.code), body) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'trialSync') { try { return json(trialSync_(body.date)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'generate') { try { return json(generateDay_(body.who, body.date, body.force === true)); } catch (err) { return json({ error: err.message }); } }
-  if (body.action === 'staffSave') { try { if (denyFor_(memberFor_(body.code)).indexOf('hospital') >= 0 && memberFor_(body.code) !== ADMIN) throw new Error('연월차 캘린더 권한이 없습니다'); return json({ staff: staffSave_(body.staff) }); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'staffSave') { try { var sMe = memberFor_(body.code); if (denyFor_(sMe).indexOf('hospital') >= 0 && sMe !== ADMIN) throw new Error('연월차 캘린더 권한이 없습니다'); if (OFFBOARDERS.indexOf(sMe) < 0 && sMe !== ADMIN) throw new Error('직원 명단은 관리자·원장님·실장·팀장만 바꿀 수 있습니다'); return json({ staff: staffSave_(body.staff) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'permsSave') { try { if (memberFor_(body.code) !== ADMIN) throw new Error('권한은 관리자(미스타전)만 바꿀 수 있습니다'); return json({ perms: permsSave_(body.perms) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'holidayAdd' || body.action === 'holidayDelete') { try { if (memberFor_(body.code) !== ADMIN) throw new Error('휴일은 관리자(미스타전)만 바꿀 수 있습니다'); return json({ holidays: holidayEdit_(body) }); } catch (err) { return json({ error: err.message }); } }
   var who = body.who;
@@ -1206,7 +1206,9 @@ function offLeaves_() {
       var label = v[r].slice(0, fc).map(function (x) { return String(x).trim(); }).filter(String)[0] || '', mm = label.match(/(\d{1,2})\s*월/); if (!mm) continue;
       var yy = +((label.match(/20\d\d/) || [])[0] || ty), mo = +mm[1], dim = new Date(yy, mo, 0).getDate();
       for (var rr = r + 1; rr < lr; rr++) {
-        var name = v[rr].slice(0, fc).map(function (x) { return String(x).trim(); }).filter(String)[0] || '';
+        // 이름 칸: 앞에 '구분' 칸(연차·Half 등)이 있어도 건너뛰고, '장혜린 연차'처럼 붙어 온 종류도 뗀다
+        var lefts = v[rr].slice(0, fc).map(function (x) { return String(x).trim(); }).filter(function (x) { return x && !/^(연차|월차|반차|오전|오후|half|대휴|off)$/i.test(x); });
+        var name = (lefts[0] || '').replace(/\s*(연차|월차|반차|휴가)$/, '').trim();
         if (!name) break; if (/^비고/.test(name)) continue;
         for (var i = 0; i < dc.length && i < dim; i++) {
           var val = String(v[rr][dc[i]]).trim(), kind = /연차|월차/.test(val) ? '연차' : /^half$|반차/i.test(val) ? (/오후/.test(val) ? '오후 반차' : /오전/.test(val) ? '오전 반차' : '반차') : '';
