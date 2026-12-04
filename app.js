@@ -1520,7 +1520,7 @@
     document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', (b.dataset.dir === 'sheet') === (v === 'daily')));
     $('viewDaily').classList.toggle('hidden', v !== 'daily');
     $('viewCalendar').classList.toggle('hidden', v !== 'calendar');
-    $('viewRevenue').classList.toggle('hidden', v !== 'revenue'); $('viewTrial').classList.toggle('hidden', v !== 'trial'); $('viewCalls').classList.toggle('hidden', v !== 'calls'); $('viewStock').classList.toggle('hidden', v !== 'stock');
+    $('viewRevenue').classList.toggle('hidden', v !== 'revenue'); $('viewTrial').classList.toggle('hidden', v !== 'trial'); $('viewCalls').classList.toggle('hidden', v !== 'calls'); $('viewStock').classList.toggle('hidden', v !== 'stock'); $('viewOvertime').classList.toggle('hidden', v !== 'overtime'); $('viewOffsheet').classList.toggle('hidden', v !== 'offsheet');
     $('viewDirector').classList.toggle('hidden', v !== 'director');
     $('viewHome').classList.toggle('hidden', v !== 'home'); $('viewClinic').classList.toggle('hidden', v !== 'clinic'); if (v === 'clinic') renderClinic();
     $('viewTeam').classList.toggle('hidden', v !== 'team');
@@ -1539,6 +1539,7 @@
     if (v === 'trial') window.TrialHub.open();
     if (v === 'calls') window.CallsHub.open();
     if (v === 'stock') window.StockHub.open();
+    if (v === 'overtime' || v === 'offsheet') window.SheetHub.open(v);
   }
   addEventListener('stockchange', () => { if (state.view === 'clinic') renderClinic(); }); // 재고 부족 수가 바뀌면 홈 카드도
   function render() { renderDatestrip(); renderShared(); renderReport(); renderTimeline(); loadDone(); $('btnCollapse').classList.toggle('on', state.collapse); $('btnCollapse').setAttribute('aria-pressed', state.collapse); $('btnDoneSort').classList.toggle('on', state.doneLast); $('btnDoneSort').setAttribute('aria-pressed', state.doneLast); }
@@ -1844,7 +1845,7 @@
   const setHolidays = list => { state.holidays = {}; (list || []).forEach(h => { state.holidays[h.date] = h; }); };
   // 설정: 휴일 관리(관리자=미스타전 코드만 추가·삭제, 나머지는 보기)
   // 메뉴 권한 (관리자가 설정에서 사람별로 끔). 관리자는 항상 전부.
-  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단'], ['calls', '광고 콜 DB'], ['stock', '간호·피부 재고 관리']];
+  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단'], ['calls', '광고 콜 DB'], ['stock', '간호·피부 재고 관리'], ['overtime', '오버타임'], ['offsheet', '오프표 · 연차']];
   const can = k => !(state.deny || []).includes(k);
   // 메모·회의록: 마케터·고객케어팀(상담·코디)·원장님·관리자는 기본으로 보이고, 나머지는 '메뉴 순서 편집'에서 직접 켠다
   const memoDefault = () => state.admin || state.marketer || state.dir?.me === DIRECTOR_WHO || ['상담', '코디'].includes(staffOf(state.dir?.me || '').team);
@@ -1855,7 +1856,7 @@
     navCats();
   }
   function applyPerms() {
-    ['calendar', 'daily', 'director', 'team', 'hospital', 'revenue', 'trial', 'calls', 'stock'].forEach(k => document.querySelectorAll(`[data-view="${k}"]:not(.gear)`).forEach(b => b.classList.toggle('perm-off', !can(k))));
+    ['calendar', 'daily', 'director', 'team', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'offsheet'].forEach(k => document.querySelectorAll(`[data-view="${k}"]:not(.gear)`).forEach(b => b.classList.toggle('perm-off', !can(k))));
     document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('perm-off', !can('team:' + b.dataset.team))); navCats();
     const goKey = { sheet: 'director' }; document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('perm-off', !can(goKey[b.dataset.go] || b.dataset.go)));
     if (state.revOnly) { if (state.view !== 'revenue') setView('revenue'); return; } // 매출표 전용 계정
@@ -2428,7 +2429,7 @@
         ${team('마케팅팀', [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['sheet', '원장님 워크시트'], ['team', '마케팅 공용']])}
         ${team('고객케어팀', [['calls', '광고 콜 DB'], ['trial', '체험단'], ['', '예약 현황', true]])}
         ${team('간호·피부팀', [['stock', '재고 관리 · 부족 알림']])}
-        ${team('공용', [['notice', '원내 공지'], ['hospital', '연월차 캘린더']])}
+        ${team('공용', [['notice', '원내 공지'], ['hospital', '연월차 캘린더'], ['offsheet', '오프표 · 연차'], ['overtime', '오버타임']])}
         ${state.offboard ? '<section class="home-card cl-team cl-staff"><h2>직원 관리</h2><nav class="home-links cl-links"><button type="button" class="cl-off"><span>퇴사 처리 · 로그인 차단</span><i aria-hidden="true">›</i></button></nav></section>' : ''}
       </div>`;
     box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => b.dataset.go === 'sheet' ? openDirSheet() : setView(b.dataset.go)); applyPerms();
