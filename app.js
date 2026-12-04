@@ -1906,13 +1906,14 @@
       ${adm ? '<form class="hol-add"><input type="date" required aria-label="날짜"><input placeholder="이름 (예: 창립기념일)" aria-label="휴일 이름" maxlength="40"><button class="primary">추가</button></form>' : ''}
       <ul class="hol-list">${list.map(h => `<li><span>${h.date.slice(2).replace(/-/g, '.')} (${WD[new Date(h.date + 'T00:00:00').getDay()]})</span><b>${esc(h.name)}</b>${h.source === 'manual' && adm ? `<button type="button" data-date="${h.date}" aria-label="${esc(h.name)} 삭제">${icon('x', 14)}</button>` : `<small>${h.source === 'manual' ? '회사 휴무' : '공휴일'}</small>`}</li>`).join('')}</ul></details>
       ${adm ? `<details class="sec fold perm-sec" data-fold="perm"><summary><h3>메뉴 권한</h3></summary><p class="muted">사람(접속 코드)마다 볼 수 있는 메뉴를 고릅니다. 끄면 그 사람 사이드바·하단 메뉴·홈 바로가기에서 사라집니다. 관리자는 항상 전부 보입니다.</p>
-        <div class="perm-wrap"><table class="perm-table"><thead><tr><th scope="col">메뉴</th>${state.members.map(n => `<th scope="col">${esc(n === DIRECTOR_WHO ? '원장님' : disp(n))}</th>`).join('')}</tr></thead><tbody>${PERMS.map(([k, label]) => `<tr${k.includes(':') ? ' class="perm-sub"' : ''}><th scope="row">${label}</th>${state.members.map(n => `<td><label class="perm-cell"><input type="checkbox" data-who="${esc(n)}" data-k="${k}"${(state.perms[n] || []).includes(k) ? '' : ' checked'} aria-label="${esc(disp(n))} ${label.replace('└ ', '')} 보기"></label></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        <div class="perm-wrap"><table class="perm-table"><thead><tr><th scope="col">메뉴</th>${state.members.map(n => `<th scope="col">${n === DIRECTOR_WHO ? '원장님' : `${esc(n)}${disp(n) !== n ? `<small class="perm-alias">${esc(disp(n))}</small>` : ''}`}</th>`).join('')}</tr></thead><tbody>${PERMS.map(([k, label]) => `<tr${k.includes(':') ? ' class="perm-sub"' : ''}><th scope="row">${label}</th>${state.members.map(n => `<td><label class="perm-cell"><input type="checkbox" data-who="${esc(n)}" data-k="${k}"${(state.perms[n] || []).includes(k) ? '' : ' checked'} aria-label="${esc(n)} ${label.replace('└ ', '')} 보기"></label></td>`).join('')}</tr>`).join('')}</tbody></table></div>
         <div class="perm-actions"><button type="button" class="primary" id="permSave">권한 저장</button></div></details>` : ''}
+      ${adm ? '<details class="sec fold" data-fold="org"><summary><h3>조직도 <small class="sec-count org-count"></small></h3></summary><p class="muted">사람을 누르면 본명 · 부서 · 직책 · 입사일을 직접 고칠 수 있어요. 직원이 비워 둔 정보도 여기서 채워요.</p><div class="org-box"></div></details>' : ''}
       ${adm ? '<details class="sec fold" data-fold="acct"><summary><h3>직원 계정 <small class="sec-count acct-count"></small></h3></summary><p class="muted">사람을 누르면 오른쪽에서 설정 창이 열려요. 접속 코드를 만들어 전달하면 그 사람 계정이 돼요. 새 계정은 연월차 캘린더만 보이게 시작하고, 메뉴 권한에서 더 켤 수 있어요.</p><div class="acct-box"><p class="muted">불러오는 중…</p></div></details>' : ''}
       <p class="ver-line">화면 버전 <b>${esc((document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [])[1] || '?')}</b> · 서버 버전 <b>${esc(state.sv || '예전 버전(재배포 필요)')}</b></p>
       <details class="sec fold" data-fold="tagtrash"><summary><h3>태그 휴지통 <small class="sec-count">${state.deletedTags.length}개</small></h3></summary><p class="muted">업무에 붙은 태그 칩을 누르면 이름·색을 고치거나 지울 수 있어요. 지운 태그는 여기서 복원해요.</p><ul class="hol-list tag-trash-set">${state.deletedTags.map(t => `<li><span>${esc(t.tag)})</span><b>${esc(t.label || t.tag)}</b><button type="button" data-restore="${esc(t.tag)}">복원</button></li>`).join('') || '<li class="muted">비어 있어요</li>'}</ul></details>
       <details class="sec fold" data-fold="menu"><summary><h3>메뉴</h3></summary><p class="muted">사이드바 아래 '메뉴 순서 편집'으로 대메뉴 순서를 바꿀 수 있습니다(브라우저마다 저장).</p></details>`;
-    box.querySelectorAll('details.fold').forEach(d => { d.open = pref('fold:' + d.dataset.fold, false); d.ontoggle = () => setPref('fold:' + d.dataset.fold, d.open); }); if (adm) { loadAccounts(); window.Signups?.settings(box); } // 노션 토글처럼 접기, 열림 상태 기억
+    box.querySelectorAll('details.fold').forEach(d => { d.open = pref('fold:' + d.dataset.fold, false); d.ontoggle = () => setPref('fold:' + d.dataset.fold, d.open); }); if (adm) { loadAccounts(); window.Signups?.settings(box); paintOrg(); } // 노션 토글처럼 접기, 열림 상태 기억
     box.querySelector('.tag-trash-set').onclick = e => { const b = e.target.closest('[data-restore]'); if (b) tagTrash('tagRestore', b.dataset.restore).then(() => renderSettings()); };
     const ps = box.querySelector('#permSave');
     if (ps) ps.onclick = async () => {
@@ -1922,6 +1923,35 @@
     const edit = async body => { try { setHolidays((await api.post(body)).holidays); state.dates = workDates(C.DAYS); renderSettings(); render(); } catch (e) { toast(e.message); } };
     const f = box.querySelector('.hol-add'); if (f) f.onsubmit = e => { e.preventDefault(); const [d, n] = f.querySelectorAll('input'); edit({ action: 'holidayAdd', date: d.value, name: n.value }); };
     box.querySelector('.hol-list').onclick = e => { const b = e.target.closest('[data-date]'); if (b) edit({ action: 'holidayDelete', date: b.dataset.date }); };
+  }
+  // 조직도(관리자): 팀별로 사람을 보여 주고, 누르면 본명·부서·직책·입사일을 직접 지정
+  const ORG = [['마케팅팀', ['마케팅']], ['고객케어팀', ['상담', '코디']], ['간호·피부팀', ['간호', '피부']]], POSITIONS = ['대표원장', '원장', '실장', '팀장', '주임', '직원'];
+  function paintOrg() {
+    const box = document.querySelector('#settingsHub .org-box'); if (!box) return;
+    const ppl = staffAll().map(p => ({ ...p, ...((state.staff || []).find(x => x.name === p.name) || {}), label: p.label })), rank = p => { const i = POSITIONS.indexOf(p.pos); return i < 0 ? 9 : i; };
+    const chip = p => `<button type="button" class="org-p" data-n="${esc(p.name)}" style="--pc:${esc(p.color || '#8b95a1')}"><i class="lv-dot"></i><b>${esc(p.name)}</b>${p.pos ? `<em>${esc(p.pos)}</em>` : '<em class="none">직책 없음</em>'}<small>${[p.team, p.alias && p.alias !== p.name ? p.alias : ''].filter(Boolean).map(esc).join(' · ')}</small></button>`;
+    const used = new Set(), groups = ORG.map(([t, ds]) => { const m = ppl.filter(p => ds.includes(p.team)).sort((a, b) => rank(a) - rank(b)); m.forEach(p => used.add(p.name)); return [t, m]; }), rest = ppl.filter(p => !used.has(p.name));
+    if (rest.length) groups.push(['부서 미지정', rest]);
+    document.querySelector('#settingsHub .org-count').textContent = ppl.length + '명';
+    box.innerHTML = `<div class="org-top"><span class="org-root">원장님</span></div><div class="org-grid">${groups.map(([t, m]) => `<section class="org-team"><h4>${t} <small>${m.length}</small></h4><div class="org-list">${m.map(chip).join('') || '<p class="muted">아직 없어요</p>'}</div></section>`).join('')}</div>`;
+    box.onclick = e => { const b = e.target.closest('[data-n]'); if (b) orgEdit(ppl.find(p => p.name === b.dataset.n)); };
+  }
+  function orgEdit(p) {
+    const d = el(`<dialog class="code-dlg org-dlg" aria-labelledby="orgT"><form method="dialog"><h2 id="orgT">${esc(p.name)}</h2><p>조직도와 연월차 명단에 함께 반영돼요.</p>
+      <label>본명<input name="name" maxlength="20" value="${esc(p.name)}" required></label>
+      <label>별칭<input name="alias" maxlength="20" value="${esc(p.alias || '')}" placeholder="비우면 본명으로 보여요"></label>
+      <label>부서${deptSel(p.team || '')}</label>
+      <label>직책<input name="pos" maxlength="20" value="${esc(p.pos || '')}" list="orgPos" placeholder="예: 팀장"><datalist id="orgPos">${POSITIONS.map(x => `<option value="${x}">`).join('')}</datalist></label>
+      <div class="org-two"><label>입사일<input type="date" name="hired" value="${esc(p.hired || '')}"></label><label>생일<input type="date" name="birth" value="${esc(p.birth || '')}"></label></div>
+      <div class="tr-acts"><button type="button" class="al-x">취소</button><button class="primary">저장</button></div></form></dialog>`);
+    if (!p.team) d.querySelector('select[name=team]').insertAdjacentHTML('afterbegin', '<option value="" selected>미지정</option>');
+    document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('.al-x').onclick = () => d.close();
+    d.querySelector('form').onsubmit = async e => { e.preventDefault(); const f = e.target, b = d.querySelector('.primary'); b.disabled = true;
+      const v = { name: f.name.value.trim(), alias: f.alias.value.trim(), team: f.team.value, pos: f.pos.value.trim(), hired: f.hired.value, birth: f.birth.value };
+      const list = (state.staff || []).map(x => ({ ...x })), i = list.findIndex(x => x.name === p.name);
+      if (i >= 0) Object.assign(list[i], v, { was: p.name }); else list.push({ ...v, color: p.color || '', was: p.name });
+      try { state.staff = (await api.post({ action: 'staffSave', staff: list })).staff || []; toast('조직도를 저장했어요'); d.close(); paintOrg(); } catch (err) { toast(err.message); b.disabled = false; }
+    };
   }
   function openHolidays() {
     const dlg = el(`<dialog class="code-dlg hol-dlg" aria-labelledby="holTitle"><h2 id="holTitle">휴일 관리</h2><p>공휴일은 Google 캘린더에서 자동으로 가져옵니다. 회사 휴무일만 직접 추가하세요.</p>
