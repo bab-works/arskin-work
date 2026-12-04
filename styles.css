@@ -1775,3 +1775,5 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .sp-note{font-size:12px;margin:0}
 @media(prefers-reduced-motion:reduce){.sp-dim,.sp-sheet{transition:none}}
 .acct-go{font-style:normal;color:var(--text-2);font-size:18px}
+
+@media(max-width:700px){.lv-card-big .lv-stats{flex-direction:column;align-items:flex-start;gap:4px}.lv-card-big .lv-mini dt{white-space:nowrap}}
