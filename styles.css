@@ -2275,6 +2275,30 @@ dialog{overscroll-behavior:contain}
   :where(button:not(:disabled),.cl-card,.tc-card,.acct-row,.org-p,.dir-item,.nav button,.row .tx){transition:none}
   :where(button:not(:disabled),.cl-card,.tc-card,.acct-row,.org-p,.dir-item,.nav button,.row .tx):active{transform:none}
 }
+/* 공통 상태 애니메이션: 진행 중 토스트(스피너)·완료(체크)·오류(흔들림), 버튼 처리 중, 패널 새로고침 막대, 칸 저장 */
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes tShake{0%,100%{transform:translateX(-50%)}20%{transform:translateX(calc(-50% - 6px))}40%{transform:translateX(calc(-50% + 6px))}60%{transform:translateX(calc(-50% - 4px))}80%{transform:translateX(calc(-50% + 3px))}}
+@keyframes popIn{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.toast .t-ic{flex:none;width:18px;height:18px;border-radius:50%;position:relative}
+.toast.t-busy .t-ic{border:2px solid rgba(255,255,255,.28);border-top-color:#fff;animation:spin .8s linear infinite}
+.toast.t-ok .t-ic{background:#1baf7a;animation:popIn var(--dur) var(--ease)}.toast.t-ok .t-ic::after{content:"";position:absolute;left:6px;top:3px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.toast.t-err{background:rgba(229,72,77,.96)}.toast.t-err .t-ic{background:#fff}.toast.t-err .t-ic::after{content:"!";position:absolute;inset:0;text-align:center;font:800 13px/18px Pretendard,sans-serif;color:#e5484d}
+.toast.t-err.t-in{animation:toastIn var(--dur) var(--ease),tShake .45s var(--ease) .1s}
+.toast.t-busy::after{content:"";position:absolute;left:14px;right:14px;bottom:5px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);background-size:200% 100%;animation:shimmerX 1.2s linear infinite}
+@keyframes shimmerX{from{background-position:200% 0}to{background-position:-200% 0}}
+.toast{transition:background var(--dur) var(--ease)}
+button.is-busy,.is-busy{pointer-events:none;opacity:.75}
+.xs-dl{display:inline-flex;align-items:center;gap:6px}.xs-spin{display:none;width:14px;height:14px;border-radius:50%;border:2px solid rgba(25,31,40,.2);border-top-color:var(--blue,#3182f6);animation:spin .8s linear infinite}.xs-dl.is-busy .xs-spin{display:inline-block}
+.lv-sync-btn.is-busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px;border-radius:50%;border:2px solid rgba(25,31,40,.2);border-top-color:var(--blue,#3182f6);animation:spin .8s linear infinite}
+.xs-panel{position:relative;overflow:hidden}.xs-panel.is-loading::before{content:"";position:absolute;left:0;top:0;height:3px;width:40%;background:var(--blue,#3182f6);border-radius:3px;animation:loadBar 1.1s var(--ease) infinite}
+.xs-panel.is-loading .xn-body,.xs-panel.is-loading .xs-wrap{opacity:.55;transition:opacity var(--dur) var(--ease)}
+@keyframes loadBar{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+.xn-enter{animation:fadeUp var(--dur) var(--ease)}@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.xn-tbl td.xn-saving{animation:cellPulse 1s ease-in-out infinite}@keyframes cellPulse{0%,100%{background:#fff}50%{background:#e8f1ff}}
+.xn-tbl td.xn-flash{animation:cellFlash 1.1s var(--ease)}@keyframes cellFlash{0%{background:#d3f5e4}100%{background:transparent}}
+.xn-tbl td.xn-shake{animation:cellShake .45s var(--ease);background:#fdeaea}@keyframes cellShake{20%{transform:translateX(-3px)}40%{transform:translateX(3px)}60%{transform:translateX(-2px)}80%{transform:translateX(2px)}}
+.xn-pop{animation:popUp var(--dur) var(--ease)}@keyframes popUp{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.toast.t-busy .t-ic,.xs-spin,.xs-panel.is-loading::before,.xn-tbl td.xn-saving,.toast.t-busy::after{animation-duration:2.4s}.toast.t-err.t-in,.xn-tbl td.xn-shake,.xn-enter,.xn-pop{animation:none}}
 
 .org-perm{border:0;padding:0;margin:4px 0 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}.org-perm legend{font-size:13px;color:var(--text-2);margin-bottom:6px;padding:0}
 .org-dlg .org-perm label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);margin:0}.org-dlg .org-perm label input{display:inline;width:auto;min-height:0;margin:0}
