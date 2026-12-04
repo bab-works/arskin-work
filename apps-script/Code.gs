@@ -1407,7 +1407,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-05.04'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-05.05'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'offsheet']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
@@ -1437,6 +1437,7 @@ function staffSheet_() {
 function staffList_() { var sh = staffSheet_(); if (sh.getLastRow() < 2) return []; return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues().filter(function (r) { return r[0]; }).map(function (r) { return { name: r[0], team: r[1], color: r[2], alias: r[3], hired: r[4], birth: r[5], pos: r[6] }; }); }
 function staffSave_(list) {
   var clean = (list || []).filter(function (x) { return x && String(x.name || '').trim(); }).slice(0, 200);
+  clean.forEach(function (x) { var w = String(x.was || ''); if (w && w !== String(x.name).trim() && (w === ADMIN || w === DIRECTOR || OFFBOARDERS.indexOf(w) >= 0 || isMarketer_(w))) throw new Error(w + '님은 다른 기능과 이름이 묶여 있어 본명을 바꿀 수 없어요. 별칭을 써 주세요'); });
   var old = {}; staffList_().forEach(function (y) { old[y.name] = y.pos; }); // 직책을 안 보낸 화면(연월차 명단 등)은 기존 직책 유지
   var rows = clean.map(function (x) { return [String(x.name).trim().slice(0, 20), String(x.team || '').slice(0, 20), String(x.color || '').slice(0, 10), String(x.alias || '').trim().slice(0, 20), /^\d{4}-\d{2}-\d{2}$/.test(String(x.hired || '')) ? String(x.hired) : '', /^\d{4}-\d{2}-\d{2}$/.test(String(x.birth || '')) ? String(x.birth) : '', String(x.pos != null ? x.pos : (old[x.was || x.name] || '')).trim().slice(0, 20)]; });
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -1445,8 +1446,21 @@ function staffSave_(list) {
     // 이름을 바꾼 사람은 지난 연월차 기록의 이름도 함께 바꾼다
     var ren = clean.filter(function (x) { return x.was && String(x.was) !== String(x.name).trim(); });
     if (ren.length) { var ls = leaveSheet_(), n = ls.getLastRow(); if (n > 1) { var who = ls.getRange(2, 3, n - 1, 1).getValues(); who.forEach(function (w) { ren.forEach(function (x) { if (String(w[0]) === String(x.was)) w[0] = String(x.name).trim().slice(0, 20); }); }); ls.getRange(2, 3, n - 1, 1).setValues(who); } }
+    ren.forEach(function (x) { renameMember_(String(x.was), String(x.name).trim().slice(0, 20)); }); // 로그인(구글·접속 코드)은 그대로, 계정에 붙은 이름만 직원 DB 본명으로
   } finally { lock.releaseLock(); }
   return staffList_();
+}
+// 직원 DB 본명이 바뀌면 로그인 계정(접속 코드·구글)에 연결된 이름, 메뉴 권한, 개인 설정도 같은 이름으로 옮긴다. 구글 계정 이름과는 무관
+function renameMember_(was, name) {
+  if (!was || !name || was === name) return;
+  var P = PropertiesService.getScriptProperties(), j = function (k, d) { try { return JSON.parse(P.getProperty(k) || d); } catch (e) { return JSON.parse(d); } };
+  var codes = j('ACCESS_CODES', '{}'), ga = j('GACCOUNTS', '{}'), perms = j('PERMS', '{}'), hit = false;
+  Object.keys(codes).forEach(function (c) { if (String(codes[c]) === was) { codes[c] = name; hit = true; } });
+  Object.keys(ga).forEach(function (e) { if (ga[e] && ga[e].name === was) { ga[e].name = name; hit = true; } });
+  if (Object.prototype.hasOwnProperty.call(perms, was)) { perms[name] = perms[was]; delete perms[was]; hit = true; }
+  if (hit) { P.setProperty('ACCESS_CODES', JSON.stringify(codes)); P.setProperty('GACCOUNTS', JSON.stringify(ga)); P.setProperty('PERMS', JSON.stringify(perms)); }
+  var ps = prefsSheet_(), n = ps.getLastRow(); if (n > 1) { var v = ps.getRange(2, 1, n - 1, 1).getValues(); var ch = false; v.forEach(function (r) { if (String(r[0]) === was) { r[0] = name; ch = true; } }); if (ch) ps.getRange(2, 1, n - 1, 1).setValues(v); }
+  MEMBER_MEMO_ = {};
 }
 
 // 체험단 일정(위아컴즈 시트) → 그날 예약을 미스타전 변동업무에 '진행 중'으로. 예: "체험단) 위아컴즈 1300 설보라 입술필러"
