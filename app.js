@@ -1745,8 +1745,9 @@
         col.append(chip);
       });
       if (trialEv) trialEv.filter(e => e.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')).forEach(e => { // 체험단 방문: 대행사 시트가 원본, 누르면 그 칸을 바로 수정
-        const chip = el(`<button type="button" class="sc-trial" title="체험단 · ${esc(e.agency)} ${esc(e.time)} ${esc(e.name)} ${esc(e.proc)} (누르면 수정)">${e.time ? `<small>${esc(e.time)}</small> ` : ''}${esc(e.name)}</button>`);
-        chip.onclick = ev => { ev.stopPropagation(); window.TrialEditor(e); }; col.append(chip);
+        const t = `체험단) ${e.agency ? e.agency + ' ' : ''}${e.name}`, [bg, fg] = TL_COLORS.purple; // 일반 일정과 같은 모양·제목 규칙
+        const wrap = el(`<div class="sc-ev-wrap sc-trial-ev"><span class="sc-ev-sp" aria-hidden="true"></span><button type="button" class="sc-ev" style="background:${bg};color:${fg}" title="${esc(t)}${e.proc ? ' · ' + esc(e.proc) : ''} (누르면 수정)"><small>${esc(e.time || '시간 미정')}</small><span>${esc(t)}</span></button></div>`);
+        wrap.querySelector('.sc-ev').onclick = ev => { ev.stopPropagation(); window.TrialEditor(e); }; col.append(wrap);
       });
       if (state.leaveMode && !dir) { col.classList.add('leave-pick'); col.onclick = e => { if (e.target.closest('.sc-leave')) return; leaveEdit({ action: 'leaveAdd', date: d, kind: state.leaveMode, who: state.person }); state.leaveMode = ''; }; }
       col.querySelector('.sc-date').onclick = () => { // 캘린더 → 그날 보고서
