@@ -876,7 +876,7 @@ function inventoryNewMonthLocked_() {
 /* ---------- 간호·피부 재고 · 부족 알림: 이번 달 재고조사표(INVENTORY_CUR)를 읽기만 한다. 부족 기준은 스크립트 속성 STOCK_MIN {키: 수량}
    보기 = 간호·피부 직원(연월차 명단 부서) + 이름에 간호·피부가 든 공용 계정 + 원장님 + 관리자. 기준 수정 = 간호 팀장(STOCK_LEAD, 관리자가 지정) + 관리자 ---------- */
 function stockEligible_(me) {
-  if (!me) return false; if (me === ADMIN || me === DIRECTOR || /간호|피부/.test(me)) return true;
+  if (!me) return false; if (me === ADMIN || me === DIRECTOR || OFFBOARDERS.indexOf(me) >= 0 || /간호|피부/.test(me)) return true; // 관리자급(퇴사 처리 권한자)도 조회
   return (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /간호|피부/.test(x.team); });
 }
 function stockLead_() {
@@ -897,7 +897,8 @@ function stockRead_(fresh) {
     for (var i = 5; i < v.length; i++) { if (hi < 0 && String(v[i][0]).trim() === '날짜') hi = i; if (hi >= 0 && /^계/.test(String(v[i][0]).trim())) { si = i; break; } }
     for (var r = 5; r < v.length && String(v[r][0]).trim() && String(v[r][0]).trim() !== '일자별 입고 · 출고 · 현재고'; r++) {
       var name = String(v[r][0]).trim(), it = { key: m[1] + '|' + m[2] + '|' + name, team: m[1], cat: m[2], name: name, prev: stockNum_(v[r][2]), inQ: stockNum_(v[r][3]), outQ: stockNum_(v[r][4]), stock: stockNum_(v[r][5]) };
-      if (hi >= 0 && si >= 0) { var c = v[hi].indexOf(name); if (c >= 0 && stockNum_(v[si][c + 2]) !== null) { it.stock = stockNum_(v[si][c + 2]); it.inQ = stockNum_(v[si][c]) || 0; it.outQ = stockNum_(v[si][c + 1]) || 0; } }
+      if (hi >= 0 && si >= 0) { var c = v[hi].indexOf(name); if (c >= 0 && stockNum_(v[si][c + 2]) !== null) { it.stock = stockNum_(v[si][c + 2]); it.inQ = stockNum_(v[si][c]) || 0; it.outQ = stockNum_(v[si][c + 1]) || 0;
+        it.log = {}; for (var q = hi + 1; q < si; q++) { var dd = stockDate_(v[q][0], month); if (dd && (String(v[q][c]).trim() || String(v[q][c + 1]).trim())) it.log[dd] = [String(v[q][c]).trim(), String(v[q][c + 1]).trim()]; } } }
       items.push(it);
     }
   });
@@ -905,18 +906,40 @@ function stockRead_(fresh) {
   try { cache.put(ck, JSON.stringify(out), 300); } catch (e) {}
   return out;
 }
+// 일자별 표의 「12월 4일」 → 2026-12-04 (연도는 기준 월에서)
+function stockDate_(a, month) { var m = String(a).match(/^(\d{1,2})월\s*(\d{1,2})일/), y = (String(month).match(/(20\d\d)/) || [])[1]; return m && y ? y + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2) : ''; }
+// 입고·출고는 간호·피부팀원(+간호·피부 공용 계정)만 쓴다. 관리자·원장님은 보기만(사용자 결정 2026-12-04)
+function stockCanLog_(me) { return !!me && me !== DIRECTOR && (/간호|피부/.test(me) || (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /간호|피부/.test(x.team); })); }
 // 부족 = 현재고 ≤ 기준 수량, 품절 = 현재고 ≤ 0 (기준이 없어도 알림)
 function stockShort_(d, mins) { return d.items.filter(function (x) { var mn = mins[x.key]; return x.stock !== null && (x.stock <= 0 || (typeof mn === 'number' && x.stock <= mn)); }); }
 function stock_(b, me, audit) {
   if (!stockEligible_(me) || denyFor_(me).indexOf('stock') >= 0 && me !== ADMIN) throw new Error('재고 화면 권한이 없습니다');
   var op = b.op || 'list', P = PropertiesService.getScriptProperties(), lead = stockLead_(), canEdit = !audit && (me === ADMIN || (!!lead && me === lead));
-  var pack = function (d) { var mins = stockMins_(); return { items: d.items, month: d.month, url: d.url, at: d.at, mins: mins, short: stockShort_(d, mins).length, lead: lead, canEdit: canEdit, admin: me === ADMIN && !audit, cands: me === ADMIN ? staffList_().filter(function (x) { return /간호|피부/.test(x.team); }).map(function (x) { return x.name; }) : undefined }; };
+  var pack = function (d) { var mins = stockMins_(); return { items: d.items, month: d.month, url: d.url, at: d.at, mins: mins, short: stockShort_(d, mins).length, lead: lead, canEdit: canEdit, canLog: !audit && stockCanLog_(me), admin: me === ADMIN && !audit, cands: me === ADMIN ? staffList_().filter(function (x) { return /간호|피부/.test(x.team); }).map(function (x) { return x.name; }) : undefined }; };
   if (op === 'list') return pack(stockRead_(!!b.fresh));
   if (op === 'count') { var d0 = stockRead_(false); return { short: stockShort_(d0, stockMins_()).length }; }
   if (audit) throw new Error('검수용 코드는 읽기 전용입니다');
   var lk = LockService.getScriptLock(); lk.waitLock(10000);
   try {
     if (op === 'lead') { if (me !== ADMIN) throw new Error('간호 팀장 지정은 관리자(미스타전)만 할 수 있습니다'); P.setProperty('STOCK_LEAD', String(b.name || '').slice(0, 30)); lead = stockLead_(); canEdit = true; return pack(stockRead_(false)); }
+    if (op === 'log') { // 원본 시트 일자별 표의 그 날짜·품목 입고/출고 칸에 직접 쓴다(수식 칸은 건드리지 않음)
+      if (!stockCanLog_(me)) throw new Error('입고·출고 입력은 간호·피부팀만 할 수 있습니다');
+      var kp = String(b.key || '').split('|'); if (kp.length < 3) throw new Error('품목을 찾지 못했어요');
+      var id = P.getProperty('INVENTORY_CUR') || INVENTORY_START_ID, ss = SpreadsheetApp.openById(id), sh = ss.getSheetByName(kp[0] + '_' + kp[1]); if (!sh || !/^(간호|피부)$/.test(kp[0])) throw new Error('재고 분류를 찾지 못했어요');
+      var month = ss.getSheetByName('통합 요약').getRange('B4').getDisplayValue(), v = sh.getDataRange().getDisplayValues(), hi = -1, si = -1, row = -1;
+      for (var i = 5; i < v.length; i++) { if (hi < 0 && String(v[i][0]).trim() === '날짜') hi = i; if (hi >= 0 && /^계/.test(String(v[i][0]).trim())) { si = i; break; } }
+      var c = hi >= 0 ? v[hi].indexOf(kp.slice(2).join('|')) : -1; if (c < 0 || si < 0) throw new Error('원본 시트에서 이 품목의 일자별 칸을 찾지 못했어요');
+      for (var q = hi + 1; q < si; q++) if (stockDate_(v[q][0], month) === String(b.date)) { row = q; break; }
+      if (row < 0) throw new Error('이번 달 재고조사표에 없는 날짜예요 (' + month + ')');
+      var rg = sh.getRange(row + 1, c + 1, 1, 2), f = rg.getFormulas()[0], cur = rg.getDisplayValues()[0];
+      ['inQ', 'outQ'].forEach(function (k, j) {
+        if (b[k] === undefined) return; if (f[j]) throw new Error('수식 칸이라 대시보드에서 바꿀 수 없어요');
+        if (b.was && String(b.was[j] == null ? '' : b.was[j]).replace(/,/g, '') !== String(cur[j]).replace(/,/g, '').trim()) throw new Error('다른 사람이 먼저 바꿨어요. 새로고침 후 다시 입력해 주세요');
+        var x = b[k]; if (x !== '' && !(typeof x === 'number' && x >= 0 && x < 1e6)) throw new Error('수량은 0 이상의 숫자로 넣어 주세요');
+      });
+      ['inQ', 'outQ'].forEach(function (k, j) { if (b[k] !== undefined) sh.getRange(row + 1, c + 1 + j).setValue(b[k]); });
+      SpreadsheetApp.flush(); return pack(stockRead_(true));
+    }
     if (op === 'min') {
       if (!canEdit) throw new Error('부족 기준은 간호 팀장과 관리자만 바꿀 수 있습니다');
       var mins = stockMins_(), set = b.mins || {}, n = 0;
@@ -1280,7 +1303,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.13'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.14'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
