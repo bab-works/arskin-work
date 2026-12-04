@@ -12,13 +12,13 @@
   const S = {}; Object.keys(KINDS).forEach(k => { S[k] = { d: null, grid: {}, tab: '', err: '', busy: false, log: null, logOpen: false, at: 0 }; });
 
   async function load(kind, tab, fresh) {
-    const s = S[kind]; if (s.busy) return; s.busy = true; if (tab) s.tab = tab;
+    const s = S[kind]; if (s.busy) return; s.busy = true; if (tab) s.tab = tab; if (s.d) { s.loading = true; paint(kind); }
     try {
       const j = await call({ kind, op: 'load', tab: s.tab || '' }); s.d = j; s.err = ''; s.at = Date.now();
       if (j.grid) { s.grid[j.grid.name] = j.grid; s.tab = j.grid.name; }
       if (!fresh) s.jump = true;
-    } catch (e) { s.err = e.message; if (s.d) toast(e.message); }
-    s.busy = false; paint(kind);
+    } catch (e) { s.err = e.message; if (s.d) (window.toast.err || toast)(e.message); }
+    s.busy = false; s.loading = false; s.anim = true; paint(kind);
   }
 
   function paint(kind) {
@@ -30,12 +30,13 @@
       wireUpload(kind, host); return;
     }
     const g = s.grid[s.tab], nice = g && !s.raw ? niceHtml(kind, s, g, d.canEdit) : '', ow = host.querySelector('.xs-wrap'), keep = ow && ow.dataset.tab === s.tab ? [ow.scrollTop, ow.scrollLeft] : null;
-    host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">히스토리</button>' : ''}<button type="button" class="tc-refresh xs-dl">엑셀 내려받기</button><details class="xs-more"><summary class="tc-refresh" aria-label="더 보기">⋯</summary><div class="xs-menu"><button type="button" class="xs-reload">새로고침</button>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}${d.mgr ? '<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label>' : ''}</div></details></span></header>
+    host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">히스토리</button>' : ''}${d.mgr ? '<button type="button" class="tc-refresh xs-dl"><i class="xs-spin" aria-hidden="true"></i><span>엑셀 내려받기</span></button>' : ''}<details class="xs-more"><summary class="tc-refresh" aria-label="더 보기">⋯</summary><div class="xs-menu"><button type="button" class="xs-reload">${s.loading ? '불러오는 중…' : '새로고침'}</button>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}${d.mgr ? '<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label>' : ''}</div></details></span></header>
       ${s.logOpen ? `<section class="lv-panel lv-log xs-log"><h2>히스토리 <small>누가 언제 입력·수정했는지 · 최근 300건 · 관리자만</small></h2><div class="xs-log-body">${logHtml(s.log)}</div></section>` : ''}
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
         <button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
-        ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body">${nice}</div>`}
+        ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
         <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요. 원래 엑셀 칸에 그대로 저장돼요.' : '칸을 누르면 바로 입력돼요. 회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>`;
+    s.anim = false; host.querySelector('.xs-panel')?.classList.toggle('is-loading', !!s.loading);
     wire(kind, host); wireNice(kind, host);
     if (nice) { const mc = host.querySelector('.xn-months'), on = mc?.querySelector('[aria-selected=true]'); if (on) mc.scrollLeft = on.offsetLeft - mc.clientWidth / 2 + on.offsetWidth / 2;
       const w = host.querySelector('.xn-wrap'), td = w?.querySelector('thead th.tdy'); if (td && w.scrollWidth > w.clientWidth) w.scrollLeft = Math.max(0, td.offsetLeft - 120); }
@@ -80,14 +81,15 @@
 
   function wire(kind, host) {
     const s = S[kind];
-    host.querySelector('.xs-reload').onclick = () => { s.grid = {}; load(kind, s.tab, true); };
-    host.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { s.tab = b.dataset.tab; if (s.grid[s.tab]) { s.jump = true; paint(kind); } else { paint(kind); s.d && load(kind, s.tab); } });
-    host.querySelector('.xs-dl').onclick = async e => {
-      const b = e.currentTarget; b.disabled = true; b.textContent = '만드는 중…';
-      try { const j = await call({ kind, op: 'download' }), bin = atob(j.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = j.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4e3); toast('엑셀 파일을 내려받았어요'); }
-      catch (er) { toast(er.message); }
-      b.disabled = false; b.textContent = '엑셀 내려받기';
+    host.querySelector('.xs-reload').onclick = () => { host.querySelector('.xs-more')?.removeAttribute('open'); s.grid = { [s.tab]: s.grid[s.tab] }; load(kind, s.tab, true); };
+    host.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { s.tab = b.dataset.tab; if (s.grid[s.tab]) { s.jump = true; s.anim = true; paint(kind); } else { paint(kind); s.d && load(kind, s.tab); } });
+    const dl = host.querySelector('.xs-dl'); if (dl) dl.onclick = async e => {
+      const b = e.currentTarget; if (b.classList.contains('is-busy')) return; b.classList.add('is-busy'); b.querySelector('span').textContent = '만드는 중…';
+      const bz = window.toast.busy ? window.toast.busy('엑셀 파일을 만드는 중이에요…') : null;
+      try { const j = await call({ kind, op: 'download' }); bz?.update('내려받는 중…'); const bin = atob(j.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = j.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4e3); bz ? bz.done(`${j.name} 내려받았어요`) : toast('엑셀 파일을 내려받았어요'); }
+      catch (er) { bz ? bz.fail(er.message) : toast(er.message); }
+      b.classList.remove('is-busy'); b.querySelector('span').textContent = '엑셀 내려받기';
     };
     const lb = host.querySelector('.xs-logbtn'); if (lb) lb.onclick = async () => { s.logOpen = !s.logOpen; if (s.logOpen) { s.log = null; paint(kind); try { s.log = (await call({ kind, op: 'log' })).log; } catch (er) { toast(er.message); s.log = []; } } paint(kind); };
     wireUpload(kind, host);
@@ -119,10 +121,10 @@
     host.querySelectorAll('input[type=file]').forEach(fi => fi.onchange = async () => {
       const f = fi.files[0]; if (!f) return;
       if (S[kind].d?.ready && !(await window.ask(`지금 화면의 양식이 「${f.name}」 내용으로 바뀌어요. 지금까지 시트는 구글 드라이브에 그대로 남아요.`, { title: '엑셀 양식을 다시 올릴까요?', ok: '올리기' }))) { fi.value = ''; return; }
-      toast('올리는 중이에요. 잠시만 기다려 주세요');
+      const bz = window.toast.busy ? window.toast.busy('엑셀을 올려 구글 시트로 바꾸는 중이에요…') : (toast('올리는 중이에요'), null);
       try { const b64 = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(',')[1]); rd.onerror = no; rd.readAsDataURL(f); });
-        const j = await call({ kind, op: 'import', b64 }); const s = S[kind]; s.d = j; s.grid = {}; if (j.grid) { s.grid[j.grid.name] = j.grid; s.tab = j.grid.name; } s.jump = true; toast('양식을 올렸어요'); paint(kind); }
-      catch (er) { toast(er.message); }
+        const j = await call({ kind, op: 'import', b64 }); const s = S[kind]; s.d = j; s.grid = {}; if (j.grid) { s.grid[j.grid.name] = j.grid; s.tab = j.grid.name; } s.jump = true; bz ? bz.done('양식을 올렸어요') : toast('양식을 올렸어요'); paint(kind); }
+      catch (er) { bz ? bz.fail(er.message) : toast(er.message); }
       fi.value = '';
     });
   }
@@ -206,9 +208,16 @@
     const in0 = pop.querySelector('input'); in0.focus(); in0.select();
     const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); }, out = e => { if (!pop.contains(e.target)) close(); };
     setTimeout(() => document.addEventListener('mousedown', out, true));
-    const save = async vals => { close(); for (let i = 0; i < fields.length; i++) { const f = fields[i], v = vals[i].trim(); if (v === String(f.was).trim()) continue; if (f.num && v && !isFinite(+v)) { toast('숫자로 넣어 주세요'); continue; }
-      try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.conflict) { toast(j.msg); if (j.grid) s.grid[s.tab] = j.grid; } else { if (j.grid) s.grid[s.tab] = j.grid; toast(`${f.title} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); } } catch (er) { toast(er.message); } }
-      if (s.logOpen) { s.log = null; call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {}); } paint(kind); };
+    const save = async vals => { close(); const ch = fields.filter((f, i) => vals[i].trim() !== String(f.was).trim()); if (!ch.length) return;
+      anchor.classList.add('xn-saving'); if (fields.length === 1 && anchor.classList.contains('xn-e')) { const v = vals[0].trim(); anchor.innerHTML = v ? kind === 'overtime' ? `<span class="xn-n">${esc(v)}</span>` : `<span class="xn-chip ${chipCls(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''; } const bz = window.toast.busy ? window.toast.busy('저장하는 중…') : null; let ok = 0, bad = '';
+      for (let i = 0; i < fields.length; i++) { const f = fields[i], v = vals[i].trim(); if (v === String(f.was).trim()) continue; if (f.num && v && !isFinite(+v)) { bad = '숫자로 넣어 주세요'; continue; }
+        try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.grid) s.grid[s.tab] = j.grid; if (j.conflict) bad = j.msg; else ok++; } catch (er) { bad = er.message; } }
+      if (ok && kind === 'offsheet') window.dispatchEvent(new Event('offchange'));
+      if (bad) bz ? bz.fail(bad) : toast(bad); else bz ? bz.done(`${fields[0].title} 저장했어요`) : toast('저장했어요');
+      if (s.logOpen) { s.log = null; call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {}); }
+      const r0 = anchor.dataset.r ?? anchor.dataset.lr, c0 = anchor.dataset.c; paint(kind);
+      const host = document.getElementById(KINDS[kind].host), cell = host?.querySelector(`td[data-c="${c0}"][data-r="${r0}"], td[data-c="${c0}"][data-lr="${r0}"]`);
+      if (cell) { cell.classList.add(bad ? 'xn-shake' : 'xn-flash'); setTimeout(() => cell.classList.remove('xn-shake', 'xn-flash'), 1200); } };
     pop.onsubmit = e => { e.preventDefault(); save(fields.map((_, i) => pop.querySelector(`[name=f${i}]`).value)); };
     pop.querySelector('[data-x]').onclick = close; pop.onkeydown = e => { if (e.key === 'Escape') close(); };
     pop.querySelector('[data-clear]').onclick = () => save(fields.map(() => ''));
@@ -216,7 +225,7 @@
   }
   function wireNice(kind, host) {
     const s = S[kind], g = s.grid[s.tab]; if (!g) return;
-    host.querySelectorAll('[data-blk]').forEach(b => b.onclick = () => { s.blk = +b.dataset.blk; s.blkTab = s.tab; paint(kind); });
+    host.querySelectorAll('[data-blk]').forEach(b => b.onclick = () => { s.blk = +b.dataset.blk; s.blkTab = s.tab; s.anim = true; paint(kind); });
     const wrap = host.querySelector('.xn-body'); if (!wrap || !s.d.canEdit) return; const seen = {}; blocks(g).forEach(b => b.people.forEach(p => b.dc.forEach(c => { const v = String(g.v[p.r][c] || '').trim(); if (v && v.length <= 6 && !/^-?[\d.]+$/.test(v)) seen[v] = (seen[v] || 0) + 1; })));
     const opts = kind === 'offsheet' ? [...new Set(['OFF', '대휴', 'Half', '연차', ...Object.keys(seen).sort((a, b) => seen[b] - seen[a])])].slice(0, 10) : [];
     wrap.onclick = e => {
@@ -228,6 +237,7 @@
     };
   }
 
+  addEventListener('leavechange', () => { S.offsheet.at = 0; S.offsheet.grid = {}; }); // 연월차 캘린더에서 바꾸면 오프표도 다시 불러오기
   window.SheetHub = {
     reload(kind) { const s = S[kind]; return load(kind, s.tab, true); },
     open(kind) { paint(kind); const s = S[kind]; if (!s.d || Date.now() - s.at > 6e4) load(kind, s.tab); else s.jump = false; },
