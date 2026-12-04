@@ -1744,6 +1744,13 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 }
 @media(max-width:900px) and (prefers-reduced-motion:reduce){.sidebar,.drawer-dim{transition:none}}
 
+/* 마케팅 캘린더 일정 알림 켜고 끄기 (개인별) */
+.sc-hd-r{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sc-alarm{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:7px 12px;border-radius:10px;background:var(--grey100);color:var(--blue-text);position:relative}
+.sc-alarm.off{color:var(--text-2)}
+.sc-ev .mute{position:absolute;top:-6px;right:-5px;width:16px;height:16px;display:grid;place-items:center;border-radius:50%;background:var(--card);box-shadow:0 0 0 1px var(--grey100),0 1px 2px rgba(0,0,0,.08);color:var(--text-2);z-index:1}
+.sc-ev .rep~.mute{right:13px}
+.be-alarm input{accent-color:var(--blue-dark)}
 /* 타임라인 일정 알림 켜고 끄기 */
 .tl-acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .tl-allbell{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line,#e5e8eb);background:var(--card,#fff);color:var(--blue-dark,#1b64da);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
