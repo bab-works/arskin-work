@@ -6,8 +6,8 @@
   const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'xsheet', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
   const colName = c => { let s = ''; c++; while (c) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = (c - m - 1) / 26; } return s; };
   const KINDS = {
-    overtime: { title: '오버타임', host: 'overtimeHub', sub: '원래 엑셀 양식 그대로 · 마케팅팀 외 전 직원 보기 · 수정은 차가영 실장님만', ro: '보기 전용이에요. 수정은 차가영 실장님만 할 수 있어요.' },
-    offsheet: { title: '오프표 · 연차', host: 'offsheetHub', sub: '원래 엑셀 양식 그대로 · 모든 직원이 칸을 눌러 입력해요 · 누가 언제 바꿨는지는 관리자가 기록에서 봐요', ro: '' },
+    overtime: { title: '오버타임', host: 'overtimeHub', sub: '월별 초과 근무(분) · 수정은 차가영 실장님만', ro: '보기 전용이에요. 수정은 차가영 실장님만 할 수 있어요.' },
+    offsheet: { title: '오프표 · 연차', host: 'offsheetHub', sub: '월별 휴무 · 누구나 칸을 눌러 입력해요', ro: '' },
   };
   const S = {}; Object.keys(KINDS).forEach(k => { S[k] = { d: null, grid: {}, tab: '', err: '', busy: false, log: null, logOpen: false, at: 0 }; });
 
@@ -29,13 +29,17 @@
       host.innerHTML = head + `</header><section class="lv-panel xs-empty">${d.mgr ? `<h2>처음 한 번, 원래 엑셀 파일을 올려 주세요</h2><p class="muted">올린 파일이 구글 시트로 바뀌어 저장되고, 이 화면에 같은 모양으로 보여요. 직원 정보가 있어 서버(구글 시트)에만 두고 공개 저장소에는 남기지 않아요.</p><label class="primary xs-up">엑셀 파일 고르기<input type="file" accept=".xlsx,.xls" hidden></label>` : '<p class="muted">관리자가 양식을 올리면 여기서 볼 수 있어요.</p>'}</section>`;
       wireUpload(kind, host); return;
     }
-    const g = s.grid[s.tab], ow = host.querySelector('.xs-wrap'), keep = ow && ow.dataset.tab === s.tab ? [ow.scrollTop, ow.scrollLeft] : null;
-    host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">입력·수정 기록</button>' : ''}<button type="button" class="tc-refresh xs-dl">엑셀 내려받기</button><button type="button" class="tc-refresh xs-reload">새로고침</button>${d.mgr ? `<details class="xs-more"><summary class="tc-refresh" aria-label="관리 메뉴">⋯</summary><div class="xs-menu">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label></div></details>` : ''}</span></header>
-      ${s.logOpen ? `<section class="lv-panel lv-log xs-log"><h2>입력·수정 기록 <small>최근 300건 · 관리자만</small></h2><div class="xs-log-body">${logHtml(s.log)}</div></section>` : ''}
-      <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(t)}</button>`).join('')}</div>
-        <p class="muted xs-note">${d.canEdit ? '칸을 누르면 바로 입력돼요. 회색 합계 칸은 자동 계산이에요. Enter 저장 · Esc 취소' : esc(K.ro)}</p></div>
-        <div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div></section>`;
-    wire(kind, host);
+    const g = s.grid[s.tab], nice = g && !s.raw ? niceHtml(kind, s, g, d.canEdit) : '', ow = host.querySelector('.xs-wrap'), keep = ow && ow.dataset.tab === s.tab ? [ow.scrollTop, ow.scrollLeft] : null;
+    host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">히스토리</button>' : ''}<button type="button" class="tc-refresh xs-dl">엑셀 내려받기</button><details class="xs-more"><summary class="tc-refresh" aria-label="더 보기">⋯</summary><div class="xs-menu"><button type="button" class="xs-reload">새로고침</button>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}${d.mgr ? '<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label>' : ''}</div></details></span></header>
+      ${s.logOpen ? `<section class="lv-panel lv-log xs-log"><h2>히스토리 <small>누가 언제 입력·수정했는지 · 최근 300건 · 관리자만</small></h2><div class="xs-log-body">${logHtml(s.log)}</div></section>` : ''}
+      <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
+        <button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
+        ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body">${nice}</div>`}
+        <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요. 원래 엑셀 칸에 그대로 저장돼요.' : '칸을 누르면 바로 입력돼요. 회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>`;
+    wire(kind, host); wireNice(kind, host);
+    if (nice) { const mc = host.querySelector('.xn-months'), on = mc?.querySelector('[aria-selected=true]'); if (on) mc.scrollLeft = on.offsetLeft - mc.clientWidth / 2 + on.offsetWidth / 2;
+      const w = host.querySelector('.xn-wrap'), td = w?.querySelector('thead th.tdy'); if (td && w.scrollWidth > w.clientWidth) w.scrollLeft = Math.max(0, td.offsetLeft - 120); }
+    const rb = host.querySelector('.xn-raw'); if (rb) rb.onclick = () => { s.raw = !s.raw; s.jump = true; paint(kind); };
     if (keep && !s.jump) { const w = host.querySelector('.xs-wrap'); w.scrollTop = keep[0]; w.scrollLeft = keep[1]; }
     if (g && s.jump) { s.jump = false; jumpToMonth(host, g); }
   }
@@ -88,7 +92,7 @@
     const lb = host.querySelector('.xs-logbtn'); if (lb) lb.onclick = async () => { s.logOpen = !s.logOpen; if (s.logOpen) { s.log = null; paint(kind); try { s.log = (await call({ kind, op: 'log' })).log; } catch (er) { toast(er.message); s.log = []; } } paint(kind); };
     wireUpload(kind, host);
     const g = s.grid[s.tab]; if (!g || !s.d.canEdit) return;
-    const wrap = host.querySelector('.xs-wrap'), opts = suggest(g);
+    const wrap = host.querySelector('.xs-wrap'), opts = suggest(g); if (!wrap) return;
     wrap.onclick = e => { const td = e.target.closest('td.xs-e'); if (!td || td.querySelector('input')) return; edit(kind, td, g, opts); };
   }
   function edit(kind, td, g, opts) {
@@ -121,6 +125,107 @@
       catch (er) { toast(er.message); }
       fi.value = '';
     });
+  }
+
+  // ---------- 보기 좋은 화면: 엑셀 블록을 읽어 월별 표·연차 현황으로 (입력은 원래 칸에 그대로) ----------
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const todayK = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+  function blocks(g) {
+    if (g._b) return g._b; const out = [], yTab = +((g.name.match(/20\d\d/) || [])[0] || 0);
+    for (let r = 0; r < g.rows; r++) {
+      const row = g.v[r], days = {}; let mo = 0, sumC = -1, n = 0;
+      row.forEach((v, c) => { v = String(v).trim(); let m; if ((m = v.match(/^(\d{1,2})\/(\d{1,2})$/))) { days[c] = +m[2]; mo = mo || +m[1]; n++; } else if (/^\d{1,2}$/.test(v) && +v >= 1 && +v <= 31) { days[c] = +v; n++; } else if (v === '합계') sumC = c; });
+      if (n < 20) continue;
+      const cols = Object.keys(days).map(Number).sort((a, b) => a - b); if (days[cols[0]] !== 1) continue;
+      const fc = cols[0], label = row.slice(0, fc).map(x => String(x).trim()).find(Boolean) || '', mm = label.match(/(\d{1,2})\s*월/); if (mm) mo = +mm[1]; if (!mo) continue;
+      const y = +((label.match(/20\d\d/) || [])[0] || yTab || todayK().slice(0, 4)), dim = new Date(y, mo, 0).getDate();
+      const dc = []; cols.forEach(c => { if (days[c] === dc.length + 1 && days[c] <= dim) dc.push(c); });
+      const end = Math.max(sumC, dc[dc.length - 1]), b = { r, y, mo, dc, sumC, fc, people: [], notes: [] };
+      for (let rr = r + 1; rr < g.rows; rr++) {
+        const v = g.v[rr], name = v.slice(0, fc).map(x => String(x).trim()).find(Boolean) || '';
+        if (!name) { const t = v.map(x => String(x).trim()).filter(Boolean); if (t.length && rr === r + 1) continue; break; }
+        if (/^비고/.test(name)) { const t = v.map(x => String(x).trim()).filter(Boolean).join(' ').replace(/^비고\s*:?\s*/, ''); if (t) b.notes.push(t); continue; }
+        b.people.push({ r: rr, name, sum: sumC >= 0 ? String(v[sumC]).trim() : '', memo: v.slice(end + 1).map(x => String(x).trim()).filter(Boolean).join(' ') });
+      }
+      if (b.people.length) out.push(b);
+    }
+    return (g._b = out);
+  }
+  function leaveSecs(g) {
+    if (g._l) return g._l; const out = [];
+    const hr = g.v.findIndex(row => row.some(v => String(v).trim() === '이름') && row.some(v => /남은/.test(v))); if (hr < 0) return (g._l = out);
+    const row = g.v[hr], ncs = row.map((v, c) => String(v).trim() === '이름' ? c : -1).filter(c => c >= 0);
+    ncs.forEach((nc, i) => {
+      const lim = ncs[i + 1] ?? g.cols, h = {}; for (let c = nc; c < lim; c++) { const t = String(row[c]).trim(); if (t) h[t] = c; }
+      const months = []; for (let m = 1; m <= 12; m++) if (h[m + '월'] != null) months.push(h[m + '월']);
+      const left = Object.keys(h).find(k => /남은/.test(k)), acc = Object.keys(h).find(k => /누적/.test(k)), hired = Object.keys(h).find(k => /입사/.test(k));
+      const title = (g.v[hr - 1] || []).slice(Math.max(0, nc - 2), nc + 3).map(x => String(x).trim()).find(Boolean) || (left || '').replace('남은', '').trim();
+      const sec = { title, nc, months, carry: h['이월'], left: h[left], acc: h[acc], hired: h[hired], kind: (left || '').replace('남은', '').trim() || '연차', people: [] };
+      const memoTo = (ncs[i + 1] ?? g.cols) - 2;
+      for (let r = hr + 1; r < g.rows; r++) { const nm = String(g.v[r][nc] || '').trim(); if (!nm) continue; if (/^[*※]/.test(nm) || /미만|근로/.test(nm)) break; sec.people.push({ r, name: nm, memo: g.v[r].slice((sec.acc ?? nc) + 1, Math.max((sec.acc ?? nc) + 1, memoTo + 1)).map(x => String(x).trim()).filter(Boolean).join(' ') }); }
+      if (sec.people.length && months.length) out.push(sec);
+    });
+    return (g._l = out);
+  }
+  const chipCls = v => /^off$/i.test(v) ? 'off' : /대휴/.test(v) ? 'sub' : /half|반차/i.test(v) ? 'half' : /연차|월차/.test(v) ? 'leave' : /출근|입사/.test(v) ? 'in' : /퇴사/.test(v) ? 'out' : 'etc';
+  const mins = v => { const n = +String(v).replace(/,/g, ''); if (!v || !isFinite(n)) return ''; const a = Math.abs(n), h = Math.floor(a / 60), m = a % 60; return (n < 0 ? '−' : '') + (h ? `${h}시간${m ? ' ' + m + '분' : ''}` : `${m}분`); };
+  function pickBlock(s, bs) { const key = s.tab + '|' + s.mo; let b = bs.find(x => x.r === s.blk && s.blkTab === s.tab); if (!b) { const t = todayK(), cur = bs.find(x => x.y === +t.slice(0, 4) && x.mo === +t.slice(5, 7)); b = cur || bs[bs.length - 1]; s.blk = b.r; s.blkTab = s.tab; } return b; }
+  function niceHtml(kind, s, g, canEdit) {
+    if (/연차|대휴/.test(g.name) || (!blocks(g).length && leaveSecs(g).length)) { const ls = leaveSecs(g); if (ls.length) return leaveHtml(g, ls, canEdit); }
+    const bs = blocks(g); if (!bs.length) return '';
+    const b = pickBlock(s, bs), t = todayK(), ot = kind === 'overtime';
+    const days = b.dc.map((c, i) => { const d = `${b.y}-${String(b.mo).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`, wd = new Date(b.y, b.mo - 1, i + 1).getDay(); return { c, i: i + 1, wd, today: d === t }; });
+    const head = `<div class="xn-months" role="tablist" aria-label="월">${bs.map(x => `<button type="button" role="tab" data-blk="${x.r}" aria-selected="${x.r === b.r}">${x.mo}월</button>`).join('')}</div>`;
+    let summary = '';
+    if (ot) { const tot = b.people.reduce((a, p) => a + (+p.sum || 0), 0); summary = `<div class="xn-cards">${b.people.filter(p => +p.sum).sort((a, c) => (+c.sum) - (+a.sum)).map(p => `<div class="xn-card"><span>${esc(p.name)}</span><b class="${+p.sum < 0 ? 'neg' : ''}">${mins(p.sum)}</b>${Math.abs(+p.sum) >= 60 ? `<small>${esc(p.sum)}분</small>` : ''}</div>`).join('') || '<p class="muted">이번 달 기록이 아직 없어요</p>'}</div><p class="xn-total muted">${b.mo}월 합계 <b>${mins(tot) || '0분'}</b> · 숫자는 분 단위예요</p>`; }
+    const kinds = ['off', 'sub', 'half', 'leave'], KL = { off: 'OFF', sub: '대휴', half: 'Half', leave: '연차' };
+    const rows = b.people.map(p => {
+      const cnt = {}; let cells = '';
+      days.forEach(d => { const v = String(g.v[p.r][d.c] ?? '').trim(), k = v ? chipCls(v) : ''; if (k) cnt[k] = (cnt[k] || 0) + 1; const f = g.f.includes(p.r + ',' + d.c);
+        cells += `<td class="${d.wd === 0 ? 'sun' : d.wd === 6 ? 'sat' : ''}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}" data-r="${p.r}" data-c="${d.c}">${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''}</td>`; });
+      const side = ot ? `<td class="xn-sum${+p.sum < 0 ? ' neg' : ''}">${p.sum && p.sum !== '0' ? esc(p.sum) : '<span class="muted">-</span>'}</td>` : `<td class="xn-cnt">${kinds.filter(k => cnt[k]).map(k => `<i class="${k}">${KL[k]} ${cnt[k]}</i>`).join('') || '<span class="muted">-</span>'}</td>`;
+      return `<tr><th scope="row"><span>${esc(p.name)}</span>${p.memo ? `<small title="${esc(p.memo)}">${esc(p.memo)}</small>` : ''}</th>${cells}${side}</tr>`; }).join('');
+    const legend = ot ? '' : `<div class="xn-legend">${['OFF', '대휴', 'Half', '연차', '출근', '퇴사'].map(v => `<span class="xn-chip ${chipCls(v)}">${v}</span>`).join('')}</div>`;
+    return `<div class="xn-bar">${head}${legend}</div>${summary}<div class="xn-wrap"><table class="xn-tbl${ot ? ' ot' : ''}"><thead><tr><th scope="col" class="xn-name">${b.y}.${b.mo}월</th>${days.map(d => `<th scope="col" class="${d.wd === 0 ? 'sun' : d.wd === 6 ? 'sat' : ''}${d.today ? ' tdy' : ''}"><b>${d.i}</b><small>${WD[d.wd]}</small></th>`).join('')}<th scope="col" class="xn-side">${ot ? '합계(분)' : '이번 달'}</th></tr></thead><tbody>${rows}</tbody></table></div>${b.notes.length ? `<ul class="xn-notes">${b.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
+  }
+  function leaveHtml(g, secs, canEdit) {
+    return secs.map(sec => `<section class="xn-lsec"><h3>${esc(sec.title)}</h3><div class="xn-wrap"><table class="xn-tbl xn-ltbl"><thead><tr><th scope="col" class="xn-name">이름</th>${sec.hired != null ? '<th scope="col">입사</th>' : ''}${sec.carry != null ? '<th scope="col">이월</th>' : ''}${sec.months.map((c, i) => `<th scope="col"><b>${i + 1}월</b></th>`).join('')}<th scope="col" class="xn-side">남은 ${esc(sec.kind)}</th><th scope="col" class="xn-side">누적 사용</th></tr></thead><tbody>
+      ${sec.people.map(p => { const v = (r, c) => c == null ? '' : String((g.v[r] || [])[c] ?? '').trim(), ed = c => canEdit && c != null && !g.f.includes(p.r + ',' + c) && !g.f.includes((p.r + 1) + ',' + c);
+        return `<tr><th scope="row"><span>${esc(p.name)}</span>${p.memo ? `<small title="${esc(p.memo)}">${esc(p.memo)}</small>` : ''}</th>${sec.hired != null ? `<td class="xn-hire">${esc(v(p.r, sec.hired))}</td>` : ''}${sec.carry != null ? `<td class="${ed(sec.carry) ? 'xn-e2' : ''}" data-lr="${p.r}" data-c="${sec.carry}">${cellL(v(p.r, sec.carry), v(p.r + 1, sec.carry))}</td>` : ''}
+          ${sec.months.map((c, i) => `<td class="${ed(c) ? 'xn-e2' : ''}" data-lr="${p.r}" data-c="${c}" data-m="${i + 1}월">${cellL(v(p.r, c), v(p.r + 1, c))}</td>`).join('')}<td class="xn-side xn-left">${esc(v(p.r, sec.left))}</td><td class="xn-side">${esc(v(p.r, sec.acc))}</td></tr>`; }).join('')}</tbody></table></div></section>`).join('') + '<p class="muted xn-lnote">칸 위 작은 회색 숫자 = 발생, 아래 숫자 = 사용. 남은·누적은 자동 계산이에요.</p>';
+  }
+  const cellL = (gr, us) => gr || us ? `<small class="xn-gr">${gr ? '+' + esc(gr) : ''}</small><b class="xn-us">${esc(us) || ''}</b>` : '';
+  // 입력 팝업: 원래 칸(r,c)에 그대로 저장
+  function popEdit(kind, anchor, fields, opts) {
+    document.querySelector('.xn-pop')?.remove(); const s = S[kind], g = s.grid[s.tab];
+    const pop = document.createElement('form'); pop.className = 'xn-pop'; pop.setAttribute('role', 'dialog');
+    pop.innerHTML = `<b>${esc(fields[0].title)}</b>${fields.map((f, i) => `<label>${fields.length > 1 ? `<span>${esc(f.label)}</span>` : ''}<input name="f${i}" value="${esc(f.was)}" ${f.num ? 'inputmode="decimal"' : ''} maxlength="40" placeholder="${f.num ? '숫자' : '직접 입력'}" aria-label="${esc(f.label || f.title)}"></label>`).join('')}
+      ${opts.length ? `<div class="xn-opts">${opts.map(o => `<button type="button" data-o="${esc(o)}" class="xn-chip ${chipCls(o)}">${esc(o)}</button>`).join('')}</div>` : ''}<div class="xn-acts"><button type="button" data-clear>지우기</button><span></span><button type="button" data-x>취소</button><button class="primary">저장</button></div>`;
+    document.body.append(pop); const rc = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, rc.left + rc.width / 2 - pw / 2)) + 'px'; pop.style.top = (rc.bottom + ph + 8 > innerHeight ? Math.max(8, rc.top - ph - 6) : rc.bottom + 6) + 'px';
+    const in0 = pop.querySelector('input'); in0.focus(); in0.select();
+    const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); }, out = e => { if (!pop.contains(e.target)) close(); };
+    setTimeout(() => document.addEventListener('mousedown', out, true));
+    const save = async vals => { close(); for (let i = 0; i < fields.length; i++) { const f = fields[i], v = vals[i].trim(); if (v === String(f.was).trim()) continue; if (f.num && v && !isFinite(+v)) { toast('숫자로 넣어 주세요'); continue; }
+      try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.conflict) { toast(j.msg); if (j.grid) s.grid[s.tab] = j.grid; } else { if (j.grid) s.grid[s.tab] = j.grid; toast(`${f.title} 저장했어요`); } } catch (er) { toast(er.message); } }
+      if (s.logOpen) { s.log = null; call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {}); } paint(kind); };
+    pop.onsubmit = e => { e.preventDefault(); save(fields.map((_, i) => pop.querySelector(`[name=f${i}]`).value)); };
+    pop.querySelector('[data-x]').onclick = close; pop.onkeydown = e => { if (e.key === 'Escape') close(); };
+    pop.querySelector('[data-clear]').onclick = () => save(fields.map(() => ''));
+    pop.querySelectorAll('[data-o]').forEach(b => b.onclick = () => save([b.dataset.o]));
+  }
+  function wireNice(kind, host) {
+    const s = S[kind], g = s.grid[s.tab]; if (!g) return;
+    host.querySelectorAll('[data-blk]').forEach(b => b.onclick = () => { s.blk = +b.dataset.blk; s.blkTab = s.tab; paint(kind); });
+    const wrap = host.querySelector('.xn-body'); if (!wrap || !s.d.canEdit) return; const seen = {}; blocks(g).forEach(b => b.people.forEach(p => b.dc.forEach(c => { const v = String(g.v[p.r][c] || '').trim(); if (v && v.length <= 6 && !/^-?[\d.]+$/.test(v)) seen[v] = (seen[v] || 0) + 1; })));
+    const opts = kind === 'offsheet' ? [...new Set(['OFF', '대휴', 'Half', '연차', ...Object.keys(seen).sort((a, b) => seen[b] - seen[a])])].slice(0, 10) : [];
+    wrap.onclick = e => {
+      const td = e.target.closest('td.xn-e, td.xn-e2'); if (!td) return; const c = +td.dataset.c;
+      if (td.classList.contains('xn-e')) { const r = +td.dataset.r, b = blocks(g).find(x => x.r === s.blk) || {}, day = (b.dc || []).indexOf(c) + 1, nm = (b.people || []).find(p => p.r === r)?.name || '';
+        popEdit(kind, td, [{ r, c, was: g.v[r][c], title: `${b.mo}/${day} ${nm}`, label: '', num: kind === 'overtime' }], opts); }
+      else { const r = +td.dataset.lr, nm = String(g.v[r][leaveSecs(g).find(x => x.people.some(p => p.r === r))?.nc] || ''), m = td.dataset.m || '이월';
+        popEdit(kind, td, [{ r: r + 1, c, was: g.v[r + 1][c], title: `${nm} ${m}`, label: '사용', num: true }, { r, c, was: g.v[r][c], title: `${nm} ${m}`, label: '발생', num: true }], []); }
+    };
   }
 
   window.SheetHub = {
