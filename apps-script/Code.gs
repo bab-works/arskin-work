@@ -148,7 +148,8 @@ function doPost_(e) {
   if (body.action === 'reelsReject') { try { return json({ ok: reelsShot_(body.row, '기각') }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsShot') { try { return json({ ok: reelsShot_(body.row, body.undo ? '' : undefined) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'leaveLog') { try { return json({ log: leaveLogList_(memberFor_(body.code)) }); } catch (err) { return json({ error: err.message }); } }
-  if (body.action === 'leaveAdd' || body.action === 'leaveDelete') { try { return json({ leaves: leaveEdit_(body, memberFor_(body.code)) }); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'leaveSync') { try { return json(leaveSync_(memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'leaveAdd' || body.action === 'leaveDelete') { try { var lv = leaveEdit_(body, memberFor_(body.code)); return json({ leaves: lv, note: LEAVE_NOTE_ }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'tagDelete' || body.action === 'tagRestore') { try { tagTrash_(body.action, String(body.tag || ''), memberFor_(body.code)); return json({ tags: tagList_(), deletedTags: tagTrashList_() }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'tagSave') { try { return json({ tags: tagSave_(body) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'nudgeAck') { try { if (memberFor_(body.code) !== DIRECTOR) throw new Error('원장님만 확인할 수 있습니다'); return json({ n: nudgeAck_(body.at) }); } catch (err) { return json({ error: err.message }); } }
@@ -1190,37 +1191,72 @@ function leaveList_() {
   var off = []; try { off = offLeaves_(); } catch (e) {}
   return own.concat(off.filter(function (l) { return !seen[l.who + '|' + l.date]; })); // 같은 날 직접 등록한 게 있으면 그걸 우선
 }
-// 오프표(연차) 시트의 「연차」·「Half/반차」 칸을 연월차 캘린더에 함께 보여 준다(읽기 전용, 고칠 때는 오프표에서). 올해·작년 탭, 10분 캐시
-function offLeaves_() {
-  var id = xsId_('offsheet'); if (!id) return [];
-  var C = CacheService.getScriptCache(), hit = C.get('offLeaves'); if (hit) return JSON.parse(hit);
-  var ss = SpreadsheetApp.openById(id), y = +todayKst_().slice(0, 4), out = [];
+// 오프표(연차) ↔ 연월차 캘린더 쌍방 연동. 오프표의 「연차」·「Half/반차」 칸은 캘린더에 보이고, 캘린더에서 등록·취소하면 오프표 칸에도 쓰고 지운다. 오프표가 누적 원본
+var OFF_LEAVE_RE = /연차|월차|반차|^half$/i;
+function offKind_(val) { val = String(val || '').trim(); return /연차|월차/.test(val) ? '연차' : /^half$|반차/i.test(val) ? (/오후/.test(val) ? '오후 반차' : /오전/.test(val) ? '오전 반차' : '반차') : ''; }
+// 오프표 한 탭의 월 블록 칸을 하나씩 넘겨준다: fn({ date, rr, c, name, val }) — rr·c 는 0부터
+function offScan_(v, ty, fn) {
+  var lr = v.length, lc = lr ? v[0].length : 0;
+  for (var r = 0; r < lr; r++) {
+    var dc = [], fc = -1;
+    for (var c = 0; c < lc; c++) { var t = String(v[r][c]).trim(); if (/^\d{1,2}$/.test(t) && +t === dc.length + 1) { if (fc < 0) fc = c; dc.push(c); } }
+    if (dc.length < 28) continue;
+    var label = v[r].slice(0, fc).map(function (x) { return String(x).trim(); }).filter(String)[0] || '', mm = label.match(/(\d{1,2})\s*월/); if (!mm) continue;
+    var yy = +((label.match(/20\d\d/) || [])[0] || ty), mo = +mm[1], dim = new Date(yy, mo, 0).getDate();
+    for (var rr = r + 1; rr < lr; rr++) {
+      // 이름 칸: 앞에 '구분' 칸(연차·Half 등)이 있어도 건너뛰고, '장혜린 연차'처럼 붙어 온 종류도 뗀다
+      var lefts = v[rr].slice(0, fc).map(function (x) { return String(x).trim(); }).filter(function (x) { return x && !/^(연차|월차|반차|오전|오후|half|대휴|off)$/i.test(x); });
+      var name = (lefts[0] || '').replace(/\s*(연차|월차|반차|휴가)$/, '').trim();
+      if (!name) break; if (/^비고/.test(name)) continue;
+      for (var i = 0; i < dc.length && i < dim; i++) fn({ date: yy + '-' + ('0' + mo).slice(-2) + '-' + ('0' + (i + 1)).slice(-2), rr: rr, c: dc[i], name: name, val: String(v[rr][dc[i]]).trim() });
+    }
+  }
+}
+function offTabs_(ss, fn) {
+  var y = +todayKst_().slice(0, 4);
   ss.getSheets().forEach(function (sh) {
     var ty = +(sh.getName().match(/^(20\d\d)$/) || [])[1]; if (!ty || ty < y - 1 || ty > y + 1) return;
     var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80); if (lr < 2 || lc < 3) return;
-    var v = sh.getRange(1, 1, lr, lc).getDisplayValues();
-    for (var r = 0; r < lr; r++) {
-      var dc = [], fc = -1;
-      for (var c = 0; c < lc; c++) { var t = String(v[r][c]).trim(); if (/^\d{1,2}$/.test(t) && +t === dc.length + 1) { if (fc < 0) fc = c; dc.push(c); } }
-      if (dc.length < 28) continue;
-      var label = v[r].slice(0, fc).map(function (x) { return String(x).trim(); }).filter(String)[0] || '', mm = label.match(/(\d{1,2})\s*월/); if (!mm) continue;
-      var yy = +((label.match(/20\d\d/) || [])[0] || ty), mo = +mm[1], dim = new Date(yy, mo, 0).getDate();
-      for (var rr = r + 1; rr < lr; rr++) {
-        // 이름 칸: 앞에 '구분' 칸(연차·Half 등)이 있어도 건너뛰고, '장혜린 연차'처럼 붙어 온 종류도 뗀다
-        var lefts = v[rr].slice(0, fc).map(function (x) { return String(x).trim(); }).filter(function (x) { return x && !/^(연차|월차|반차|오전|오후|half|대휴|off)$/i.test(x); });
-        var name = (lefts[0] || '').replace(/\s*(연차|월차|반차|휴가)$/, '').trim();
-        if (!name) break; if (/^비고/.test(name)) continue;
-        for (var i = 0; i < dc.length && i < dim; i++) {
-          var val = String(v[rr][dc[i]]).trim(), kind = /연차|월차/.test(val) ? '연차' : /^half$|반차/i.test(val) ? (/오후/.test(val) ? '오후 반차' : /오전/.test(val) ? '오전 반차' : '반차') : '';
-          if (!kind) continue;
-          var d = yy + '-' + ('0' + mo).slice(-2) + '-' + ('0' + (i + 1)).slice(-2);
-          out.push({ id: 'X' + d.replace(/-/g, '') + '-' + rr + '-' + dc[i], date: d, who: name, kind: kind, memo: '오프표', by: '', src: 'off' });
-        }
-      }
-    }
+    fn(sh, sh.getRange(1, 1, lr, lc).getDisplayValues(), ty);
   });
+}
+function offLeaves_() {
+  var id = xsId_('offsheet'); if (!id) return [];
+  var C = CacheService.getScriptCache(), hit = C.get('offLeaves'); if (hit) return JSON.parse(hit);
+  var out = [];
+  offTabs_(SpreadsheetApp.openById(id), function (sh, v, ty) { offScan_(v, ty, function (x) { var k = offKind_(x.val); if (k) out.push({ id: 'X' + sh.getName() + '-' + x.date.replace(/-/g, '') + '-' + x.rr + '-' + x.c, date: x.date, who: x.name, kind: k, memo: '오프표', by: '', src: 'off' }); }); });
   try { C.put('offLeaves', JSON.stringify(out), 600); } catch (e) {}
   return out;
+}
+// 캘린더 → 오프표 칸 쓰기. kind 가 '' 이면 지운다(연차·반차 글자일 때만). 결과: 'ok'|'same'|'nosheet'|'norow'|'busy:<현재 값>'
+function offWrite_(who, date, kind, me, ssOpt) {
+  var id = xsId_('offsheet'); if (!id) return 'nosheet';
+  var ss = ssOpt || SpreadsheetApp.openById(id), sh = ss.getSheetByName(date.slice(0, 4)); if (!sh) return 'norow';
+  var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80), v = sh.getRange(1, 1, lr, lc).getDisplayValues(), hit = null;
+  offScan_(v, +date.slice(0, 4), function (x) { if (!hit && x.date === date && x.name === who) hit = x; });
+  if (!hit) return 'norow';
+  var target = kind ? (/반차/.test(kind) ? 'Half' : '연차') : '';
+  if (kind ? offKind_(hit.val) && (offKind_(hit.val) === kind || /반차/.test(kind) === /반차/.test(offKind_(hit.val))) : !hit.val) return 'same';
+  if (kind && hit.val) return 'busy:' + hit.val;
+  if (!kind && !OFF_LEAVE_RE.test(hit.val)) return 'busy:' + hit.val;
+  var cell = sh.getRange(hit.rr + 1, hit.c + 1); if (cell.getFormula()) return 'busy:수식';
+  cell.setValue(target);
+  try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), 'offsheet', sh.getName(), cell.getA1Notation(), '캘린더 연동 · ' + +date.slice(5, 7) + '/' + +date.slice(8) + ' ' + who, hit.val, target, me]); } catch (e) {}
+  try { CacheService.getScriptCache().remove('offLeaves'); } catch (e) {}
+  return 'ok';
+}
+var LEAVE_NOTE_ = '';
+function offNote_(res, who, date) { var md = +date.slice(5, 7) + '/' + +date.slice(8); return res === 'norow' ? '오프표에 ' + who + '님 ' + md + ' 칸이 없어 캘린더에만 저장했어요' : /^busy:/.test(res) ? '오프표 ' + md + ' 칸에 「' + res.slice(5) + '」가 있어 오프표는 그대로 뒀어요' : ''; }
+// 관리자: 캘린더에만 있는 연월차를 오프표에 채워 넣고, 못 넣은 것을 알려 준다
+function leaveSync_(me) {
+  if (!leaveAdmin_(me)) throw new Error('관리자만 할 수 있어요');
+  var id = xsId_('offsheet'); if (!id) throw new Error('오프표 양식을 먼저 올려 주세요');
+  var ss = SpreadsheetApp.openById(id), y = +todayKst_().slice(0, 4), sh = leaveSheet_(), res = { ok: 0, same: 0, miss: [] };
+  var own = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 4).getDisplayValues().filter(function (r) { return r[0] && +r[1].slice(0, 4) >= y - 1; });
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { own.forEach(function (r) { var x = offWrite_(r[2], r[1], r[3], me, ss); if (x === 'ok') res.ok++; else if (x === 'same') res.same++; else res.miss.push({ who: r[2], date: r[1], kind: r[3], why: x === 'norow' ? '오프표에 그 사람·그 달 칸이 없음' : x === 'nosheet' ? '오프표 없음' : '오프표 칸에 「' + x.slice(5) + '」' }); }); }
+  finally { lock.releaseLock(); }
+  return res;
 }
 // 연월차 관리자(전체 명단·지난 내역·기록 보기, 남의 연월차 등록·취소): 관리자·원장님·차가영·장혜린. 나머지는 본인 것만
 function leaveAdmin_(me) { return OFFBOARDERS.indexOf(me) >= 0; }
@@ -1246,6 +1282,16 @@ function leaveEdit_(b, me) {
       for (var i = rows.length - 1; i >= 0; i--) if (rows[i][0] === String(b.id)) {
         if (!adm && rows[i][2] !== me) throw new Error('본인 연월차만 취소할 수 있어요');
         sh.deleteRow(i + 2); leaveLog_('삭제', rows[i][2], rows[i][1], rows[i][3], rows[i][4], me, rows[i][0]);
+        try { offWrite_(rows[i][2], rows[i][1], '', me); } catch (e) {}
+      }
+      var xm = String(b.id).match(/^X(20\d\d)-(\d{8})-(\d+)-(\d+)$/); // 오프표에서 온 연차 취소 → 오프표 칸을 지운다
+      if (xm) {
+        var osh = SpreadsheetApp.openById(xsId_('offsheet')).getSheetByName(xm[1]); if (!osh) throw new Error('오프표 탭을 찾지 못했어요');
+        var ov = osh.getRange(1, 1, Math.min(osh.getLastRow(), 800), Math.min(osh.getLastColumn(), 80)).getDisplayValues(), od = xm[2].slice(0, 4) + '-' + xm[2].slice(4, 6) + '-' + xm[2].slice(6), found = null;
+        offScan_(ov, +xm[1], function (x) { if (x.rr === +xm[3] && x.c === +xm[4] && x.date === od) found = x; });
+        if (!found || !offKind_(found.val)) throw new Error('오프표 칸이 바뀌었어요. 새로고침해 주세요');
+        if (!adm && found.name !== me) throw new Error('본인 연월차만 취소할 수 있어요');
+        leaveLog_('삭제', found.name, od, offKind_(found.val), '오프표', me, b.id); offWrite_(found.name, od, '', me);
       }
     } else {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) throw new Error('날짜 형식이 올바르지 않습니다');
@@ -1253,6 +1299,7 @@ function leaveEdit_(b, me) {
       var who = String(b.who || me).slice(0, 20); if (!adm && who !== me) throw new Error('본인 연월차만 등록할 수 있어요');
       var id = 'L' + Date.now().toString(36), memo = String(b.memo || '').slice(0, 60);
       sh.appendRow([id, b.date, who, b.kind, memo, me, new Date().toISOString()]); leaveLog_('등록', who, b.date, b.kind, memo, me, id);
+      try { LEAVE_NOTE_ = offNote_(offWrite_(who, b.date, b.kind, me), who, b.date); } catch (e) {}
     }
   } finally { lock.releaseLock(); }
   return leaveList_();
@@ -1360,7 +1407,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.17'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-05.03'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'offsheet']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
@@ -2125,7 +2172,7 @@ function offboard_(b, me, audit) {
    처음 한 번 관리자가 화면에서 엑셀 파일을 올리면 Drive 가 구글 시트로 변환해 만든다.
    오버타임: 마케팅팀 외 전 직원 보기, 수정은 차가영 실장만. 오프표: 전 직원 입력, 입력·수정 기록은 관리자(차가영 실장·미스타전)만 */
 var XSHEETS = { overtime: { prop: 'XS_OVERTIME', title: '오버타임' }, offsheet: { prop: 'XS_OFFSHEET', title: '오프표(연차)' } };
-var XS_MGRS = ['차가영', ADMIN], XS_OT_EDITOR = '차가영';
+var XS_MGRS = ['차가영', ADMIN, DIRECTOR], XS_OT_EDITOR = '차가영';
 function isMarketingTeam_(me) { return isMarketer_(me) || (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /마케팅/.test(x.team); }); }
 function xsAccess_(kind, me, audit) {
   if (!me || !XSHEETS[kind] || revenueOnly_(me)) return { read: false };
@@ -2190,6 +2237,7 @@ function xsheet_(b, me, audit) {
     return base;
   }
   if (op === 'download') {
+    if (!acc.mgr) throw new Error('엑셀 내려받기는 원장님·차가영 실장님·미스타전만 할 수 있어요');
     var res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + id + '/export?format=xlsx', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
     if (res.getResponseCode() >= 300) throw new Error('내려받기를 만들지 못했어요 (' + res.getResponseCode() + ')');
     return { b64: Utilities.base64Encode(res.getBlob().getBytes()), name: XSHEETS[kind].title + '_' + todayKst_() + '.xlsx' };

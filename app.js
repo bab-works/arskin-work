@@ -61,12 +61,20 @@
   }
   window.ask = ask; window.toast = toast;
   // 모바일 서랍 메뉴(좌상단 버튼·가장자리 스와이프)는 gestures.js
-  function toast(msg, action) { // action: { label, ms, run } → 되돌리기 같은 버튼
-    if (/unauthorized/.test(msg)) return; // 코드가 틀리면 코드 입력 창이 대신 뜬다
-    const t = $('appToast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t);
+  // 공통 알림(토스트): toast(글) · toast.busy(글) → { update, done, fail } 진행 중 스피너 · toast.err(글) 오류(흔들림). 오류 문구는 자동으로 오류 모양
+  const TOAST_ERR = /권한|오류|실패|못했|못 했|없습니다|없어요\.?$|확인해 주세요|error|failed|timed out|다시 시도/i;
+  function toast(msg, action, kind) { // action: { label, ms, run } → 되돌리기 같은 버튼
+    msg = String(msg ?? ''); if (/unauthorized/.test(msg)) return; // 코드가 틀리면 코드 입력 창이 대신 뜬다
+    kind = kind || (TOAST_ERR.test(msg) && !/했어요$|했습니다$/.test(msg) ? 'err' : '');
+    const t = $('appToast'); clearTimeout(toast.t); t.className = 'toast' + (kind ? ' t-' + kind : '');
+    t.innerHTML = `${kind ? `<i class="t-ic" aria-hidden="true"></i>` : ''}<span>${esc(msg)}</span>`; t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+    void t.offsetWidth; t.classList.add('t-in');
     if (action) { const b = el(`<button type="button">${esc(action.label)}</button>`); b.onclick = () => { clearTimeout(toast.t); t.classList.add('hidden'); action.run(); }; t.append(b); }
-    toast.t = setTimeout(() => t.classList.add('hidden'), action?.ms || 2500);
+    if (kind !== 'busy') toast.t = setTimeout(() => t.classList.add('hidden'), action?.ms || (kind === 'err' ? 4000 : 2500));
   }
+  toast.err = m => toast(m, null, 'err');
+  toast.busy = m => { toast(m, null, 'busy'); let over = false; const t = $('appToast');
+    return { update: x => { if (!over) t.querySelector('span').textContent = x; }, done: x => { over = true; x ? toast(x, null, 'ok') : t.classList.add('hidden'); }, fail: x => { over = true; toast(x || '문제가 생겼어요. 다시 시도해 주세요', null, 'err'); } }; };
 
   /* ---------- api (Apps Script) ---------- */
   // 접속 코드: 사람별로 1회 입력해 브라우저에 저장. 서버가 거부하면 다시 묻는다.
@@ -1705,8 +1713,8 @@
   const LEAVE_KINDS = ['연차', '오전 반차', '오후 반차'];
   addEventListener('offchange', () => { state.offDirty = true; });
   async function loadLeaves() { try { state.leaves = (await api.get({ action: 'leaves' })).leaves || []; normalizeLeaves(); renderShared(); if (state.view === 'team') renderTeam(); } catch {} }
-  const offNote = () => ask('오프표에 입력된 연차예요. 바꾸거나 지우려면 오프표에서 고쳐 주세요.', { title: '오프표에서 온 연차', ok: '오프표로 가기' }).then(ok => ok && setView('offsheet'));
-  async function leaveEdit(body) { try { state.leaves = (await api.post(body)).leaves || []; normalizeLeaves(); toast(body.action === 'leaveAdd' ? `${body.kind} 등록했습니다` : '취소했습니다'); } catch (e) { toast(e.message); } renderShared(); if (state.view === 'team') renderTeam(); if (state.view === 'hospital') renderHospital(); }
+  const offNote = () => ask('오프표와 연월차 캘린더는 서로 연동돼요. 여기서 취소하면 오프표 칸도 지워지고, 오프표에 적으면 여기 보여요.', { title: '오프표에서 온 연차', ok: '오프표 열기' }).then(ok => ok && setView('offsheet'));
+  async function leaveEdit(body) { const bz = toast.busy(body.action === 'leaveAdd' ? '등록하는 중…' : '취소하는 중…'); try { const j = await api.post(body); state.leaves = j.leaves || []; normalizeLeaves(); bz.done((body.action === 'leaveAdd' ? `${body.kind} 등록했어요` : '취소했어요') + (j.note ? ` · ${j.note}` : ' · 오프표에도 반영')); window.dispatchEvent(new Event('leavechange')); } catch (e) { bz.fail(e.message); } renderShared(); if (state.view === 'team') renderTeam(); if (state.view === 'hospital') renderHospital(); }
   // 주간↔월간: 높이를 이전 값에서 새 값으로 부드럽게 (모션 줄이기면 즉시)
   function switchCalMode(mode) {
     const cal = $('sharedcal'), h0 = cal.offsetHeight;
@@ -1764,7 +1772,7 @@
       const host = el(`<div class="sc-ck${state.leaveMode && !dir ? ' leave-pick' : ''}">${CalKit.grid({ month, sel: state.sel, holidays: state.holidays || {}, items, label: `${+month.slice(5)}월 일정` })}</div>`);
       const toWeek = d => { state.sharedAnchor = d; switchCalMode('week'); };
       CalKit.bind(host, {
-        onItem: (id, b) => { const o = pool[+id]; if (o.r) return openEditor(o.r, b); if (o.t) { closeEditor(); return window.TrialEditor(o.t, null, b); } const l = o.l; if (l.src) return offNote(); ask(`${disp(l.who)} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); },
+        onItem: (id, b) => { const o = pool[+id]; if (o.r) return openEditor(o.r, b); if (o.t) { closeEditor(); return window.TrialEditor(o.t, null, b); } const l = o.l; ask(`${disp(l.who)} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); },
         onDay: d => { if (state.leaveMode && !dir) { leaveEdit({ action: 'leaveAdd', date: d, kind: state.leaveMode, who: state.person }); state.leaveMode = ''; return; } toWeek(d); },
       });
       body.append(host);
@@ -1774,7 +1782,7 @@
       const col = el(`<div class="sc-day${d === today ? ' today' : ''}${d === state.sel ? ' sel' : ''}${outside ? ' sc-outside' : ''}" data-date="${d}"><button type="button" class="sc-date" aria-label="${d} 보고서 보기"><span>${WD[dt.getDay()]}</span><b>${dt.getDate()}</b>${state.holidays[d] ? `<em class="sc-hol">${esc(state.holidays[d].name)}</em>` : ''}</button></div>`);
       if (!dir) state.leaves.filter(l => l.date === d && marketers().some(p => p.name === l.who)).forEach(l => {
         const chip = el(`<button type="button" class="sc-leave k-${LEAVE_KINDS.indexOf(l.kind)}" title="${esc(disp(l.who))} ${esc(l.kind)}${l.memo ? ' · ' + esc(l.memo) : ''} (누르면 취소)">${esc(disp(l.who))} ${esc(l.kind.replace(' 반차', '반차'))}</button>`);
-        chip.onclick = e => { e.stopPropagation(); if (l.src) return offNote(); ask(`${disp(l.who)} · ${d.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
+        chip.onclick = e => { e.stopPropagation(); ask(`${disp(l.who)} · ${d.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
         col.append(chip);
       });
       if (trialEv) trialEv.filter(e => e.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')).forEach(e => { // 체험단 방문: 대행사 시트가 원본, 누르면 그 칸을 바로 수정
@@ -2530,7 +2538,7 @@
     const paintList = () => {
       const d = sel, hol = state.holidays?.[d], ls = dayLeaves(d), bd = dayBdays(d), wd = new Date(d + 'T00:00:00').getDay();
       box.querySelector('.ac-list').innerHTML = `<h3>${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${WD[wd]}요일${d === today ? ' <em>오늘</em>' : ''}</h3>${hol ? `<p class="ac-hol">${esc(hol.name || hol)}</p>` : ''}
-        <ul>${ls.map(l => { const p = staffOf(l.who), canDel = !l.src && (mgr || l.who === me); return `<li style="--pc:${esc(p.color)}"><i class="ac-bar-c${half(l.kind) ? ' half' : ''}"></i><div><b>${esc(p.label)}</b><span>${esc(l.kind)}${p.team ? ' · ' + esc(p.team) : ''}${l.memo ? ' · ' + esc(l.memo) : ''}</span></div>${l.src ? '<button type="button" class="ac-src" data-src>오프표</button>' : canDel ? `<button type="button" class="ac-del" data-id="${esc(l.id)}" aria-label="${esc(p.label)} ${esc(l.kind)} 취소">취소</button>` : ''}</li>`; }).join('')}${bd.map(p => `<li style="--pc:${esc(p.color)}"><i class="ac-bar-c"></i><div><b>🎂 ${esc(p.label)}</b><span>생일</span></div></li>`).join('')}</ul>${ls.length || bd.length ? '' : '<p class="ac-none">휴무 없음</p>'}`;
+        <ul>${ls.map(l => { const p = staffOf(l.who), canDel = mgr || l.who === me; return `<li style="--pc:${esc(p.color)}"><i class="ac-bar-c${half(l.kind) ? ' half' : ''}"></i><div><b>${esc(p.label)}</b><span>${esc(l.kind)}${p.team ? ' · ' + esc(p.team) : ''}${l.memo ? ' · ' + esc(l.memo) : ''}</span></div>${l.src ? '<button type="button" class="ac-src" data-src title="오프표에서 온 연차 · 누르면 오프표로">오프표</button>' : ''}${canDel ? `<button type="button" class="ac-del" data-id="${esc(l.id)}" aria-label="${esc(p.label)} ${esc(l.kind)} 취소">취소</button>` : ''}</li>`; }).join('')}${bd.map(p => `<li style="--pc:${esc(p.color)}"><i class="ac-bar-c"></i><div><b>🎂 ${esc(p.label)}</b><span>생일</span></div></li>`).join('')}</ul>${ls.length || bd.length ? '' : '<p class="ac-none">휴무 없음</p>'}`;
     };
     paintList();
     const calHost = box.querySelector('.ac-month');
@@ -2600,7 +2608,7 @@
     const col = n => staffOf(n).color, sum = a => a.reduce((t, l) => t + days(l), 0);
     const fmtD = d => `${+d.slice(5, 7)}/${+d.slice(8)} (${WD[new Date(d + 'T00:00:00').getDay()]})`;
     box.append(el(`<p class="lv-sub">${y}년 병원 전 직원 · 입사일을 넣으면 발생 연차가 자동 계산돼요. 연차 1일, 반차 0.5일.</p>`));
-    const form = el(`<form class="lv-form"><select name="who" aria-label="직원" required>${ppl.map(p => `<option value="${esc(p.name)}">${esc(p.label)}${p.team ? ' · ' + esc(p.team) : ''}</option>`).join('')}</select><input type="date" name="date" required aria-label="날짜" value="${today}"><select name="kind" aria-label="종류">${LEAVE_KINDS.map(k => `<option>${k}</option>`).join('')}</select><input name="memo" placeholder="메모 (선택)" maxlength="60" aria-label="메모"><button class="primary">등록</button>${mgr ? '<button type="button" class="lv-staff-btn" aria-expanded="false">직원 명단 관리</button><button type="button" class="lv-log-btn" aria-expanded="false">입력·삭제 기록</button>' : ''}</form>`);
+    const form = el(`<form class="lv-form"><select name="who" aria-label="직원" required>${ppl.map(p => `<option value="${esc(p.name)}">${esc(p.label)}${p.team ? ' · ' + esc(p.team) : ''}</option>`).join('')}</select><input type="date" name="date" required aria-label="날짜" value="${today}"><select name="kind" aria-label="종류">${LEAVE_KINDS.map(k => `<option>${k}</option>`).join('')}</select><input name="memo" placeholder="메모 (선택)" maxlength="60" aria-label="메모"><button class="primary">등록</button>${mgr ? '<button type="button" class="lv-staff-btn" aria-expanded="false">직원 명단 관리</button><button type="button" class="lv-log-btn" aria-expanded="false">입력·삭제 기록</button><button type="button" class="lv-sync-btn" title="캘린더에만 있는 연월차를 오프표 칸에 채워 넣어요">오프표와 맞추기</button>' : ''}</form>`);
     form.onsubmit = e => { e.preventDefault(); const f = e.target; leaveEdit({ action: 'leaveAdd', who: f.who.value, date: f.date.value, kind: f.kind.value, memo: f.memo.value.trim() }); };
     // 직원 명단: 이름·별칭·부서·색 편집 (마케터는 이름만 고정)
     const all = staffAll(), stored = n => (state.staff || []).find(x => x.name === n) || {};
@@ -2648,13 +2656,19 @@
     box.append(el(`<section class="lv-panel"><h2>월별 사용 · 잔여</h2><div class="lv-table-wrap"><table class="lv-table"><thead><tr><th scope="col">이름</th>${months.map(m => `<th scope="col"${m === curM ? ' class="cur"' : ''}>${+m}월</th>`).join('')}<th scope="col">합계</th><th scope="col" class="lv-leftcol">잔여</th></tr></thead><tbody>${ppl.map(p => { const mine = list.filter(l => l.who === p.name);
       return `<tr style="--pc:${col(p.name)}"><th scope="row"><i class="lv-dot"></i>${esc(p.label)}</th>${months.map(m => { const v = sum(mine.filter(l => l.date.slice(5, 7) === m)); return `<td class="${m === curM ? 'cur' : ''}${v ? ' on' : ''}">${v ? `<span style="--a:${Math.min(1, .25 + v * .25)}">${v}</span>` : ''}</td>`; }).join('')}<td class="lv-total">${sum(mine)}</td>${(() => { const b = balance(p.name); return `<td class="lv-left${b && b.left < 0 ? ' neg' : ''}" title="${b ? `발생 ${b.en.days}일 - 사용 ${b.used}일` : '입사일을 넣으면 계산돼요'}">${b ? b.left : '—'}</td>`; })()}</tr>`; }).join('')}</tbody></table></div></section>`));
     const kIdx = l => LEAVE_KINDS.indexOf(l.kind) >= 0 ? LEAVE_KINDS.indexOf(l.kind) : 1; // 오프표의 '반차'는 오전 반차 색으로
-    const item = l => `<li class="lv-item" style="--pc:${col(l.who)}"><span class="lv-date">${fmtD(l.date)}</span><span class="lv-person"><i class="lv-dot"></i>${esc(staffOf(l.who).label)}</span><span class="lv-kind k-${kIdx(l)}">${esc(l.kind)}</span><span class="lv-memo">${esc(l.memo || '')}</span>${l.src ? '<button type="button" class="lv-src" data-src title="오프표에 입력된 연차라 여기서는 지울 수 없어요" aria-label="오프표에서 수정 — 오프표로 이동">오프표</button>' : `<button type="button" class="del" data-id="${esc(l.id)}" aria-label="${esc(disp(l.who))} ${l.date} ${esc(l.kind)} 삭제">${icon('x', 14)}</button>`}</li>`;
+    const item = l => `<li class="lv-item" style="--pc:${col(l.who)}"><span class="lv-date">${fmtD(l.date)}</span><span class="lv-person"><i class="lv-dot"></i>${esc(staffOf(l.who).label)}</span><span class="lv-kind k-${kIdx(l)}">${esc(l.kind)}</span><span class="lv-memo">${esc(l.memo || '')}</span>${l.src ? '<button type="button" class="lv-src" data-src title="오프표에서 온 연차 · 누르면 오프표로" aria-label="오프표로 이동">오프표</button>' : ''}<button type="button" class="del" data-id="${esc(l.id)}" aria-label="${esc(disp(l.who))} ${l.date} ${esc(l.kind)} 삭제">${icon('x', 14)}</button></li>`;
     const up = list.filter(l => l.date >= today), past = list.filter(l => l.date < today).reverse();
     const panel = el(`<div class="lv-lists"><section class="lv-panel"><h2>예정 <small>${up.length}</small></h2><ul class="lv-ul">${up.map(item).join('') || '<li class="lv-empty">예정된 휴가가 없어요</li>'}</ul></section>${mgr ? `<section class="lv-panel"><h2>지난 내역 <small>${past.length}</small></h2><ul class="lv-ul">${past.map(item).join('') || '<li class="lv-empty">아직 사용한 휴가가 없어요</li>'}</ul></section>` : ''}</div>`);
-    panel.onclick = e => { if (e.target.closest('[data-src]')) return offNote(); const b = e.target.closest('.del'); if (!b) return; const l = list.find(x => x.id === b.dataset.id); if (l?.src) return offNote(); if (l) ask(`${staffOf(l.who).label} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
+    panel.onclick = e => { if (e.target.closest('[data-src]')) return offNote(); const b = e.target.closest('.del'); if (!b) return; const l = list.find(x => x.id === b.dataset.id); if (l) ask(`${staffOf(l.who).label} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
     box.append(panel);
     if (mgr) { // 관리자: 입력·삭제 기록
       const lg = el('<section class="lv-panel lv-log" hidden><h2>입력·삭제 기록 <small>최근 300건 · 관리자만</small></h2><div class="lv-log-body"></div></section>'); panel.after(lg);
+      form.querySelector('.lv-sync-btn').onclick = async e => { const btn = e.currentTarget; if (!(await ask('캘린더에만 있는 올해·작년 연월차를 오프표의 같은 칸에 채워요. 이미 다른 글자가 있는 칸은 건드리지 않아요.', { title: '오프표와 맞출까요?', ok: '맞추기' }))) return;
+        btn.disabled = true; btn.classList.add('is-busy'); const bz = toast.busy('오프표와 맞추는 중…');
+        try { const j = await api.post({ action: 'leaveSync' }); bz.done(`오프표에 ${j.ok}건 채웠어요 · 이미 같음 ${j.same}건${j.miss.length ? ` · 못 넣음 ${j.miss.length}건` : ''}`);
+          if (j.miss.length) ask(j.miss.slice(0, 30).map(m => `${staffOf(m.who).label} ${m.date.slice(5).replace('-', '/')} ${m.kind} — ${m.why}`).join('\n') + (j.miss.length > 30 ? `\n외 ${j.miss.length - 30}건` : ''), { title: `오프표에 못 넣은 ${j.miss.length}건`, ok: '확인' });
+          loadLeaves().then(() => state.view === 'hospital' && renderHospital()); }
+        catch (er) { bz.fail(er.message); } btn.disabled = false; btn.classList.remove('is-busy'); };
       form.querySelector('.lv-log-btn').onclick = async e => { lg.hidden = !lg.hidden; e.currentTarget.setAttribute('aria-expanded', !lg.hidden); if (lg.hidden) return;
         const host = lg.querySelector('.lv-log-body'); host.innerHTML = SKEL(5);
         try { const j = await api.post({ action: 'leaveLog' }); host.innerHTML = `<div class="lv-table-wrap"><table class="lv-table lv-logt"><thead><tr><th scope="col">시각</th><th scope="col">작업</th><th scope="col">대상</th><th scope="col">날짜</th><th scope="col">종류</th><th scope="col">메모</th><th scope="col">처리자</th></tr></thead><tbody>${(j.log || []).map(x => `<tr><td>${esc(x.at.slice(5, 16).replace('-', '/'))}</td><td><span class="lg-act ${x.act === '삭제' ? 'del' : 'add'}">${esc(x.act)}</span></td><td>${esc(staffOf(x.who).label)}</td><td>${esc(x.date.slice(5).replace('-', '/'))}</td><td>${esc(x.kind)}</td><td>${esc(x.memo)}</td><td>${esc(disp(x.by))}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">아직 기록이 없어요. 이제부터 등록·취소가 여기 쌓여요.</td></tr>'}</tbody></table></div>`; }
