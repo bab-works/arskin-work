@@ -1782,6 +1782,9 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .sp-code button{min-height:36px;padding:0 10px;border-radius:6px;background:#fff;font-size:12px}.sp-code .sp-del{color:#c92a2a}
 .sp-form{display:flex;flex-direction:column;gap:10px}.sp-form .primary{min-height:48px}
 .sp-note{font-size:12px;margin:0}
+.sp-remove-box{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.sp-remove-box .sp-remove{min-height:44px;border-radius:8px;background:#fff0f1;color:#c92a2a}
+.sp-remove-box .sp-remove:hover{background:#ffe3e3}
 @media(prefers-reduced-motion:reduce){.sp-dim,.sp-sheet{transition:none}}
 .acct-go{font-style:normal;color:var(--text-2);font-size:18px}
 

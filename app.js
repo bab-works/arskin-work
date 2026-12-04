@@ -1883,7 +1883,7 @@
     if (state.view && !['home', 'clinic', 'settings', 'me'].includes(state.view) && !can(state.view === 'daily' && isDirector() ? 'director' : state.view)) setView('clinic');
   }
   // 직원 계정: 목록 → 누르면 오른쪽 슬라이드 패널에서 접속 코드 만들기·바꾸기·지우기
-  async function loadAccounts() { try { state.accounts = (await api.post({ action: 'accounts', op: 'list' })).accounts; } catch (e) { toast(e.message); } paintAccounts(); }
+  async function loadAccounts() { try { state.accounts = (await api.post({ action: 'accounts', op: 'list' })).accounts; } catch (e) { toast(e.message); } paintAccounts(); paintOrg(); } // 계정 목록이 조직도 기준이라 함께 다시 그림
   function paintAccounts() {
     const box = document.querySelector('#settingsHub .acct-box'); if (!box || !state.accounts) return;
     const acc = state.accounts, names = [...new Set(acc.map(a => a.name))], staff = staffAll(), nameless = staff.filter(p => !names.includes(p.name));
@@ -1897,24 +1897,39 @@
   function acctPanel(name) {
     document.querySelector('.slide-panel')?.remove();
     const codes = (state.accounts || []).filter(a => name && a.name === name), gen = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+    const base = !!name && C.PEOPLE.some(p => p.name === name), canRemove = !!name && name !== DIRECTOR_WHO && !base, label = name === DIRECTOR_WHO ? '원장님' : (name ? staffOf(name).label : ''); // 기본 명단(마케터·관리자)은 config.js 사람이라 여기서 뺄 수 없음
     const wrap = el(`<div class="slide-panel" role="dialog" aria-modal="true" aria-label="직원 계정 설정"><div class="sp-dim"></div><aside class="sp-sheet">
       <header class="sp-head"><h2>${name ? esc(name === DIRECTOR_WHO ? '원장님' : staffOf(name).label) : '새 계정'}</h2><button type="button" class="sp-x" aria-label="닫기">${icon('x', 18)}</button></header>
       ${name ? '' : '<label class="sp-field">이름<input name="name" maxlength="20" placeholder="예: 간호공용" required></label>'}
       <div class="sp-codes">${codes.map(a => `<div class="sp-code"><code>${esc(a.code)}</code><button type="button" data-edit="${esc(a.code)}">바꾸기</button><button type="button" class="sp-del" data-del="${esc(a.code)}">지우기</button></div>`).join('') || '<p class="muted">아직 접속 코드가 없어요</p>'}</div>
       <form class="sp-form"><label class="sp-field"><span class="sp-lbl">${codes.length ? '접속 코드 추가' : '접속 코드'}</span><span class="sp-row"><input name="code" minlength="4" maxlength="40" required autocomplete="off" spellcheck="false" value="${gen()}"><button type="button" class="sp-gen">새로 만들기</button></span></label><input type="hidden" name="was"><button class="primary">저장</button></form>
-      <p class="muted sp-note">코드는 본인에게만 전달하세요. 메뉴 권한은 설정 → 메뉴 권한에서 바꿔요.</p></aside></div>`);
+      <p class="muted sp-note">코드는 본인에게만 전달하세요. 메뉴 권한은 설정 → 메뉴 권한에서 바꿔요.</p>
+      ${canRemove ? `<div class="sp-remove-box"><button type="button" class="sp-remove danger">직원·계정 삭제</button><p class="muted sp-note">접속 코드가 없거나 더 이상 쓰지 않는 직원을 직원 계정·조직도·메뉴 권한에서 지워요. 지난 연월차 기록은 남아요.</p></div>` : ''}
+      ${base && name !== DIRECTOR_WHO ? '<p class="muted sp-note">기본 명단(마케터)에 있는 사람이라 명단에서는 빠지지 않아요. 접속만 막으려면 위에서 코드를 지우세요.</p>' : ''}</aside></div>`);
     document.body.append(wrap); requestAnimationFrame(() => wrap.classList.add('open'));
     const close = () => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 280); };
     const f = wrap.querySelector('.sp-form'); (wrap.querySelector('input[name=name]') || f.code).focus();
     wrap.querySelector('.sp-dim').onclick = wrap.querySelector('.sp-x').onclick = close;
     wrap.onkeydown = e => { if (e.key === 'Escape') close(); };
     wrap.querySelector('.sp-gen').onclick = () => { f.code.value = gen(); f.code.focus(); };
-    const save = async body => { try { const j = await api.post({ action: 'accounts', ...body }); state.accounts = j.accounts; state.perms = j.perms || state.perms; if (body.name && !state.members.includes(body.name)) state.members.push(body.name); toast('계정을 저장했습니다'); paintAccounts(); close(); } catch (err) { toast(err.message); } };
+    const save = async body => { try { const j = await api.post({ action: 'accounts', ...body }); state.accounts = j.accounts; state.perms = j.perms || state.perms; state.staff = j.staff || state.staff; if (body.name && !state.members.includes(body.name)) state.members.push(body.name); toast('계정을 저장했습니다'); paintAccounts(); paintOrg(); close(); } catch (err) { toast(err.message); } };
     wrap.querySelector('.sp-codes').onclick = e => {
       const ed = e.target.closest('[data-edit]'); if (ed) { f.was.value = ed.dataset.edit; f.code.value = ed.dataset.edit; wrap.querySelector('.sp-lbl').textContent = '접속 코드 바꾸기'; f.code.select(); return; }
       const d = e.target.closest('[data-del]'); if (d) ask('이 코드로는 더 이상 접속할 수 없어요.', { title: '접속 코드를 지울까요?', ok: '지우기', danger: true }).then(ok => ok && save({ op: 'delete', was: d.dataset.del }));
     };
     f.onsubmit = e => { e.preventDefault(); save({ op: 'save', name: name || wrap.querySelector('input[name=name]').value.trim(), newCode: f.code.value.trim(), was: f.was.value }); };
+    const rm = wrap.querySelector('.sp-remove');
+    if (rm) rm.onclick = () => ask(codes.length ? `접속 코드 ${codes.length}개도 함께 지워져 더 이상 접속할 수 없어요. 지난 연월차 기록은 남아요.` : '접속 코드가 없거나 더 이상 쓰지 않는 직원을 직원 계정·조직도·메뉴 권한에서 지워요. 지난 연월차 기록은 남아요.', { title: `${label}을(를) 지울까요?`, ok: '삭제', danger: true }).then(ok => ok && removePerson());
+    const removePerson = async () => { // 계정·권한·직원 명단에서 지운다(서버가 지난 연월차 기록은 남김)
+      try {
+        const j = await api.post({ action: 'accounts', op: 'removePerson', name });
+        if (j.staff && j.staff.some(s => s.name === name)) throw new Error('서버가 아직 삭제를 처리하지 못했어요(서버 재배포 필요)'); // 옛 서버는 모르는 요청을 그냥 넘김
+        state.accounts = j.accounts || []; state.perms = j.perms || state.perms; state.staff = j.staff || state.staff; state.members = (state.members || []).filter(n => n !== name);
+        document.querySelectorAll('#settingsHub .perm-table th[data-who]').forEach(th => { if (th.dataset.who === name) th.remove(); });
+        document.querySelectorAll('#settingsHub .perm-table td[data-who]').forEach(td => { if (td.dataset.who === name) td.remove(); }); // 메뉴 권한 표에서 그 사람 열만(열림 상태·스크롤 그대로)
+        paintAccounts(); paintOrg(); close(); toast(`${label} 계정을 지웠어요`);
+      } catch (err) { toast(err.message); }
+    };
   }
   function renderSettings() {
     const box = $('settingsHub'), adm = state.admin, y = todayKst().slice(0, 4);
@@ -1924,7 +1939,7 @@
       ${adm ? '<form class="hol-add"><input type="date" required aria-label="날짜"><input placeholder="이름 (예: 창립기념일)" aria-label="휴일 이름" maxlength="40"><button class="primary">추가</button></form>' : ''}
       <ul class="hol-list">${list.map(h => `<li><span>${h.date.slice(2).replace(/-/g, '.')} (${WD[new Date(h.date + 'T00:00:00').getDay()]})</span><b>${esc(h.name)}</b>${h.source === 'manual' && adm ? `<button type="button" data-date="${h.date}" aria-label="${esc(h.name)} 삭제">${icon('x', 14)}</button>` : `<small>${h.source === 'manual' ? '회사 휴무' : '공휴일'}</small>`}</li>`).join('')}</ul></details>
       ${adm ? `<details class="sec fold perm-sec" data-fold="perm"><summary><h3>메뉴 권한</h3></summary><p class="muted">사람(접속 코드)마다 볼 수 있는 메뉴를 고릅니다. 끄면 그 사람 사이드바·하단 메뉴·홈 바로가기에서 사라집니다. 관리자는 항상 전부 보입니다.</p>
-        <div class="perm-wrap"><table class="perm-table"><thead><tr><th scope="col">메뉴</th>${state.members.map(n => `<th scope="col">${n === DIRECTOR_WHO ? '원장님' : `${esc(n)}${disp(n) !== n ? `<small class="perm-alias">${esc(disp(n))}</small>` : ''}`}</th>`).join('')}</tr></thead><tbody>${PERMS.map(([k, label]) => `<tr${k.includes(':') ? ' class="perm-sub"' : ''}><th scope="row">${label}</th>${state.members.map(n => `<td><label class="perm-cell"><input type="checkbox" data-who="${esc(n)}" data-k="${k}"${(state.perms[n] || []).includes(k) ? '' : ' checked'} aria-label="${esc(n)} ${label.replace('└ ', '')} 보기"></label></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        <div class="perm-wrap"><table class="perm-table"><thead><tr><th scope="col">메뉴</th>${state.members.map(n => `<th scope="col" data-who="${esc(n)}">${n === DIRECTOR_WHO ? '원장님' : `${esc(n)}${disp(n) !== n ? `<small class="perm-alias">${esc(disp(n))}</small>` : ''}`}</th>`).join('')}</tr></thead><tbody>${PERMS.map(([k, label]) => `<tr${k.includes(':') ? ' class="perm-sub"' : ''}><th scope="row">${label}</th>${state.members.map(n => `<td data-who="${esc(n)}"><label class="perm-cell"><input type="checkbox" data-who="${esc(n)}" data-k="${k}"${(state.perms[n] || []).includes(k) ? '' : ' checked'} aria-label="${esc(n)} ${label.replace('└ ', '')} 보기"></label></td>`).join('')}</tr>`).join('')}</tbody></table></div>
         <div class="perm-actions"><button type="button" class="primary" id="permSave">권한 저장</button></div></details>` : ''}
       ${adm ? '<details class="sec fold" data-fold="org"><summary><h3>조직도 <small class="sec-count org-count"></small></h3></summary><p class="muted">사람을 누르면 본명 · 부서 · 직책 · 입사일을 직접 고칠 수 있어요. 직원이 비워 둔 정보도 여기서 채워요.</p><div class="org-box"></div></details>' : ''}
       ${adm ? '<details class="sec fold" data-fold="acct"><summary><h3>직원 계정 <small class="sec-count acct-count"></small></h3></summary><p class="muted">사람을 누르면 오른쪽에서 설정 창이 열려요. 접속 코드를 만들어 전달하면 그 사람 계정이 돼요. 새 계정은 연월차 캘린더만 보이게 시작하고, 메뉴 권한에서 더 켤 수 있어요.</p><div class="acct-box"><p class="muted">불러오는 중…</p></div></details>' : ''}
@@ -1946,7 +1961,11 @@
   const ORG = [['마케팅팀', ['마케팅']], ['고객케어팀', ['상담', '코디']], ['간호·피부팀', ['간호', '피부']]], POSITIONS = ['대표원장', '원장', '실장', '팀장', '주임', '직원'];
   function paintOrg() {
     const box = document.querySelector('#settingsHub .org-box'); if (!box) return;
-    const ppl = staffAll().map(p => ({ ...p, ...((state.staff || []).find(x => x.name === p.name) || {}), label: p.label })), rank = p => { const i = POSITIONS.indexOf(p.pos); return i < 0 ? 9 : i; };
+    const accNames = state.accounts ? new Set(state.accounts.map(a => a.name)) : null, adminName = state.admin ? state.dir?.me || '' : '';
+    const all = staffAll().map(p => ({ ...p, ...((state.staff || []).find(x => x.name === p.name) || {}), label: p.label }));
+    (state.accounts || []).forEach(a => { if (!all.some(p => p.name === a.name)) all.push({ name: a.name, label: disp(a.name), team: '', color: PALETTE[3] }); }); // 접속 코드만 있고 직원 명단에는 없던 계정도 함께
+    // 계정 목록을 받은 뒤에는 접속 코드가 있는 사람만(원장님은 맨 위에 따로, 관리자는 늘 전부 보는 사람)
+    const ppl = accNames ? all.filter(p => p.name !== DIRECTOR_WHO && p.name !== adminName && accNames.has(p.name)) : all, rank = p => { const i = POSITIONS.indexOf(p.pos); return i < 0 ? 9 : i; };
     const chip = p => `<button type="button" class="org-p" data-n="${esc(p.name)}" style="--pc:${esc(p.color || '#8b95a1')}"><i class="lv-dot"></i><b>${esc(p.name)}</b>${p.pos ? `<em>${esc(p.pos)}</em>` : '<em class="none">직책 없음</em>'}<small>${[p.team, p.alias && p.alias !== p.name ? p.alias : ''].filter(Boolean).map(esc).join(' · ')}</small></button>`;
     const used = new Set(), groups = ORG.map(([t, ds]) => { const m = ppl.filter(p => ds.includes(p.team)).sort((a, b) => rank(a) - rank(b)); m.forEach(p => used.add(p.name)); return [t, m]; }), rest = ppl.filter(p => !used.has(p.name));
     if (rest.length) groups.push(['부서 미지정', rest]);
