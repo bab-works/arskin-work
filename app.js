@@ -2223,8 +2223,8 @@
 
     };
     clearInterval(renderHome.t); tick(); renderHome.t = setInterval(tick, 1000);
-    const who = disp(state.dir.me || ''), lo = el(`<div class="home-logout"><span>${who ? `<b>${esc(who)}</b>님 접속 중 <button type="button" class="home-alias" title="화면에 보이는 내 이름(별칭)을 바꿔요">별칭 바꾸기</button>` : '접속 중'}</span><button type="button" class="home-help">공지 · 사용법 · 건의<i class="help-dot" hidden></i></button><button type="button" class="home-out">로그아웃</button></div>`);
-    lo.querySelector('.home-out').onclick = logout; lo.querySelector('.home-alias')?.addEventListener('click', editAlias); lo.querySelector('.home-help').onclick = () => window.HelpHub?.open(); box.append(lo); window.HelpHub?.markDots();
+    const who = disp(state.dir.me || ''), lo = el(`<div class="home-logout"><span>${who ? `<b>${esc(who)}</b>님 접속 중 <button type="button" class="home-alias" title="화면에 보이는 내 이름(별칭)을 바꿔요">별칭 바꾸기</button><button type="button" class="home-alias home-glink" title="구글 계정으로 로그인할 수 있게 연결해요">구글 연동</button>` : '접속 중'}</span><button type="button" class="home-help">공지 · 사용법 · 건의<i class="help-dot" hidden></i></button><button type="button" class="home-out">로그아웃</button></div>`);
+    lo.querySelector('.home-out').onclick = logout; lo.querySelector('.home-alias:not(.home-glink)')?.addEventListener('click', editAlias); lo.querySelector('.home-glink')?.addEventListener('click', () => window.Login?.linkDialog()); lo.querySelector('.home-help').onclick = () => window.HelpHub?.open(); box.append(lo); window.HelpHub?.markDots();
   }
   // 내 별칭: 본명(계정 이름)은 그대로, 화면에 보이는 이름만 본인이 바꾼다
   function editAlias() {

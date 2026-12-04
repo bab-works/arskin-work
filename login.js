@@ -43,7 +43,11 @@
         <label>생년월일<input name="birth" type="date" required max="${new Date().toISOString().slice(0, 10)}"></label>
         <label>입사일<input name="hired" type="date" required></label>
         <fieldset><legend>팀</legend><div class="lg-teams">${(cfg.teams || []).map(t => `<label><input type="radio" name="team" value="${esc(t)}" required><span>${esc(t)}</span></label>`).join('')}</div></fieldset>
-        <button class="primary">가입 신청</button><button type="button" class="lg-back">처음으로</button></form>`;
+        <button class="primary">가입 신청</button><button type="button" class="lg-back">처음으로</button></form>
+        <div class="lg-or"><span>이미 접속 코드로 쓰고 있다면</span></div>
+        <form class="lg-code lg-link"><input type="password" autocomplete="current-password" aria-label="기존 접속 코드" placeholder="기존 접속 코드" required><button>이 계정에 연결</button></form>`;
+      body.querySelector('.lg-link').onsubmit = async e => { e.preventDefault(); const code = e.target.querySelector('input').value.trim(), b = e.target.querySelector('button'); b.disabled = true;
+        try { const r = await post({ action: 'gauth', op: 'link', idToken: token, code }); localStorage.accessCode = r.code; location.reload(); } catch (err) { window.toast?.(err.message); b.disabled = false; } };
       const f = body.querySelector('.lg-form'); f.name.focus();
       f.phone.oninput = () => { const d = f.phone.value.replace(/\D/g, '').slice(0, 11); f.phone.value = d.length > 7 ? `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}` : d.length > 3 ? `${d.slice(0, 3)}-${d.slice(3)}` : d; };
       body.querySelector('.lg-back').onclick = () => home();
@@ -100,6 +104,21 @@
   }
   function watch() { if (A.timer) return; check(); A.timer = setInterval(() => { if (!document.hidden) check(); }, 60000); }
 
-  window.Login = { show };
+  // 로그인한 뒤: 지금 계정에 구글 계정 연결 · 해제
+  async function linkDialog() {
+    const code = localStorage.accessCode || '', d = document.createElement('dialog'); d.className = 'code-dlg lk-dlg'; d.setAttribute('aria-labelledby', 'lkT');
+    d.innerHTML = `<h2 id="lkT">구글 계정 연동</h2><p>지금 계정에 구글 계정을 연결하면, 다음부터 접속 코드 없이 구글로 로그인해요.</p><div class="lk-body"><p class="muted">불러오는 중…</p></div><div class="tr-acts"><span></span><button type="button" class="primary lk-close">닫기</button></div>`;
+    document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('.lk-close').onclick = () => d.close();
+    const body = d.querySelector('.lk-body');
+    const paint = async j => {
+      body.innerHTML = `<ul class="ob-list">${j.emails.map(e => `<li><div><b>${esc(e)}</b><span>연결됨</span></div><button type="button" class="ob-un" data-e="${esc(e)}">연결 해제</button></li>`).join('') || '<li class="muted">아직 연결된 구글 계정이 없어요</li>'}</ul><div class="lg-google lk-g"></div>`;
+      body.querySelectorAll('[data-e]').forEach(b => b.onclick = async () => { try { paint(await post({ action: 'gauth', op: 'unlink', code, email: b.dataset.e })); window.toast?.('연결을 해제했어요'); } catch (e) { window.toast?.(e.message); } });
+      if (!j.clientId) { body.querySelector('.lk-g').innerHTML = '<p class="muted">관리자가 아직 구글 로그인을 켜지 않았어요</p>'; return; }
+      try { await gsi(); google.accounts.id.initialize({ client_id: j.clientId, callback: async r => { try { const x = await post({ action: 'gauth', op: 'link', idToken: r.credential, code }); window.toast?.(x.status === 'blocked' ? '차단된 구글 계정이에요' : `${x.email || '구글 계정'}을 연결했어요`); paint(await post({ action: 'gauth', op: 'mine', code })); } catch (e) { window.toast?.(e.message); } } });
+        google.accounts.id.renderButton(body.querySelector('.lk-g'), { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', locale: 'ko', width: 280 }); } catch { body.querySelector('.lk-g').innerHTML = '<p class="muted">구글 로그인을 불러오지 못했어요</p>'; }
+    };
+    try { paint(await post({ action: 'gauth', op: 'mine', code })); } catch (e) { body.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  }
+  window.Login = { show, linkDialog };
   window.Signups = { watch, settings, check };
 })();
