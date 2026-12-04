@@ -60,6 +60,13 @@
     });
   }
   window.ask = ask; window.toast = toast;
+  // 모바일: 하단 「전체」 → 사이드바가 왼쪽에서 밀려 나오는 서랍. 메뉴를 고르거나 바깥·Esc 로 닫힘
+  { const side = document.getElementById('sidebar'), more = document.querySelector('.nav-more'), root = document.documentElement;
+    const drawer = on => { root.classList.toggle('drawer-open', on); more?.setAttribute('aria-expanded', on); if (on) side.querySelector('button')?.focus({ preventScroll: true }); };
+    more?.addEventListener('click', () => drawer(!root.classList.contains('drawer-open')));
+    document.querySelector('.drawer-dim')?.addEventListener('click', () => drawer(false));
+    side.addEventListener('click', e => { if (e.target.closest('[data-view],[data-help],.brand,[data-team],[data-dir],[data-content-view]')) drawer(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('drawer-open')) { drawer(false); more?.focus(); } }); }
   function toast(msg, action) { // action: { label, ms, run } → 되돌리기 같은 버튼
     if (/unauthorized/.test(msg)) return; // 코드가 틀리면 코드 입력 창이 대신 뜬다
     const t = $('appToast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t);
@@ -1498,6 +1505,7 @@
     state.view = v;
     const navV = v === 'daily' && isDirector() ? 'director' : v;
     document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === navV));
+    document.querySelector('.nav-more')?.classList.toggle('active', !['home', 'calendar', 'daily', 'director'].includes(navV)); // 서랍에만 있는 화면이면 「전체」 표시
     document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', (b.dataset.dir === 'sheet') === (v === 'daily')));
     $('viewDaily').classList.toggle('hidden', v !== 'daily');
     $('viewCalendar').classList.toggle('hidden', v !== 'calendar');

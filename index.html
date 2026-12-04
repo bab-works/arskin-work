@@ -12,11 +12,11 @@
 <link rel="apple-touch-icon" href="assets/arskin-icon.png?v=2">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-<link rel="stylesheet" href="styles.css?v=202612041215">
+<link rel="stylesheet" href="styles.css?v=202612041225">
 </head>
 <body>
 <div class="app">
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
     <div class="brand" role="button" tabindex="0" title="홈으로" id="brandHome"><img src="assets/arskin-icon.png" class="brand-logo" alt="Arskin" width="180" height="58"><small>아르스킨 대시보드</small></div>
     <nav class="nav">
       <button data-view="calendar"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg>콘텐츠 스튜디오</button>
@@ -94,13 +94,13 @@
     <section id="viewTrial" class="view hidden"><div id="trialHub" class="team"></div></section>
   </main>
 
+  <div class="drawer-dim mobile-only" aria-hidden="true"></div>
   <nav class="bottomnav mobile-only">
     <button data-view="home"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9l7-6 7 6v8H3z"/><path d="M8 17v-5h4v5"/></svg>홈</button>
     <button data-view="calendar"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg>콘텐츠</button>
     <button data-view="daily" aria-label="일간보고서"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h8l3 3v11H6z"/><path d="M9 9h5M9 12h5M9 15h3"/></svg>보고서</button>
     <button data-view="director" aria-label="원장님 워크시트"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M4 17c.6-3.2 3-5 6-5s5.4 1.8 6 5"/></svg>원장님<span class="nav-badge hidden"></span></button>
-    <button data-view="memo" aria-label="메모 · 회의록"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h7l3 3v11H5z"/><path d="M8 9h5M8 12h5M8 15h3"/></svg>메모</button>
-    <button data-view="revenue" aria-label="월간 매출표"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17h14"/><path d="M5 14V9M9 14V5M13 14v-3M17 14V7"/></svg>매출</button>
+    <button type="button" class="nav-more" aria-controls="sidebar" aria-expanded="false"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>전체</button>
   </nav>
 </div>
 
@@ -118,15 +118,15 @@
 <button type="button" id="bellBtn" class="bell" aria-label="알림 · 업무 요청" aria-haspopup="dialog" aria-expanded="false" title="알림 · 업무 요청" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5c0 3.5-1.5 5-2 5.5h13c-.5-.5-2-2-2-5.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.3 15.5a1.8 1.8 0 0 0 3.4 0"/></svg><span class="bell-n" hidden></span></button>
 <div id="appToast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="profile.js?v=202612041215"></script>
-<script src="config.js?v=202612041215"></script>
-<script src="content-hub.js?v=202612041215"></script>
-<script src="revenue-model.js?v=202612041215"></script>
-<script src="revenue-hub.js?v=202612041215"></script>
-<script src="memo-md.js?v=202612041215"></script>
-<script src="memo-hub.js?v=202612041215"></script>
-<script src="help.js?v=202612041215"></script>
-<script src="trial-hub.js?v=202612041215"></script>
-<script src="app.js?v=202612041215"></script>
+<script src="profile.js?v=202612041225"></script>
+<script src="config.js?v=202612041225"></script>
+<script src="content-hub.js?v=202612041225"></script>
+<script src="revenue-model.js?v=202612041225"></script>
+<script src="revenue-hub.js?v=202612041225"></script>
+<script src="memo-md.js?v=202612041225"></script>
+<script src="memo-hub.js?v=202612041225"></script>
+<script src="help.js?v=202612041225"></script>
+<script src="trial-hub.js?v=202612041225"></script>
+<script src="app.js?v=202612041225"></script>
 </body>
 </html>
