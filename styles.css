@@ -2004,9 +2004,9 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .lv-log-btn{min-height:44px;padding:0 12px;font-size:14px;background:none;color:var(--text-2)}
 .lv-logt td,.lv-logt th{text-align:left;white-space:nowrap}.lg-act{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px}.lg-act.add{background:#e6f6ee;color:#0a7a4a}.lg-act.del{background:#fff0f0;color:#c92a2a}
 /* 원내 공지: 왼쪽 캘린더·목록, 오른쪽 이벤트(국가별) */
-.nt-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}.nt-main{min-width:0}
-.nt-ev{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
-@media(max-width:1100px){.nt-layout{grid-template-columns:minmax(0,1fr)}.nt-ev{position:static;max-height:none;order:-1}}
+.nt-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:16px}.nt-layout>*{min-width:0;margin:0!important}
+.nt-ev{contain:size;overflow:auto;display:flex;flex-direction:column}
+@media(max-width:1100px){.nt-layout{grid-template-columns:minmax(0,1fr)}.nt-ev{contain:none;order:-1}}
 .nte-h{margin:0 0 10px;font-size:17px}.nte-h small{color:var(--text-2);font-weight:500;margin-left:4px}
 .nte-tabs{margin-bottom:12px}
 .nte-list{display:flex;flex-direction:column;gap:10px}
@@ -2029,3 +2029,16 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .mp-role{font-style:normal;font-size:12px;font-weight:600;color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent);padding:2px 8px;border-radius:99px;vertical-align:middle}
 #viewMe .lv-me+.lv-me{margin-top:14px}.mp-nums{grid-template-columns:repeat(3,minmax(0,1fr))}.mp-next{font-size:22px}
 #viewMe .lvm-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:600px){#viewMe .lvm-set{grid-template-columns:repeat(2,minmax(0,1fr))}}#viewMe .lvm-set button{width:auto}
+
+/* 이벤트 패널: 종류 탭 · 큰 카드 · 팝업 */
+.nte-type{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:var(--grey100);margin-bottom:10px}
+.nte-type button{border:0;border-radius:9px;padding:8px 6px;font:inherit;font-size:13px;font-weight:600;color:var(--text-2);background:none;cursor:pointer;white-space:nowrap}
+.nte-type button small{font-weight:500;margin-left:2px}.nte-type button[aria-pressed="true"]{background:var(--card,#fff);color:var(--text);box-shadow:0 1px 3px rgba(0,27,55,.1)}
+.nt-ev .nte-card{padding:12px;gap:14px}.nt-ev .nte-card img{width:92px;height:120px}.nt-ev .nte-body b{font-size:15px}
+.nt-dlg{border:none;border-radius:var(--r-lg,20px);padding:0;width:min(680px,calc(100vw - 32px));max-height:calc(100vh - 48px);box-shadow:0 24px 64px rgba(0,27,55,.2);overflow:auto}
+.nt-dlg::backdrop{background:rgba(0,0,0,.35)}
+.ntd-head{position:sticky;top:0;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:22px 24px 14px;background:var(--card,#fff);border-bottom:1px solid var(--grey100)}
+.ntd-head h2{margin:6px 0 4px;font-size:20px;line-height:1.35}.ntd-head small{color:var(--text-2)}
+.ntd-meta{display:flex;gap:6px;flex-wrap:wrap;margin:0;font-size:12px}.ntd-meta em,.ntd-meta span{font-style:normal;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--grey100);color:var(--text-2)}.ntd-meta em{background:var(--blue-weak,#e8f3ff);color:var(--blue)}
+.ntd-x{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:var(--grey100);cursor:pointer;font-size:14px}
+.ntd-body{padding:16px 24px 24px}.ntd-body img{max-width:100%}

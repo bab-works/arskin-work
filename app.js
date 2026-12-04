@@ -1525,7 +1525,7 @@
     $('viewTeam').classList.toggle('hidden', v !== 'team');
     $('viewSettings').classList.toggle('hidden', v !== 'settings'); $('viewMe').classList.toggle('hidden', v !== 'me'); if (v === 'me') renderMe();
     $('viewLeaves').classList.toggle('hidden', v !== 'leaves'); $('viewHospital').classList.toggle('hidden', v !== 'hospital'); $('viewNotice').classList.toggle('hidden', v !== 'notice');
-    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') renderHospital(); if (v === 'notice') { $('noticeHub').innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><div class="nt-layout"><div class="nt-main"><section class="lv-panel sharedcal nt-cal" aria-label="공지 기간 캘린더"></section><section class="lv-panel nt-panel" aria-label="원내 공지"></section></div><aside class="lv-panel nt-ev" aria-label="진행 중인 이벤트"></aside></div>`; paintNotices(); loadNotices(); }
+    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') renderHospital(); if (v === 'notice') { $('noticeHub').innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><div class="nt-layout"><section class="lv-panel sharedcal nt-cal" aria-label="공지 기간 캘린더"></section><aside class="lv-panel nt-ev" aria-label="이벤트"></aside></div><section class="lv-panel nt-panel" aria-label="원내 공지"></section>`; paintNotices(); loadNotices(); }
     if (v === 'settings') renderSettings();
     if (v === 'home') renderHome();
     if (v === 'team') { state.teamPage = state.teamPage || (isBoss() ? 'tags' : 'check'); renderTeam(); if (!isBoss() && can('team:check')) loadTeam(todayKst()).then(renderTeam); }
@@ -2313,26 +2313,37 @@
     if (!state.notices) { host.innerHTML = `<h2 class="nte-h">이벤트</h2>${SKEL(3)}`; return; }
     const today = todayKst(), evs = list.filter(isEventN), cs = NT_COUNTRIES.filter(c => evs.some(x => x.country === c)), cur = cs.includes(state.ntCountry) ? state.ntCountry : '';
     const dd = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
-    const st = x => !x.from ? { k: 0, t: '상시', c: 'on' } : today < x.from ? { k: 1, t: `${dd(today, x.from)}일 후 시작`, c: 'soon' } : today <= (x.to || x.from) ? { k: 0, t: `진행 중 · ${dd(today, x.to || x.from) ? `D-${dd(today, x.to || x.from)}` : '오늘 끝'}`, c: 'on' } : { k: 2, t: '종료', c: 'end' };
-    const shown = evs.filter(x => !cur || x.country === cur).map(x => ({ x, s: st(x) })).sort((a, b) => a.s.k - b.s.k || (a.x.to || '9').localeCompare(b.x.to || '9'));
+    const st = x => !x.to ? { k: 0, t: '상시 진행', c: 'on' } : today < x.from ? { k: 1, t: `${dd(today, x.from)}일 후 시작`, c: 'soon' } : today <= (x.to || x.from) ? { k: 0, t: `진행 중 · ${dd(today, x.to || x.from) ? `D-${dd(today, x.to || x.from)}` : '오늘 끝'}`, c: 'on' } : { k: 2, t: '종료', c: 'end' };
+    const perm = x => !x.to, inC = evs.filter(x => !cur || x.country === cur), ty = state.ntType || '';
+    const shown = inC.filter(x => !ty || (ty === 'p') === perm(x)).map(x => ({ x, s: st(x) })).sort((a, b) => a.s.k - b.s.k || (a.x.to || '9').localeCompare(b.x.to || '9'));
     const live = shown.filter(e => e.s.k < 2), ended = shown.filter(e => e.s.k === 2);
-    const card = ({ x, s }) => { const img = (x.body || '').match(/!\[[^\]]*\]\(((?:assets\/|https:\/\/)[^)\s]+)\)/); const pct = x.from && s.k === 0 ? Math.min(100, Math.max(3, (dd(x.from, today) + 1) / (dd(x.from, x.to || x.from) + 1) * 100)) : s.k === 2 ? 100 : 0;
-      return `<button type="button" class="nte-card ${s.c}" data-nid="${esc(x.id)}">${img ? `<img src="${esc(img[1])}" alt="" loading="lazy">` : ''}<span class="nte-body"><span class="nte-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}<span class="nte-st">${esc(s.t)}</span></span><b>${esc(x.title.replace(/^\[이벤트\]\s*/, ''))}</b>${x.from ? `<small>${esc(x.from.slice(5).replace('-', '/'))} ~ ${esc((x.to || x.from).slice(5).replace('-', '/'))}</small><span class="nte-bar"><i style="width:${pct}%"></i></span>` : ''}</span></button>`; };
+    const card = ({ x, s }) => { const img = (x.body || '').match(/!\[[^\]]*\]\(((?:assets\/|https:\/\/)[^)\s]+)\)/); const pct = x.to && s.k === 0 ? Math.min(100, Math.max(3, (dd(x.from, today) + 1) / (dd(x.from, x.to || x.from) + 1) * 100)) : s.k === 2 ? 100 : 0;
+      return `<button type="button" class="nte-card ${s.c}" data-nid="${esc(x.id)}">${img ? `<img src="${esc(img[1])}" alt="" loading="lazy">` : ''}<span class="nte-body"><span class="nte-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}<span class="nte-st">${esc(s.t)}</span></span><b>${esc(x.title.replace(/^\[이벤트\]\s*/, ''))}</b>${x.to ? `<small>${esc((x.from || x.to).slice(5).replace('-', '/'))} ~ ${esc(x.to.slice(5).replace('-', '/'))}</small><span class="nte-bar"><i style="width:${pct}%"></i></span>` : `<small>${x.from ? esc(x.from.slice(5).replace('-', '/')) + '부터 ' : ''}상시 진행</small>`}</span></button>`; };
+    const nLive = f => inC.filter(x => f(x) && st(x).k < 2).length;
     host.innerHTML = `<div class="nte-head"><h2 class="nte-h">이벤트 <small>${live.length}</small></h2></div>
+      <div class="nte-type" role="group" aria-label="프로모션 종류">${[['', '전체', () => true], ['t', '기간제 프로모션', x => !perm(x)], ['p', '상시 프로모션', perm]].map(([k, t, f]) => `<button type="button" data-ty="${k}" aria-pressed="${ty === k}">${t} <small>${nLive(f)}</small></button>`).join('')}</div>
       <div class="sc-who nte-tabs" role="group" aria-label="국가별 보기">${['', ...cs].map(c => `<button type="button" data-ct="${c}" aria-pressed="${cur === c}">${c || '전체'}</button>`).join('')}</div>
       <div class="nte-list">${live.map(card).join('') || '<p class="muted nte-empty">진행 중인 이벤트가 없어요</p>'}</div>
       ${ended.length ? `<details class="nte-past"><summary>지난 이벤트 ${ended.length}</summary><div class="nte-list">${ended.map(card).join('')}</div></details>` : ''}`;
     host.onclick = e => {
+      const y = e.target.closest('[data-ty]'); if (y) { state.ntType = y.dataset.ty; return paintNoticeEv(list); }
       const t = e.target.closest('[data-ct]'); if (t) { state.ntCountry = t.dataset.ct; return paintNoticeEv(list); }
-      const b = e.target.closest('[data-nid]'); if (b) { const i = list.findIndex(x => x.id === b.dataset.nid); state.ntOpen.add(b.dataset.nid); if (i >= 5) state.ntAll = true; paintNotices(); document.querySelector(`#noticeHub .nt-title[data-id="${b.dataset.nid}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      const b = e.target.closest('[data-nid]'); if (b) noticeDlg(b.dataset.nid);
     };
+  }
+  // 공지 팝업: 이벤트 카드·캘린더 막대를 누르면 본문을 바로 띄움
+  function noticeDlg(id) {
+    const x = (state.notices?.notices || []).find(n => n.id === id); if (!x) return;
+    const per = x.from ? (x.to ? `${x.from.slice(5).replace('-', '/')} ~ ${x.to.slice(5).replace('-', '/')}` : `${x.from.slice(5).replace('-', '/')}부터 상시`) : (isEventN(x) ? '상시' : '');
+    const d = el(`<dialog class="nt-dlg" aria-labelledby="ntdT"><div class="ntd-head"><div><p class="ntd-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}${isEventN(x) ? `<span>${x.to ? '기간제 프로모션' : '상시 프로모션'}</span>` : ''}${per ? `<span>${esc(per)}</span>` : ''}</p><h2 id="ntdT">${esc(x.title)}</h2><small>${esc(disp(x.by))} · ${esc(x.at.slice(0, 10).replace(/-/g, '. '))}</small></div><button type="button" class="ntd-x" aria-label="닫기">✕</button></div><div class="nt-body ntd-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}</div></dialog>`);
+    document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('.ntd-x').onclick = () => d.close(); d.onclick = e => { if (e.target === d) d.close(); };
   }
   // 공지 기간 캘린더: 일~토 달력 위에 공지 기간을 막대로. 막대를 누르면 그 공지를 펼침
   function paintNoticeCal(list) {
     const host = document.querySelector('#noticeHub .nt-cal'); if (!host) return;
     const today = todayKst(), month = state.ntMonth || today.slice(0, 7), first = month + '-01', start = sunStart(first);
     const end = iso(new Date(+month.slice(0, 4), +month.slice(5, 7), 0)), weeks = Math.ceil((Math.round((new Date(end) - new Date(start)) / 864e5) + 1) / 7);
-    const cols = ['purple', 'orange', 'blue', 'green', 'pink', 'grey'], ev = list.filter(x => x.from).map((x, i) => ({ x, f: x.from, t: x.to || x.from, c: TL_COLORS[cols[i % cols.length]] }));
+    const cols = ['purple', 'orange', 'blue', 'green', 'pink', 'grey'], ev = list.filter(x => x.from && !(isEventN(x) && !x.to)).map((x, i) => ({ x, f: x.from, t: x.to || x.from, c: TL_COLORS[cols[i % cols.length]] }));
     let rows = '';
     for (let w = 0; w < weeks; w++) {
       const ws = shiftDate(start, w * 7), we = shiftDate(ws, 6), lanes = [];
@@ -2350,7 +2361,7 @@
       ${state.notices && !ev.length ? '<p class="muted ntc-empty">기간이 들어간 공지가 아직 없어요. 공지를 펼쳐 기간을 넣으면 여기 막대로 보여요.</p>' : ''}`;
     host.onclick = e => {
       const m = e.target.closest('[data-nm]'); if (m) { const k = +m.dataset.nm; state.ntMonth = k ? iso(new Date(+month.slice(0, 4), +month.slice(5, 7) - 1 + k, 1)).slice(0, 7) : today.slice(0, 7); return paintNoticeCal(list); }
-      const b = e.target.closest('[data-nid]'); if (b) { const i = (state.notices?.notices || []).findIndex(x => x.id === b.dataset.nid); state.ntOpen.add(b.dataset.nid); if (i >= 5) state.ntAll = true; paintNotices(); document.querySelector(`#noticeHub .nt-title[data-id="${b.dataset.nid}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      const b = e.target.closest('[data-nid]'); if (b) noticeDlg(b.dataset.nid);
     };
   }
   function paintNotices() {
