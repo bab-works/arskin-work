@@ -1872,6 +1872,7 @@ function accounts_(b, me, audit) {
   var P = PropertiesService.getScriptProperties(), map = {}; try { map = JSON.parse(P.getProperty('ACCESS_CODES') || '{}'); } catch (e) {}
   var list = function () { return Object.keys(map).map(function (c) { return { code: c, name: String(map[c]) }; }); };
   if ((b.op || 'list') === 'list') return { accounts: list() };
+  var rem = ''; // removePerson 에서 지울 이름
   var lk = LockService.getScriptLock(); lk.waitLock(10000);
   try {
     if (b.op === 'save') {
@@ -1888,10 +1889,25 @@ function accounts_(b, me, audit) {
       var c = String(b.was || ''); if (map[c] === undefined) throw new Error('없는 계정입니다');
       if (String(map[c]) === ADMIN && list().filter(function (a) { return a.name === ADMIN; }).length < 2) throw new Error('관리자의 마지막 접속 코드는 지울 수 없어요');
       delete map[c];
+    } else if (b.op === 'removePerson') {
+      // 접속 코드가 없거나 더 이상 쓰지 않는 직원을 계정·권한·명단에서 지운다(지난 연월차 기록은 남긴다)
+      rem = String(b.name || '').trim();
+      if (!rem || rem.length > 20) throw new Error('지울 이름을 넣어 주세요');
+      if (rem === ADMIN || rem === DIRECTOR) throw new Error('관리자·원장님 계정은 지울 수 없어요');
+      Object.keys(map).forEach(function (c) { if (String(map[c]) === rem) delete map[c]; }); // 이 사람 접속 코드 전부
+      var ga = gAccounts_(), gaDel = false;
+      Object.keys(ga).forEach(function (e) { if (ga[e] && String(ga[e].name) === rem) { delete ga[e]; gaDel = true; } }); // 구글 로그인 연결
+      if (gaDel) P.setProperty('GACCOUNTS', JSON.stringify(ga));
+      var pall = permsAll_(); if (Object.prototype.hasOwnProperty.call(pall, rem)) { delete pall[rem]; P.setProperty('PERMS', JSON.stringify(pall)); }
     }
     P.setProperty('ACCESS_CODES', JSON.stringify(map));
   } finally { lk.releaseLock(); }
-  return { accounts: list(), perms: permsAll_() };
+  if (b.op === 'save' && name !== ADMIN && name !== DIRECTOR) { // 계정이 생긴 사람은 연월차 명단·조직도에도 올린다(staffSave_ 가 자체 잠금을 잡아 잠금 밖에서)
+    var sl = staffList_();
+    if (!sl.some(function (y) { return y.name === name; })) { sl.push({ name: name, team: isMarketer_(name) ? '마케팅' : '', color: '', alias: '', hired: '', birth: '' }); staffSave_(sl); }
+  }
+  if (b.op === 'removePerson') staffSave_(staffList_().filter(function (y) { return String(y.name) !== rem; })); // 연월차 명단에서도 빼기(staffSave_ 가 자체 잠금을 잡아 잠금 밖에서, 지난 기록은 남음)
+  return { accounts: list(), perms: permsAll_(), staff: staffList_() };
 }
 
 /* 체험단 일정 모으기: 시트·탭마다 머리글에서 날짜·이름·시술 칸을 찾아 방문 일정으로 (공용 캘린더·체험단 캘린더·카드 목록이 같이 씀) */

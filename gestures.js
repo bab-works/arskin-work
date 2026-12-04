@@ -5,6 +5,13 @@
   const isOpen = () => root.classList.contains('drawer-open');
   const W = () => side.getBoundingClientRect().width || 300;
 
+  // ── 확대 막기 ── iOS는 viewport 의 user-scalable=no 를 무시하고 두 손가락·손짓으로 확대하므로 직접 막는다
+  // (이미지 전체 화면 .iv-full만 사진을 보려고 두는 예외. 한 손가락 스크롤·서랍 스와이프·당겨서 새로고침은 그대로)
+  const zoomable = t => !!(t && t.closest && t.closest('.iv-full'));
+  addEventListener('gesturestart', e => { if (!zoomable(e.target)) e.preventDefault(); }, { passive: false });
+  addEventListener('gesturechange', e => { if (!zoomable(e.target)) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable && !zoomable(e.target)) e.preventDefault(); }, { passive: false });
+
   // ── 서랍 ──
   const drawer = (on, kb) => {
     root.classList.toggle('drawer-open', on); btn?.setAttribute('aria-expanded', on);

@@ -1782,6 +1782,9 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .sp-code button{min-height:36px;padding:0 10px;border-radius:6px;background:#fff;font-size:12px}.sp-code .sp-del{color:#c92a2a}
 .sp-form{display:flex;flex-direction:column;gap:10px}.sp-form .primary{min-height:48px}
 .sp-note{font-size:12px;margin:0}
+.sp-remove-box{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.sp-remove-box .sp-remove{min-height:44px;border-radius:8px;background:#fff0f1;color:#c92a2a}
+.sp-remove-box .sp-remove:hover{background:#ffe3e3}
 @media(prefers-reduced-motion:reduce){.sp-dim,.sp-sheet{transition:none}}
 .acct-go{font-style:normal;color:var(--text-2);font-size:18px}
 
@@ -2263,3 +2266,12 @@ html.ptr-pull .ptr{transition:none}
 @keyframes ptrSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.ptr.spin svg{animation-duration:2s}}
 html.printing .ptr,html.printing .menu-btn{display:none!important}
+
+/* 모바일 확대 막기: 더블탭 확대와 입력칸 초점 때 화면이 커지는 모션을 없앤다(손가락 스크롤·가장자리 스와이프·당겨서 새로고침은 그대로) */
+html,body{touch-action:manipulation}
+@media(max-width:900px){
+  /* iOS는 입력칸 글자가 16px보다 작으면 초점 때 화면을 확대한다 → 16px 보장(체크박스·라디오·색·범위 칸은 제외) */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=image]),textarea,select{font-size:16px!important}
+  /* 할 일·프로젝트 이름처럼 본문에서 바로 고치는 칸은 고치는 동안만 16px(평소 줄맞춤은 그대로) */
+  [contenteditable]:focus{font-size:16px}
+}
