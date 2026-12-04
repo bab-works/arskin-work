@@ -1152,7 +1152,7 @@
     box.querySelector('.print-pick input').onchange = e => { setPref('printDone', e.target.checked); box.classList.toggle('print-on', e.target.checked); };
     box.classList.toggle('print-on', printOn);
     box.querySelector('.done-range').onclick = e => openRangePicker(e.currentTarget);
-    if (!state.doneRows) { const n = el(`<div class="empty-note" role="status">${state.doneSlow ? '응답이 늦어지고 있어요. <button type="button" class="link-btn">다시 시도</button>' : '불러오는 중…'}</div>`);
+    if (!state.doneRows) { const n = el(`<div class="empty-note" role="status">${state.doneSlow ? '응답이 늦어지고 있어요. <button type="button" class="link-btn">다시 시도</button>' : SKEL(3)}</div>`);
       n.querySelector('button')?.addEventListener('click', () => { state.doneKey = ''; loadDone(); }); return box.append(n); }
     if (!days.length) return box.append(el('<div class="empty-note">이 기간에 완료한 업무가 없습니다.</div>'));
     days.forEach(d => {
@@ -1940,11 +1940,11 @@
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });
   async function boot() { // 휴일·태그·연차·원장님 숙제·내 이름을 한 번에
-    const c = cacheGet('boot'); if (c) applyBoot(c); else document.documentElement.classList.add('booting'); // 권한을 받기 전엔 메뉴를 숨겨 두어 보였다 사라지는 깜빡임을 막는다
-    setTimeout(() => document.documentElement.classList.remove('booting'), 20000);
+    const fresh = document.documentElement.classList.contains('entering'), c = fresh ? null : cacheGet('boot'); if (c) applyBoot(c); else document.documentElement.classList.add('booting'); // 권한을 받기 전엔 메뉴를 숨겨 두어 보였다 사라지는 깜빡임을 막는다
+    setTimeout(() => document.documentElement.classList.remove('booting', 'entering'), 20000);
     try { const j = await api.get({ action: 'boot' }, c ? 8000 : 20000); boot.at = Date.now(); applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); if ('prefs' in j && syncPrefs(j.prefs)) return; }
     catch { if (!c) await api.get({ action: 'holidays' }).then(j => setHolidays(j.holidays)).catch(() => {}); loadDirector(); loadTags(); loadLeaves(); } // 옛 서버
-    document.documentElement.classList.remove('booting');
+    document.documentElement.classList.remove('booting', 'entering'); // 로그인 직후: 데이터가 준비될 때까지 로고 화면에서 대기
     paintDirBadge(); if (!loadDirector.checked) { loadDirector.checked = true; bossCheck(); } loadNotifs(); if (!loadMyDay.started) { loadMyDay.started = true; loadMyDay(); }
     const mine = C.PEOPLE.find(p => p.name === state.dir.me && !p.director); // 접속한 사람의 일일보고를 먼저
     if (mine && !boot.moved && state.person !== mine.name && !isDirector()) { boot.moved = true; state.person = mine.name; state.rows = []; state.sel = null; renderPeople(); load(); }
@@ -1994,7 +1994,7 @@
     }
     const asked = state.person;
     const ck = `rows:${state.person}:${state.dates[0]}`, cached = cacheGet(ck);
-    if (cached) { state.rows = cached; render(); } else $('report').innerHTML = '<div class="empty-note">불러오는 중…</div>';
+    if (cached) { state.rows = cached; render(); } else $('report').innerHTML = SKEL(6);
     try { const rows = (await api.get({ from: state.dates[0], to: state.dates[state.dates.length - 1] })).rows; if (asked !== state.person) return;
       cacheSet(ck, rows); if (cached && JSON.stringify(cached) === JSON.stringify(rows)) { afterLoad(asked); return; } state.rows = rows; }
     catch (e) { $('report').innerHTML = `<div class="empty-note">데이터를 불러오지 못했습니다.<br><small>${esc(e.message)}</small><br><small>config.js 의 API_URL 과 Apps Script 배포(액세스: 모든 사용자)를 확인하세요.</small></div>`; return; }
@@ -2249,7 +2249,7 @@
     box.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { state.teamPage = b.dataset.tp; setView('team'); });
     const d = todayKst();
     box.append(el(`<div class="dir-head"><h1>팀 업무 체크</h1><p>${fmtDate(d)} · 각자의 고정 업무와 변동 업무를 한 화면에서 확인하고 상태를 바꿀 수 있습니다.</p></div>`));
-    if (state.team.date !== d) return box.append(el('<div class="empty-note">불러오는 중…</div>'));
+    if (state.team.date !== d) return box.append(el(SKEL(4, 'grid')));
     const grid = el('<div class="team-grid"></div>');
     marketers().forEach(p => {
       const rows = state.team[p.name];
@@ -2292,7 +2292,7 @@
     const n = state.notices || { notices: [], can: false }, open = state.ntOpen || new Set(); state.ntOpen = open;
     box.innerHTML = `<div class="nt-head"><h2>원내 공지 <small>${n.notices.length}</small></h2>${n.can ? '<button type="button" class="nt-write" aria-expanded="false">공지 쓰기</button>' : ''}</div>
       ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}
-      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || '<li class="muted nt-empty">아직 공지가 없어요</li>'}</ul>
+      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || (state.notices ? '<li class="muted nt-empty">아직 공지가 없어요</li>' : SKEL(4, 'li'))}</ul>
       ${n.notices.length > 5 ? `<button type="button" class="nt-more">${state.ntAll ? '접기' : `전체 ${n.notices.length}개 보기`}</button>` : ''}`;
     const f = box.querySelector('.nt-form'), w = box.querySelector('.nt-write');
     if (w) w.onclick = () => { f.hidden = !f.hidden; w.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.title.focus(); };
@@ -2331,11 +2331,11 @@
     box.innerHTML = `<header class="lv-head"><div><h1>아르스킨 전체</h1><p>${fmtDate(today)} · 오늘 병원 전체 현황</p></div></header>
       <div class="cl-grid">
         <section class="home-card cl-card"><div class="cl-h"><h2>원내 공지</h2><button type="button" class="cl-more" data-go="notice">전체 ›</button></div>
-          <ul class="cl-list">${nts.map(x => `<li${x.pin ? ' class="pin"' : ''}>${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><small>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</small></li>`).join('') || `<li class="muted">${state.notices ? '아직 공지가 없어요' : '불러오는 중…'}</li>`}</ul></section>
+          <ul class="cl-list">${nts.map(x => `<li${x.pin ? ' class="pin"' : ''}>${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><small>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</small></li>`).join('') || (state.notices ? '<li class="muted">아직 공지가 없어요</li>' : SKEL(3, 'li'))}</ul></section>
         <section class="home-card cl-card"><div class="cl-h"><h2>오늘 휴무 <small>${off.length}명</small></h2><button type="button" class="cl-more" data-go="hospital">캘린더 ›</button></div>
           <ul class="cl-chips">${off.map(l => `<li style="--pc:${esc(ppl(l.who).color)}"><i class="lv-dot"></i>${esc(ppl(l.who).label)} <small>${esc(l.kind)}</small></li>`).join('') || '<li class="muted">모두 출근해요</li>'}</ul></section>
         ${can('trial') ? `<section class="home-card cl-card cl-wide"><div class="cl-h"><h2>체험단 방문 · 7일 <small>${soon.length}건</small></h2><button type="button" class="cl-more" data-go="trial">체험단 ›</button></div>
-          <ul class="cl-list cl-trial">${soon.slice(0, 8).map(e => `<li><span class="cl-d${e.date === today ? ' on' : ''}">${e.date === today ? '오늘' : md(e.date)}</span><b>${esc(e.name)}</b><small>${esc([e.time, e.agency, e.proc].filter(Boolean).join(' · '))}</small></li>`).join('') || `<li class="muted">${state.trialEv ? '7일 안에 잡힌 방문이 없어요' : '불러오는 중…'}</li>`}</ul></section>` : ''}
+          <ul class="cl-list cl-trial">${soon.slice(0, 8).map(e => `<li><span class="cl-d${e.date === today ? ' on' : ''}">${e.date === today ? '오늘' : md(e.date)}</span><b>${esc(e.name)}</b><small>${esc([e.time, e.agency, e.proc].filter(Boolean).join(' · '))}</small></li>`).join('') || (state.trialEv ? '<li class="muted">7일 안에 잡힌 방문이 없어요</li>' : SKEL(4, 'li'))}</ul></section>` : ''}
       </div>
       <div class="cl-grid cl-teams">
         ${team('마케팅팀', [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['sheet', '원장님 워크시트'], ['team', '마케팅 공용']])}

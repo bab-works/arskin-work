@@ -34,7 +34,7 @@
   const scope = () => (S.d?.leads || []).filter(l => !S.camp || l.camp === S.camp);
 
   function paint() {
-    if (!host) return; const d = S.d; if (!d) { host.innerHTML = '<p class="muted">불러오는 중…</p>'; return; }
+    if (!host) return; const d = S.d; if (!d) { host.innerHTML = window.SKEL(6); return; }
     const camps = [...new Set(d.leads.map(l => l.camp))], sc = scope(), q = S.q.trim().toLowerCase();
     const hit = l => !q || [l.name, l.phone, l.proc, l.m1, l.m2, l.camp].join(' ').toLowerCase().includes(q.replace(/-/g, '')) || l.phone.replace(/-/g, '').includes(q.replace(/-/g, ''));
     const f = FILTERS.find(x => x[0] === S.st) || FILTERS[0], rows = sc.filter(l => hit(l) && f[2](l)).sort((a, b) => (atOf(b)?.d || '').localeCompare(atOf(a)?.d || '') || (+b.no || 0) - (+a.no || 0));

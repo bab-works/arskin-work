@@ -9,8 +9,8 @@
   function show(message) {
     if (document.querySelector('.lg-wrap')) return;
     const w = document.createElement('div'); w.className = 'lg-wrap'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'lgTitle');
-    w.innerHTML = `<div class="lg-logo-fill" role="img" aria-label="Arskin"></div><div class="lg-card"><h1 id="lgTitle" class="sr-only">아르스킨 대시보드 로그인</h1><div class="lg-body"><p class="muted">불러오는 중…</p></div></div>`;
-    document.documentElement.classList.add('gated'); // 로그인 전에는 대시보드를 그리지 않음
+    w.innerHTML = `<div class="lg-logo-fill" role="img" aria-label="Arskin"></div><div class="lg-card"><h1 id="lgTitle" class="sr-only">아르스킨 대시보드 로그인</h1><div class="lg-body">${window.SKEL ? window.SKEL(2) : ''}</div></div>`;
+    document.documentElement.classList.add('gated'); document.documentElement.classList.remove('entering'); // 로그인 전에는 대시보드를 그리지 않음
     document.body.append(w); requestAnimationFrame(() => w.classList.add('open'));
     const body = w.querySelector('.lg-body');
     const home = async (note) => {
@@ -19,7 +19,14 @@
         <form class="lg-code" hidden><input type="password" autocomplete="current-password" aria-label="접속 코드" placeholder="팀에서 받은 접속 코드" required><button class="primary">들어가기</button></form>`;
       const f = body.querySelector('.lg-code'), cb = body.querySelector('.lg-code-btn');
       cb.onclick = () => { f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); };
-      f.onsubmit = e => { e.preventDefault(); localStorage.accessCode = f.querySelector('input').value.trim(); location.reload(); };
+      f.onsubmit = async e => { // 서버에서 코드가 맞는지 먼저 확인: 틀리거나 접속 오류면 흔들고 그대로 머무름
+        e.preventDefault(); const inp = f.querySelector('input'), b = f.querySelector('button'), code = inp.value.trim(); b.disabled = true; b.textContent = '확인 중…';
+        let err = '';
+        try { const u = new URL(window.CONFIG.API_URL); u.searchParams.set('action', 'ping'); u.searchParams.set('code', code); const j = await (await fetch(u)).json(); if (j.error) err = j.error === 'unauthorized' ? '접속 코드가 맞지 않아요' : j.error; }
+        catch { err = '접속에 실패했어요. 잠시 후 다시 시도해 주세요'; }
+        if (err) { b.disabled = false; b.textContent = '들어가기'; inp.select(); return fail(err); }
+        enter(code);
+      };
       try { cfg = cfg || await post({ action: 'gauth', op: 'config' }); } catch { cfg = { clientId: '' }; }
       const g = body.querySelector('.lg-google');
       if (!cfg.clientId) { g.remove(); f.hidden = false; cb.remove(); return; }
@@ -30,12 +37,31 @@
       token = cred; body.innerHTML = '<p class="muted">확인하는 중…</p>';
       try {
         const j = await post({ action: 'gauth', op: 'login', idToken: token });
-        if (j.status === 'ok') { localStorage.accessCode = j.code; location.reload(); return; }
+        if (j.status === 'ok') return enter(j.code);
         if (j.status === 'pending') return done('가입 신청이 접수돼 있어요. 관리자가 승인하면 같은 구글 계정으로 다시 로그인해 주세요.');
         if (j.status === 'blocked') return home('퇴사 처리된 계정이라 로그인할 수 없어요. 관리자에게 문의해 주세요.');
         if (j.status === 'rejected') return home('가입 신청이 승인되지 않았어요. 관리자에게 문의해 주세요.');
-        signup(j);
-      } catch (e) { home(e.message); }
+        choose(j);
+      } catch (e) { await home(); fail(/fetch|network/i.test(e.message) ? '접속에 실패했어요. 잠시 후 다시 시도해 주세요' : e.message); }
+    };
+    // 처음 보는 구글 계정: ① 접속 코드 계정에 연결  ② 새로 가입 신청 — 같은 크기 버튼 두 개
+    const choose = j => {
+      body.innerHTML = `<p class="lg-msg">이 구글 계정은 아직 등록되지 않았어요</p><p class="muted lg-mail">${esc(j.email)}</p>
+        <button type="button" class="lg-code-btn lg-pick" data-k="link">기존 접속 코드에 구글 연결</button>
+        <button type="button" class="lg-code-btn lg-pick" data-k="new">처음이에요 · 가입 신청</button>
+        <button type="button" class="lg-back">처음으로</button>`;
+      body.querySelector('[data-k=link]').onclick = () => {
+        body.innerHTML = `<p class="lg-msg">지금 쓰는 접속 코드를 넣으면 이 구글 계정이 연결돼요. 다음부터는 구글로 바로 로그인해요.</p><p class="muted lg-mail">${esc(j.email)}</p>
+          <form class="lg-code lg-link"><input type="password" autocomplete="current-password" aria-label="기존 접속 코드" placeholder="기존 접속 코드" required><button class="primary">연결</button></form>
+          <button type="button" class="lg-back">이전으로</button>`;
+        const lf = body.querySelector('.lg-link'), inp = lf.querySelector('input'); inp.focus();
+        body.querySelector('.lg-back').onclick = () => choose(j);
+        lf.onsubmit = async e => { e.preventDefault(); const b = lf.querySelector('button'); b.disabled = true; b.textContent = '연결 중…';
+          try { const r = await post({ action: 'gauth', op: 'link', idToken: token, code: inp.value.trim() }); enter(r.code); }
+          catch (err) { b.disabled = false; b.textContent = '연결'; inp.select(); fail(/unauthorized|코드/.test(err.message) ? '접속 코드가 맞지 않아요' : err.message); } };
+      };
+      body.querySelector('[data-k=new]').onclick = () => signup(j);
+      body.querySelector('.lg-back').onclick = () => home();
     };
     const signup = j => {
       body.innerHTML = `<p class="lg-msg">처음 오셨네요. 정보를 적어 신청하면 관리자가 승인해요.</p><p class="muted lg-mail">${esc(j.email)}</p>
@@ -45,17 +71,18 @@
         <label>입사일<input name="hired" type="date" required></label>
         <fieldset><legend>팀</legend><div class="lg-teams">${(cfg.teams || []).map(t => `<label><input type="radio" name="team" value="${esc(t)}" required><span>${esc(t)}</span></label>`).join('')}</div></fieldset>
         <button class="primary">가입 신청</button><button type="button" class="lg-back">처음으로</button></form>
-        <div class="lg-or"><span>이미 접속 코드로 쓰고 있다면</span></div>
-        <form class="lg-code lg-link"><input type="password" autocomplete="current-password" aria-label="기존 접속 코드" placeholder="기존 접속 코드" required><button>이 계정에 연결</button></form>`;
-      body.querySelector('.lg-link').onsubmit = async e => { e.preventDefault(); const code = e.target.querySelector('input').value.trim(), b = e.target.querySelector('button'); b.disabled = true;
-        try { const r = await post({ action: 'gauth', op: 'link', idToken: token, code }); localStorage.accessCode = r.code; location.reload(); } catch (err) { window.toast?.(err.message); b.disabled = false; } };
+`;
       const f = body.querySelector('.lg-form'); f.name.focus();
       f.phone.oninput = () => { const d = f.phone.value.replace(/\D/g, '').slice(0, 11); f.phone.value = d.length > 7 ? `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}` : d.length > 3 ? `${d.slice(0, 3)}-${d.slice(3)}` : d; };
-      body.querySelector('.lg-back').onclick = () => home();
+      body.querySelector('.lg-back').onclick = () => choose(j);
       f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector('.primary'); b.disabled = true; b.textContent = '신청 중…';
         try { await post({ action: 'gauth', op: 'signup', idToken: token, name: f.name.value, phone: f.phone.value, birth: f.birth.value, hired: f.hired.value, team: f.team.value }); done('신청했어요! 관리자가 승인하면 같은 구글 계정으로 로그인해 주세요.'); }
         catch (err) { window.toast?.(err.message); b.disabled = false; b.textContent = '가입 신청'; } };
     };
+    // 틀림·오류: 카드가 좌우로 흔들리고 빨간 안내. 맞으면 로고만 남긴 채 다음 화면 데이터가 준비될 때까지 대기
+    const fail = msg => { const c = w.querySelector('.lg-card'); c.classList.remove('lg-shake'); void c.offsetWidth; c.classList.add('lg-shake'); navigator.vibrate?.(120);
+      let m = body.querySelector('.lg-err'); if (!m) { m = document.createElement('p'); m.className = 'lg-err'; m.setAttribute('role', 'alert'); body.prepend(m); } m.textContent = msg; };
+    const enter = code => { localStorage.accessCode = code; try { sessionStorage.lgIn = '1'; } catch {} w.classList.add('lg-leaving'); setTimeout(() => location.reload(), 250); };
     const done = msg => { body.innerHTML = `<div class="lg-done" aria-hidden="true">✓</div><p class="lg-msg">${esc(msg)}</p><button type="button" class="lg-back">처음으로</button>`; body.querySelector('.lg-back').onclick = () => home(); };
     home();
   }

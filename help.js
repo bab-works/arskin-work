@@ -201,7 +201,7 @@
     body.innerHTML = `<form class="hp-form"><div class="hp-kinds" role="radiogroup" aria-label="종류">${['건의', '오류 제보', '질문'].map((k, i) => `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}>${k}</label>`).join('')}</div>
       <textarea name="text" rows="4" maxlength="2000" required placeholder="불편한 점, 바라는 기능, 오류가 난 상황(어느 화면에서 무엇을 눌렀는지)을 적어 주세요."></textarea>
       <div class="hp-send"><small>관리자에게 보내져요. 처리 상황은 아래에서 볼 수 있어요.</small><button class="primary">보내기</button></div></form>
-      <h3 class="hp-sub">${fb?.admin ? '받은 건의 · 제보 (전체)' : '내가 보낸 건의 · 제보'}</h3><div class="hp-list">${fb ? '' : '<p class="muted">불러오는 중…</p>'}</div>`;
+      <h3 class="hp-sub">${fb?.admin ? '받은 건의 · 제보 (전체)' : '내가 보낸 건의 · 제보'}</h3><div class="hp-list">${fb ? '' : window.SKEL(3)}</div>`;
     const form = body.querySelector('form');
     form.onsubmit = async e => { e.preventDefault(); const btn = form.querySelector('.primary'); btn.disabled = true;
       try { fb = await call({ op: 'add', kind: form.kind.value, text: form.text.value }); form.reset(); toast('보냈어요. 고맙습니다!'); paintList(body); } catch (err) { toast('보내지 못했어요: ' + err.message); } btn.disabled = false; };

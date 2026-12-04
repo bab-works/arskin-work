@@ -1953,3 +1953,17 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .sc-ev-sp{flex:none;width:16px}
 .nav-cat{margin:14px 12px 4px;font-size:12px;font-weight:600;letter-spacing:.2px;color:var(--text-3,#8b95a1)}.nav-cat:first-child{margin-top:4px}.nav-cat[hidden]{display:none}
 @media(min-width:901px) and (max-width:1279px){.nav-cat{font-size:0;width:32px;height:1px;margin:8px auto;background:var(--grey200,#e5e8eb)}.nav-cat:first-child{display:none}}
+/* 로그인 실패: 흔들림 + 빨간 안내, 성공: 카드만 사라지고 로고로 대기 */
+.lg-shake{animation:lgShake .42s cubic-bezier(.36,.07,.19,.97) both!important;opacity:1!important;max-height:1600px!important;overflow:visible!important;padding-top:clamp(24px,5vh,44px)!important}
+@keyframes lgShake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-8px)}40%,60%{transform:translateX(8px)}}
+.lg-err{margin:0;font-size:13px;font-weight:600;color:#e03131;text-align:center}
+.lg-wrap .lg-code{width:min(280px,100%)}.lg-wrap .lg-code input{border:1px solid transparent}.lg-shake .lg-code input{border-color:#ffa8a8;background:#fff5f5}
+.lg-wrap.lg-leaving .lg-card{opacity:0!important;transition:opacity .2s}
+.lg-wrap.lg-leaving .lg-logo-fill{animation:lgPulse 1.2s ease-in-out infinite alternate;background:#1d1d1f;width:min(64vw,360px)}
+/* 스켈레톤: 데이터가 오기 전 자리 채움 */
+.skel{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--grey100,#f2f4f6) 25%,var(--grey50,#f9fafb) 50%,var(--grey100,#f2f4f6) 75%);background-size:200% 100%;animation:skel 1.2s ease-in-out infinite}
+.skel-wrap{display:flex;flex-direction:column;gap:12px;padding:12px 0}.skel-row{height:44px;border-radius:12px}
+.skel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.skel-card{height:160px;border-radius:16px}
+.skel-li{list-style:none;display:flex;flex-direction:column;gap:6px;padding:8px 0}.skel-li .skel-s{width:40%;height:10px}
+@keyframes skel{from{background-position:200% 0}to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.skel,.lg-shake{animation:none!important}}
