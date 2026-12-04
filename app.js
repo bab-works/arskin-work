@@ -805,9 +805,9 @@
       render();
     };
     const lopts = { doneLast: true, defaultStatus: s.key === '변동업무' ? 'doing' : 'todo', onAdd };
-    // 마케터 모두의 변동업무: 후순위(위) · 선순위(아래)로 나눠 드래그로 옮긴다(원장님 제외)
+    // 마케터 모두의 변동업무: 선순위(위) · 후순위(아래)로 나눠 드래그로 옮긴다(원장님 제외)
     const split = s.key === '변동업무' && !C.PEOPLE.find(p => p.name === state.person)?.director;
-    const body = split ? (() => { const w = el('<div class="prio-split"></div>'); [['후순위', 'prio-low'], ['선순위', 'prio-high']].forEach(([c, cls]) => { const n = rowsFor(d, s.key, c).length; w.append(el(`<h4 class="prio-head ${cls}">${c} <small>${n}</small></h4>`), itemList(d, s.key, c, lopts)); }); return w; })() : itemList(d, s.key, undefined, lopts);
+    const body = split ? (() => { const w = el('<div class="prio-split"></div>'); [['선순위', 'prio-high'], ['후순위', 'prio-low']].forEach(([c, cls]) => { const n = rowsFor(d, s.key, c).length; w.append(el(`<h4 class="prio-head ${cls}">${c} <small>${n}</small></h4>`), itemList(d, s.key, c, lopts)); }); return w; })() : itemList(d, s.key, undefined, lopts);
     const node = sec(s.L, body);
     node.id = 'sec-' + s.key; node.querySelector('h3').insertAdjacentHTML('beforeend', all.length ? ` <small class="sec-count">${done}/${all.length}</small>` : ''); if (!all.length) node.classList.add('sec-empty'); // 빈 카드는 0/0 대신 흐리게
     if (false && s.key === '팔로업' && !readOnly()) { // shortcut: 섹션 메모는 항목별 메모로 대체(코드·데이터 보관)
