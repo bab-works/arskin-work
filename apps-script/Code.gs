@@ -93,6 +93,7 @@ function doPost_(e) {
   if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
   if (isAudit_(body.code) && body.action === 'memo' && body.op === 'load') { try { return json(memoApply_(memoPeek_(memberFor_(body.code)), { op: 'load' }, new Date().toISOString())); } catch (err) { return json({ error: err.message }); } } // 검수: 메모 읽기만(폴더·파일을 새로 만들지 않음)
+  if (body.action === 'accounts') { try { return json(accounts_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 직원 계정(접속 코드)
   if (body.action === 'notice') { try { return json(notice_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 원내 공지
   if (body.action === 'trial') { try { return json(trial_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 체험단(대행사별 시트)
   if (isAudit_(body.code)) return json({ error: '검수용 코드는 읽기 전용이라 저장·수정할 수 없습니다' });
@@ -1121,7 +1122,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.3'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.4'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
@@ -1612,4 +1613,32 @@ function notice_(b, me, audit) {
     }
   } finally { lk.releaseLock(); }
   return { notices: noticeList_(), can: true };
+}
+
+/* ---------- 직원 계정: 스크립트 속성 ACCESS_CODES {코드: 이름}. 관리자만. 새 사람은 연월차 캘린더만 켠 채로 시작(설정 → 메뉴 권한에서 조정) ---------- */
+function accounts_(b, me, audit) {
+  if (me !== ADMIN || audit) throw new Error('직원 계정은 관리자(미스타전)만 관리할 수 있습니다');
+  var P = PropertiesService.getScriptProperties(), map = {}; try { map = JSON.parse(P.getProperty('ACCESS_CODES') || '{}'); } catch (e) {}
+  var list = function () { return Object.keys(map).map(function (c) { return { code: c, name: String(map[c]) }; }); };
+  if ((b.op || 'list') === 'list') return { accounts: list() };
+  var lk = LockService.getScriptLock(); lk.waitLock(10000);
+  try {
+    if (b.op === 'save') {
+      var name = String(b.name || '').trim(), code = String(b.newCode || '').trim(), was = String(b.was || '');
+      if (!name || name.length > 20) throw new Error('이름을 1~20자로 넣어 주세요');
+      if (code.length < 4 || code.length > 40 || /\s/.test(code)) throw new Error('접속 코드는 공백 없이 4~40자로 넣어 주세요');
+      if (map[code] !== undefined && code !== was) throw new Error('이미 쓰는 접속 코드예요');
+      if (code === AUDIT_.hash) throw new Error('쓸 수 없는 코드예요');
+      var isNew = !list().some(function (a) { return a.name === name; });
+      if (was && map[was] !== undefined) { if (String(map[was]) !== name) throw new Error('이름은 바꿀 수 없어요(기록이 이름에 묶여 있음)'); delete map[was]; }
+      map[code] = name;
+      if (isNew && !isMarketer_(name) && name !== DIRECTOR) { var all = permsAll_(); all[name] = PERM_KEYS.filter(function (k) { return k !== 'hospital'; }); P.setProperty('PERMS', JSON.stringify(all)); }
+    } else if (b.op === 'delete') {
+      var c = String(b.was || ''); if (map[c] === undefined) throw new Error('없는 계정입니다');
+      if (String(map[c]) === ADMIN && list().filter(function (a) { return a.name === ADMIN; }).length < 2) throw new Error('관리자의 마지막 접속 코드는 지울 수 없어요');
+      delete map[c];
+    }
+    P.setProperty('ACCESS_CODES', JSON.stringify(map));
+  } finally { lk.releaseLock(); }
+  return { accounts: list(), perms: permsAll_() };
 }
