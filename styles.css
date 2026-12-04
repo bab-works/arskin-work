@@ -2077,3 +2077,9 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .inv-status:empty{display:none}
 .inv-status,.inv-warning{color:#b54708}
 .inventory .lv-head{gap:12px;flex-wrap:wrap}
+.sk-day{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text-2)}.sk-day input{min-height:38px;border:none;border-radius:8px;background:var(--grey50);padding:0 10px;font:inherit;color:var(--text-1)}
+.sk-lognote{margin:-2px 0 10px;font-size:12px}
+.sk-name small{display:block;font-size:11px;color:var(--text-2);margin-top:1px}
+.sk-log{width:100%;min-height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:0 8px;font:inherit;font-size:14px;text-align:right}.sk-log:focus{outline:2px solid var(--blue);border-color:transparent}
+.sk-table.lg .sk-row{grid-template-columns:minmax(0,1fr) 72px 72px 64px 92px 52px}.sk-table.lg.ed .sk-row{grid-template-columns:24px minmax(0,1fr) 72px 72px 64px 92px 52px}
+@media (max-width:720px){.sk-table.lg .sk-row,.sk-table.lg.ed .sk-row{grid-template-columns:minmax(0,1fr) 58px 58px 44px 46px}.sk-table.lg .sk-row>*{display:initial}.sk-table.lg .sk-row>:nth-last-child(2),.sk-table.lg.ed .sk-row>:nth-last-child(7){display:none}.sk-day{width:100%}.sk-day input{flex:1}}
