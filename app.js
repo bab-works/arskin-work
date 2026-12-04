@@ -1525,7 +1525,7 @@
     $('viewTeam').classList.toggle('hidden', v !== 'team');
     $('viewSettings').classList.toggle('hidden', v !== 'settings');
     $('viewLeaves').classList.toggle('hidden', v !== 'leaves'); $('viewHospital').classList.toggle('hidden', v !== 'hospital'); $('viewNotice').classList.toggle('hidden', v !== 'notice');
-    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') renderHospital(); if (v === 'notice') { $('noticeHub').innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><section class="lv-panel sharedcal nt-cal" aria-label="공지 기간 캘린더"></section><section class="lv-panel nt-panel" aria-label="원내 공지"></section>`; paintNotices(); loadNotices(); }
+    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') renderHospital(); if (v === 'notice') { $('noticeHub').innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><div class="nt-layout"><div class="nt-main"><section class="lv-panel sharedcal nt-cal" aria-label="공지 기간 캘린더"></section><section class="lv-panel nt-panel" aria-label="원내 공지"></section></div><aside class="lv-panel nt-ev" aria-label="진행 중인 이벤트"></aside></div>`; paintNotices(); loadNotices(); }
     if (v === 'settings') renderSettings();
     if (v === 'home') renderHome();
     if (v === 'team') { state.teamPage = state.teamPage || (isBoss() ? 'tags' : 'check'); renderTeam(); if (!isBoss() && can('team:check')) loadTeam(todayKst()).then(renderTeam); }
@@ -2288,6 +2288,28 @@
     }
     flush(); return out.join('').replace(/(<br>)+$/, '');
   }
+  // 오른쪽 이벤트 패널: 이벤트 공지만, 국가별로 나눠 보기(콘텐츠 스튜디오 채널 필터처럼)
+  const NT_COUNTRIES = ['한국', '일본', '중화권', '영어권', '기타'];
+  const isEventN = x => x.event || /\[이벤트\]/.test(x.title || '');
+  function paintNoticeEv(list) {
+    const host = document.querySelector('#noticeHub .nt-ev'); if (!host) return;
+    if (!state.notices) { host.innerHTML = `<h2 class="nte-h">이벤트</h2>${SKEL(3)}`; return; }
+    const today = todayKst(), evs = list.filter(isEventN), cs = NT_COUNTRIES.filter(c => evs.some(x => x.country === c)), cur = cs.includes(state.ntCountry) ? state.ntCountry : '';
+    const dd = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+    const st = x => !x.from ? { k: 0, t: '상시', c: 'on' } : today < x.from ? { k: 1, t: `${dd(today, x.from)}일 후 시작`, c: 'soon' } : today <= (x.to || x.from) ? { k: 0, t: `진행 중 · ${dd(today, x.to || x.from) ? `D-${dd(today, x.to || x.from)}` : '오늘 끝'}`, c: 'on' } : { k: 2, t: '종료', c: 'end' };
+    const shown = evs.filter(x => !cur || x.country === cur).map(x => ({ x, s: st(x) })).sort((a, b) => a.s.k - b.s.k || (a.x.to || '9').localeCompare(b.x.to || '9'));
+    const live = shown.filter(e => e.s.k < 2), ended = shown.filter(e => e.s.k === 2);
+    const card = ({ x, s }) => { const img = (x.body || '').match(/!\[[^\]]*\]\(((?:assets\/|https:\/\/)[^)\s]+)\)/); const pct = x.from && s.k === 0 ? Math.min(100, Math.max(3, (dd(x.from, today) + 1) / (dd(x.from, x.to || x.from) + 1) * 100)) : s.k === 2 ? 100 : 0;
+      return `<button type="button" class="nte-card ${s.c}" data-nid="${esc(x.id)}">${img ? `<img src="${esc(img[1])}" alt="" loading="lazy">` : ''}<span class="nte-body"><span class="nte-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}<span class="nte-st">${esc(s.t)}</span></span><b>${esc(x.title.replace(/^\[이벤트\]\s*/, ''))}</b>${x.from ? `<small>${esc(x.from.slice(5).replace('-', '/'))} ~ ${esc((x.to || x.from).slice(5).replace('-', '/'))}</small><span class="nte-bar"><i style="width:${pct}%"></i></span>` : ''}</span></button>`; };
+    host.innerHTML = `<div class="nte-head"><h2 class="nte-h">이벤트 <small>${live.length}</small></h2></div>
+      <div class="sc-who nte-tabs" role="group" aria-label="국가별 보기">${['', ...cs].map(c => `<button type="button" data-ct="${c}" aria-pressed="${cur === c}">${c || '전체'}</button>`).join('')}</div>
+      <div class="nte-list">${live.map(card).join('') || '<p class="muted nte-empty">진행 중인 이벤트가 없어요</p>'}</div>
+      ${ended.length ? `<details class="nte-past"><summary>지난 이벤트 ${ended.length}</summary><div class="nte-list">${ended.map(card).join('')}</div></details>` : ''}`;
+    host.onclick = e => {
+      const t = e.target.closest('[data-ct]'); if (t) { state.ntCountry = t.dataset.ct; return paintNoticeEv(list); }
+      const b = e.target.closest('[data-nid]'); if (b) { const i = list.findIndex(x => x.id === b.dataset.nid); state.ntOpen.add(b.dataset.nid); if (i >= 5) state.ntAll = true; paintNotices(); document.querySelector(`#noticeHub .nt-title[data-id="${b.dataset.nid}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    };
+  }
   // 공지 기간 캘린더: 일~토 달력 위에 공지 기간을 막대로. 막대를 누르면 그 공지를 펼침
   function paintNoticeCal(list) {
     const host = document.querySelector('#noticeHub .nt-cal'); if (!host) return;
@@ -2318,21 +2340,23 @@
     const box = document.querySelector('#noticeHub .nt-panel'); if (!box) return;
     const n = state.notices || { notices: [], can: false }, open = state.ntOpen || new Set(); state.ntOpen = open;
     box.innerHTML = `<div class="nt-head"><h2>원내 공지 <small>${n.notices.length}</small></h2>${n.can ? '<button type="button" class="nt-write" aria-expanded="false">공지 쓰기</button>' : ''}</div>
-      ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-period">기간 <input type="date" name="from" aria-label="기간 시작"> ~ <input type="date" name="to" aria-label="기간 끝"></label><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}
-      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><span class="nt-period">기간 <input type="date" data-pf="${esc(x.id)}" value="${esc(x.from || '')}" aria-label="기간 시작"> ~ <input type="date" data-pt="${esc(x.id)}" value="${esc(x.to || '')}" aria-label="기간 끝"></span><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || (state.notices ? '<li class="muted nt-empty">아직 공지가 없어요</li>' : SKEL(4, 'li'))}</ul>
+      ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-period">기간 <input type="date" name="from" aria-label="기간 시작"> ~ <input type="date" name="to" aria-label="기간 끝"></label><label class="nt-period">국가 <select name="country" aria-label="국가">' + ['', ...NT_COUNTRIES].map(c => '<option value="' + c + '">' + (c || '없음') + '</option>').join('') + '</select></label><label class="nt-pin"><input type="checkbox" name="event"> 이벤트</label><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}
+      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><span class="nt-period">기간 <input type="date" data-pf="${esc(x.id)}" value="${esc(x.from || '')}" aria-label="기간 시작"> ~ <input type="date" data-pt="${esc(x.id)}" value="${esc(x.to || '')}" aria-label="기간 끝"></span><span class="nt-period">국가 <select data-pc="${esc(x.id)}" aria-label="국가">${['', ...NT_COUNTRIES].map(c => `<option value="${c}"${c === (x.country || '') ? ' selected' : ''}>${c || '없음'}</option>`).join('')}</select></span><label class="nt-period"><input type="checkbox" data-pe="${esc(x.id)}"${isEventN(x) ? ' checked' : ''}> 이벤트</label><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || (state.notices ? '<li class="muted nt-empty">아직 공지가 없어요</li>' : SKEL(4, 'li'))}</ul>
       ${n.notices.length > 5 ? `<button type="button" class="nt-more">${state.ntAll ? '접기' : `전체 ${n.notices.length}개 보기`}</button>` : ''}`;
     const f = box.querySelector('.nt-form'), w = box.querySelector('.nt-write');
     if (w) w.onclick = () => { f.hidden = !f.hidden; w.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.title.focus(); };
-    if (f) f.onsubmit = e => { e.preventDefault(); noticeEdit({ op: 'add', title: f.title.value, body: f.body.value, pin: f.pin.checked, from: f.from.value, to: f.to.value || f.from.value }); };
+    if (f) f.onsubmit = e => { e.preventDefault(); noticeEdit({ op: 'add', title: f.title.value, body: f.body.value, pin: f.pin.checked, from: f.from.value, to: f.to.value || f.from.value, country: f.country.value, event: f.event.checked }); };
     box.onclick = e => {
       const t = e.target.closest('.nt-title'); if (t) { open.has(t.dataset.id) ? open.delete(t.dataset.id) : open.add(t.dataset.id); return paintNotices(); }
       const pin = e.target.closest('[data-pin]'); if (pin) { const x = n.notices.find(y => y.id === pin.dataset.pin); return noticeEdit({ op: 'pin', id: x.id, pin: !x.pin }); }
       const del = e.target.closest('[data-del]'); if (del) return ask(n.notices.find(y => y.id === del.dataset.del)?.title || '', { title: '공지를 삭제할까요?', ok: '삭제', danger: true }).then(ok => ok && noticeEdit({ op: 'delete', id: del.dataset.del }));
       if (e.target.closest('.nt-more')) { state.ntAll = !state.ntAll; paintNotices(); }
     };
-    box.onchange = e => { const t = e.target.closest('[data-pf],[data-pt]'); if (!t) return; const id = t.dataset.pf || t.dataset.pt, f = box.querySelector(`[data-pf="${id}"]`).value, to = box.querySelector(`[data-pt="${id}"]`).value;
+    box.onchange = e => {
+      const m = e.target.closest('[data-pc],[data-pe]'); if (m) { const id = m.dataset.pc || m.dataset.pe; return noticeEdit({ op: 'meta', id, country: box.querySelector(`[data-pc="${id}"]`).value, event: box.querySelector(`[data-pe="${id}"]`).checked }); }
+      const t = e.target.closest('[data-pf],[data-pt]'); if (!t) return; const id = t.dataset.pf || t.dataset.pt, f = box.querySelector(`[data-pf="${id}"]`).value, to = box.querySelector(`[data-pt="${id}"]`).value;
       if (f && to && to < f) return toast('끝 날짜가 시작보다 빨라요'); noticeEdit({ op: 'period', id, from: f, to: to || f }); };
-    paintNoticeCal(n.notices);
+    paintNoticeCal(n.notices); paintNoticeEv(n.notices);
   }
   // 아르스킨 전체: 오늘 한눈에 (공지 · 오늘 휴무 · 체험단 방문 · 팀별 바로가기). 볼 수 있는 것만
   // 퇴사 처리: 접속 코드 삭제 + 구글 로그인 차단 + 연월차 명단에서 빼기 (미스타전·원장님·차가영 실장·장혜린 팀장)
@@ -2386,11 +2410,11 @@
     // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
     const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>연월차 캘린더</h1></div></header>`;
     const box = hb, today = todayKst(), anchor = state.hospAnchor || today, month = anchor.slice(0, 7);
-    const first = month + '-01', start = sunStart(first), ppl = staffAll(), who = state.hospWho || '';
+    const mgr = !!state.offboard, me = state.dir.me, first = month + '-01', start = sunStart(first), ppl = staffAll(), who = mgr ? state.hospWho || '' : me; // 관리자 외에는 본인 것만
     const lastDay = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
     const end = shiftDate(month + '-' + String(lastDay).padStart(2, '0'), 0), weeks = Math.ceil((Math.round((new Date(end) - new Date(start)) / 864e5) + 1) / 7);
-    box.innerHTML = head + `<section class="sharedcal hosp-cal"><div class="sc-header"><div><b>아르스킨 캘린더</b><small>${+month.slice(0, 4)}년 ${+month.slice(5)}월 · 병원 전 직원 연월차</small></div></div>
-      <div class="sc-who" role="group" aria-label="직원 필터">${[{ name: '', label: '전체' }, ...ppl].map(p => `<button type="button" data-who="${esc(p.name)}" aria-pressed="${who === p.name}"${p.name ? ` style="--pc:${esc(p.color)}"` : ''}>${p.name ? '<i class="lv-dot"></i>' : ''}${esc(p.label)}</button>`).join('')}</div>
+    box.innerHTML = head + `<section class="sharedcal hosp-cal"><div class="sc-header"><div><b>아르스킨 캘린더</b><small>${+month.slice(0, 4)}년 ${+month.slice(5)}월 · ${mgr ? '병원 전 직원 연월차' : '내 연월차'}</small></div></div>
+      <div class="sc-who"${mgr ? '' : ' hidden style="display:none"'} role="group" aria-label="직원 필터">${[{ name: '', label: '전체' }, ...ppl].map(p => `<button type="button" data-who="${esc(p.name)}" aria-pressed="${who === p.name}"${p.name ? ` style="--pc:${esc(p.color)}"` : ''}>${p.name ? '<i class="lv-dot"></i>' : ''}${esc(p.label)}</button>`).join('')}</div>
       <div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" aria-label="이전 달">‹</button><b class="hosp-month">${+month.slice(0, 4)}년 ${+month.slice(5)}월</b><button type="button" class="sc-next" aria-label="다음 달">›</button><button type="button" class="sc-today">오늘</button></span></div>
       <div class="sc-week sc-month sc-7 hosp-grid" role="grid" aria-label="${+month.slice(5)}월 연월차"></div></section>`;
     const grid = box.querySelector('.hosp-grid'); paintNotices();
@@ -2405,18 +2429,18 @@
     const go = m => { state.hospAnchor = m; renderHospital(); };
     const mv = n => { const t = new Date(month + '-01T00:00:00'); t.setMonth(t.getMonth() + n); go(iso(t)); };
     box.querySelector('.sc-prev').onclick = () => mv(-1); box.querySelector('.sc-next').onclick = () => mv(1); box.querySelector('.sc-today').onclick = () => go(today);
-    box.querySelector('.sc-who').onclick = e => { const b = e.target.closest('[data-who]'); if (b) { state.hospWho = b.dataset.who; renderHospital(); } };
+    box.querySelector('.sc-who').onclick = e => { if (!mgr) return; const b = e.target.closest('[data-who]'); if (b) { state.hospWho = b.dataset.who; renderHospital(); } };
     grid.onclick = e => {
-      const lv = e.target.closest('.hosp-leave'); if (lv) { const l = state.leaves.find(x => x.id === lv.dataset.id); if (l) ask(`${staffOf(l.who).label} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); return; }
+      const lv = e.target.closest('.hosp-leave'); if (lv) { const l = state.leaves.find(x => x.id === lv.dataset.id); if (l && (mgr || l.who === me)) ask(`${staffOf(l.who).label} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); return; }
       const add = e.target.closest('.sc-add'); if (add) hospAdd(add, add.closest('.sc-day').dataset.date);
     };
     const cal = box.querySelector('.hosp-cal'); renderLeaves(box);
-    const people = box.querySelector('.lv-people'); people.after(cal); cal.after(...box.querySelectorAll(':scope > .lv-form, :scope > .lv-staff'));
-    people.onclick = e => { const c = e.target.closest('.lv-row[data-who]'); if (!c) return; state.hospWho = state.hospWho === c.dataset.who ? '' : c.dataset.who; renderHospital(); $('hospitalHub').querySelector('.hosp-cal')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    const people = box.querySelector('.lv-people, .lv-me'); people.after(cal); cal.after(...box.querySelectorAll(':scope > .lv-form, :scope > .lv-staff'));
+    if (mgr) people.onclick = e => { const c = e.target.closest('.lv-row[data-who]'); if (!c) return; state.hospWho = state.hospWho === c.dataset.who ? '' : c.dataset.who; renderHospital(); $('hospitalHub').querySelector('.hosp-cal')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   }
   function hospAdd(anchor, date) { // 날짜의 +: 직원·종류를 골라 등록
     document.querySelector('.hosp-pop')?.remove();
-    const ppl = staffAll(), b = anchor.getBoundingClientRect();
+    const ppl = state.offboard ? staffAll() : [staffOf(state.dir.me)], b = anchor.getBoundingClientRect();
     const pop = el(`<form class="hosp-pop" role="dialog" aria-label="${date} 연월차 등록"><b>${+date.slice(5, 7)}/${+date.slice(8)} 연월차 등록</b><select name="who" aria-label="직원">${ppl.map(p => `<option value="${esc(p.name)}"${p.name === state.hospWho ? ' selected' : ''}>${esc(p.label)}${p.team ? ' · ' + esc(p.team) : ''}</option>`).join('')}</select><div class="hosp-kinds" role="radiogroup">${LEAVE_KINDS.map((k, i) => `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}>${k}</label>`).join('')}</div><input name="memo" placeholder="메모 (선택)" maxlength="60"><div class="hosp-acts"><button type="button" data-x>취소</button><button class="primary">등록</button></div></form>`);
     Object.assign(pop.style, { left: Math.min(innerWidth - 280, Math.max(8, b.left - 120)) + 'px', top: Math.min(innerHeight - 280, b.bottom + 4) + 'px' });
     document.body.append(pop); pop.querySelector('select').focus();
@@ -2447,25 +2471,26 @@
   console.assert(entitle('2026-01-10', '2026-11-16').days === 10 && entitle('2025-11-16', '2026-11-16').days === 15 && entitle('2022-03-01', '2026-11-16').days === 16 && entitle('2000-01-01', '2026-11-16').days === 25, 'entitle');
   // 연월차: 사람별 요약 카드 · 월별 사용 표 · 예정/지난 내역 (병원 전 직원)
   function renderLeaves(box) {
-    const y = todayKst().slice(0, 4), today = todayKst(), days = l => l.kind === '연차' ? 1 : 0.5, ppl = staffAll();
-    const list = state.leaves.filter(l => l.date.startsWith(y)).sort((a, b) => a.date.localeCompare(b.date));
+    const mgr = !!state.offboard, me = state.dir.me;
+    const y = todayKst().slice(0, 4), today = todayKst(), days = l => l.kind === '연차' ? 1 : 0.5, ppl = mgr ? staffAll() : [staffOf(me)];
+    const list = state.leaves.filter(l => l.date.startsWith(y) && (mgr || l.who === me)).sort((a, b) => a.date.localeCompare(b.date));
     const col = n => staffOf(n).color, sum = a => a.reduce((t, l) => t + days(l), 0);
     const fmtD = d => `${+d.slice(5, 7)}/${+d.slice(8)} (${WD[new Date(d + 'T00:00:00').getDay()]})`;
     box.append(el(`<p class="lv-sub">${y}년 병원 전 직원 · 입사일을 넣으면 발생 연차가 자동 계산돼요. 연차 1일, 반차 0.5일.</p>`));
-    const form = el(`<form class="lv-form"><select name="who" aria-label="직원" required>${ppl.map(p => `<option value="${esc(p.name)}">${esc(p.label)}${p.team ? ' · ' + esc(p.team) : ''}</option>`).join('')}</select><input type="date" name="date" required aria-label="날짜" value="${today}"><select name="kind" aria-label="종류">${LEAVE_KINDS.map(k => `<option>${k}</option>`).join('')}</select><input name="memo" placeholder="메모 (선택)" maxlength="60" aria-label="메모"><button class="primary">등록</button><button type="button" class="lv-staff-btn" aria-expanded="false">직원 명단 관리</button></form>`);
+    const form = el(`<form class="lv-form"><select name="who" aria-label="직원" required>${ppl.map(p => `<option value="${esc(p.name)}">${esc(p.label)}${p.team ? ' · ' + esc(p.team) : ''}</option>`).join('')}</select><input type="date" name="date" required aria-label="날짜" value="${today}"><select name="kind" aria-label="종류">${LEAVE_KINDS.map(k => `<option>${k}</option>`).join('')}</select><input name="memo" placeholder="메모 (선택)" maxlength="60" aria-label="메모"><button class="primary">등록</button>${mgr ? '<button type="button" class="lv-staff-btn" aria-expanded="false">직원 명단 관리</button><button type="button" class="lv-log-btn" aria-expanded="false">입력·삭제 기록</button>' : ''}</form>`);
     form.onsubmit = e => { e.preventDefault(); const f = e.target; leaveEdit({ action: 'leaveAdd', who: f.who.value, date: f.date.value, kind: f.kind.value, memo: f.memo.value.trim() }); };
     // 직원 명단: 이름·별칭·부서·색 편집 (마케터는 이름만 고정)
     const all = staffAll(), stored = n => (state.staff || []).find(x => x.name === n) || {};
     const sw = cur => PALETTE.map(c => `<label class="sw" title="${c}"><input type="radio" name="color" value="${c}"${c === cur ? ' checked' : ''}><i style="background:${c}"></i></label>`).join('') + `<label class="sw sw-custom" title="직접 고르기"><input type="color" name="custom" value="${/^#[0-9a-f]{6}$/i.test(cur) ? cur : '#3182f6'}" aria-label="색 직접 고르기"></label>`;
-    const mgr = el(`<section class="lv-panel lv-staff" hidden><h2>직원 명단 <small>이름·별칭·부서·색을 고칠 수 있어요 · 마케터는 자동 포함</small></h2><ul class="lv-staff-list">${all.map((p, i) => `<li data-i="${i}"><i class="lv-dot" style="--pc:${esc(p.color)}"></i><b>${esc(p.label)}</b>${p.label !== p.name && !p.mk ? `<small class="muted">(${esc(p.name)})</small>` : ''}<span>${esc(p.team || '')}</span><button type="button" class="lv-edit" aria-label="${esc(p.label)} 편집">편집</button>${p.mk ? '' : `<button type="button" class="del" aria-label="${esc(p.label)} 명단에서 빼기">${icon('x', 14)}</button>`}</li>`).join('')}</ul><form class="lv-staff-add"><input name="name" placeholder="이름" required maxlength="20" aria-label="직원 이름"><input name="alias" placeholder="별칭 (선택)" maxlength="20" aria-label="별칭">${deptSel('상담', 'aria-label="부서"')}<input type="date" name="hired" aria-label="입사일" title="입사일" max="${today}"><button class="primary">추가</button></form></section>`);
+    const mgrEl = el(`<section class="lv-panel lv-staff" hidden><h2>직원 명단 <small>이름·별칭·부서·색을 고칠 수 있어요 · 마케터는 자동 포함</small></h2><ul class="lv-staff-list">${all.map((p, i) => `<li data-i="${i}"><i class="lv-dot" style="--pc:${esc(p.color)}"></i><b>${esc(p.label)}</b>${p.label !== p.name && !p.mk ? `<small class="muted">(${esc(p.name)})</small>` : ''}<span>${esc(p.team || '')}</span><button type="button" class="lv-edit" aria-label="${esc(p.label)} 편집">편집</button>${p.mk ? '' : `<button type="button" class="del" aria-label="${esc(p.label)} 명단에서 빼기">${icon('x', 14)}</button>`}</li>`).join('')}</ul><form class="lv-staff-add"><input name="name" placeholder="이름" required maxlength="20" aria-label="직원 이름"><input name="alias" placeholder="별칭 (선택)" maxlength="20" aria-label="별칭">${deptSel('상담', 'aria-label="부서"')}<input type="date" name="hired" aria-label="입사일" title="입사일" max="${today}"><button class="primary">추가</button></form></section>`);
     const saveStaff = async (list, msg = '직원 명단을 저장했습니다') => { try { state.staff = (await api.post({ action: 'staffSave', staff: list })).staff || []; toast(msg); if (list.some(x => x.was && x.was !== x.name)) await loadLeaves(); renderHospital(); $('hospitalHub').querySelector('.lv-staff').hidden = false; $('hospitalHub').querySelector('.lv-staff-btn').setAttribute('aria-expanded', 'true'); } catch (err) { toast(err.message); } };
     const plain = () => (state.staff || []).map(x => ({ ...x }));
-    mgr.querySelector('.lv-staff-add').onsubmit = e => { e.preventDefault(); const f = e.target; saveStaff([...plain(), { name: f.name.value.trim(), alias: f.alias.value.trim(), team: f.team.value.trim(), hired: f.hired.value, color: PALETTE[((state.staff || []).length + 3) % PALETTE.length] }]); };
-    mgr.querySelector('.lv-staff-list').onclick = e => {
+    mgrEl.querySelector('.lv-staff-add').onsubmit = e => { e.preventDefault(); const f = e.target; saveStaff([...plain(), { name: f.name.value.trim(), alias: f.alias.value.trim(), team: f.team.value.trim(), hired: f.hired.value, color: PALETTE[((state.staff || []).length + 3) % PALETTE.length] }]); };
+    mgrEl.querySelector('.lv-staff-list').onclick = e => {
       const li = e.target.closest('li[data-i]'); if (!li) return; const p = all[+li.dataset.i];
       if (e.target.closest('.del')) { ask('지난 연월차 기록은 그대로 남아요.', { title: `${p.label}을(를) 명단에서 뺄까요?`, ok: '빼기', danger: true }).then(ok => ok && saveStaff(plain().filter(x => x.name !== p.name))); return; }
       if (!e.target.closest('.lv-edit')) return;
-      mgr.querySelector('.lv-edit-form')?.remove();
+      mgrEl.querySelector('.lv-edit-form')?.remove();
       const st = stored(p.name), fm = el(`<form class="lv-edit-form"><label>이름<input name="name" value="${esc(p.name)}" maxlength="20" required${p.mk ? ' readonly title="마케터 이름은 접속 코드와 연결돼 있어 여기서 바꾸지 않아요"' : ''}></label><label>별칭<input name="alias" value="${esc(st.alias || (p.mk && p.label !== p.name ? p.label : ''))}" maxlength="20" placeholder="화면에 보일 이름"></label><label>부서${deptSel(p.team || '')}</label><label>입사일<input type="date" name="hired" value="${esc(st.hired || '')}" max="${today}"></label><label>생일<input type="date" name="birth" value="${esc(st.birth || '')}" max="${today}"></label><div class="lv-sw" role="radiogroup" aria-label="배경 색">${sw(p.color)}</div><div class="lv-edit-acts"><button type="button" data-x>취소</button><button class="primary">저장</button></div></form>`);
       li.after(fm); fm.querySelector('input[name=alias]').focus();
       fm.querySelector('input[name=custom]').oninput = ev => { fm.querySelectorAll('input[name=color]').forEach(r => r.checked = false); ev.target.dataset.used = '1'; };
@@ -2476,12 +2501,21 @@
         const list = plain(); const i = list.findIndex(x => x.name === p.name); if (i >= 0) list[i] = { ...list[i], ...rec }; else list.push(rec);
         saveStaff(list, `${rec.alias || name} 정보를 저장했습니다`); };
     };
-    form.querySelector('.lv-staff-btn').onclick = e => { mgr.hidden = !mgr.hidden; e.currentTarget.setAttribute('aria-expanded', !mgr.hidden); };
-    box.append(form, mgr);
+    if (mgr) form.querySelector('.lv-staff-btn').onclick = e => { mgrEl.hidden = !mgrEl.hidden; e.currentTarget.setAttribute("aria-expanded", !mgrEl.hidden); };
+    box.append(form); if (mgr) box.append(mgrEl);
     // 잔여: 입사일 기준 발생 연차 - 발생 시작일부터 오늘까지 쓴 날 (앞으로 예정된 휴가는 따로 '예정'으로)
     const balance = n => { const st = (state.staff || []).find(x => x.name === n), en = entitle(st?.hired, today); if (!en) return null; const used = sum(state.leaves.filter(l => l.who === n && l.date >= en.from && l.date <= today)); return { en, used, left: en.days - used }; };
     const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')), curM = today.slice(5, 7);
-    box.append(el(`<ul class="lv-people lv-roster" aria-label="직원별 연차 · 눌러서 캘린더 필터">${ppl.map(p => { const mine = list.filter(l => l.who === p.name), up = sum(mine.filter(l => l.date >= today)), b = balance(p.name), on = state.hospWho === p.name;
+    if (!mgr) { // 본인 카드(크게) + 개인 설정
+      const p = staffOf(me), st = (state.staff || []).find(x => x.name === me) || {}, b = balance(me), mine = list, up = sum(mine.filter(l => l.date >= today)), on = memoOn();
+      const card = el(`<section class="lv-panel lv-me" style="--pc:${esc(p.color)}"><div class="lvm-top"><i class="lv-dot"></i><div><h2>${esc(p.label)}${p.label !== me ? ` <small>(${esc(me)})</small>` : ''}</h2><p class="muted">${esc(p.team || st.team || '')}${st.hired ? ` · 입사 ${esc(st.hired.replace(/-/g, '. '))}` : ''}${b ? ` · ${b.en.years ? `근속 ${b.en.years}년` : `입사 ${b.en.months}개월`}` : ''}</p></div></div>
+        <dl class="lvm-nums"><div><dt>잔여</dt><dd class="${b && b.left < 0 ? 'neg' : ''}">${b ? b.left : '—'}<small>일</small></dd></div><div><dt>발생</dt><dd>${b ? b.en.days : '—'}<small>일</small></dd></div><div><dt>사용</dt><dd>${b ? b.used : sum(mine.filter(l => l.date <= today))}<small>일</small></dd></div><div><dt>예정</dt><dd>${up}<small>일</small></dd></div></dl>
+        <span class="lv-meter lvm-meter" aria-hidden="true"><i style="width:${b && b.en.days ? Math.min(100, b.used / b.en.days * 100) : 0}%"></i></span>
+        ${b ? '' : '<p class="muted lvm-note">입사일이 등록되면 잔여 연차가 계산돼요. 관리자에게 입사일 등록을 요청해 주세요.</p>'}
+        <h3 class="lvm-h">개인 설정</h3><div class="lvm-set"><button type="button" data-set="alias"><b>별칭 바꾸기</b><small>대시보드에 보이는 이름</small></button><button type="button" data-set="google"><b>구글 연동</b><small>구글 계정으로 바로 로그인</small></button><button type="button" data-set="memo" aria-pressed="${on}"><b>메모 · 회의록 메뉴</b><small>${on ? '켜짐 · 누르면 숨겨요' : '꺼짐 · 누르면 보여요'}</small></button><button type="button" data-set="logout"><b>로그아웃</b><small>이 기기에서 나가기</small></button></div></section>`);
+      card.querySelector('.lvm-set').onclick = e => { const k = e.target.closest('[data-set]')?.dataset.set; if (k === 'alias') editAlias(); if (k === 'google') window.Login?.linkDialog?.(); if (k === 'logout') logout(); if (k === 'memo') { try { localStorage.memoMenu = memoOn() ? '0' : '1'; } catch {} applyMemo(); renderHospital(); } };
+      box.append(card);
+    } else box.append(el(`<ul class="lv-people lv-roster" aria-label="직원별 연차 · 눌러서 캘린더 필터">${ppl.map(p => { const mine = list.filter(l => l.who === p.name), up = sum(mine.filter(l => l.date >= today)), b = balance(p.name), on = state.hospWho === p.name;
       const tip = b ? `발생 ${b.en.days} · 사용 ${b.used} · 예정 ${up} · ${b.en.years ? `근속 ${b.en.years}년` : `입사 ${b.en.months}개월`}` : '입사일을 넣으면 잔여 연차가 계산돼요';
       return `<li><button type="button" class="lv-row${on ? ' on' : ''}" style="--pc:${col(p.name)}" data-who="${esc(p.name)}" aria-pressed="${on}" title="${esc(tip)}">
         <i class="lv-dot"></i><b>${esc(p.label)}</b><small>${esc(p.team || '')}</small>
@@ -2492,9 +2526,16 @@
       return `<tr style="--pc:${col(p.name)}"><th scope="row"><i class="lv-dot"></i>${esc(p.label)}</th>${months.map(m => { const v = sum(mine.filter(l => l.date.slice(5, 7) === m)); return `<td class="${m === curM ? 'cur' : ''}${v ? ' on' : ''}">${v ? `<span style="--a:${Math.min(1, .25 + v * .25)}">${v}</span>` : ''}</td>`; }).join('')}<td class="lv-total">${sum(mine)}</td>${(() => { const b = balance(p.name); return `<td class="lv-left${b && b.left < 0 ? ' neg' : ''}" title="${b ? `발생 ${b.en.days}일 - 사용 ${b.used}일` : '입사일을 넣으면 계산돼요'}">${b ? b.left : '—'}</td>`; })()}</tr>`; }).join('')}</tbody></table></div></section>`));
     const item = l => `<li class="lv-item" style="--pc:${col(l.who)}"><span class="lv-date">${fmtD(l.date)}</span><span class="lv-person"><i class="lv-dot"></i>${esc(staffOf(l.who).label)}</span><span class="lv-kind k-${LEAVE_KINDS.indexOf(l.kind)}">${esc(l.kind)}</span><span class="lv-memo">${esc(l.memo || '')}</span><button type="button" class="del" data-id="${esc(l.id)}" aria-label="${esc(disp(l.who))} ${l.date} ${esc(l.kind)} 삭제">${icon('x', 14)}</button></li>`;
     const up = list.filter(l => l.date >= today), past = list.filter(l => l.date < today).reverse();
-    const panel = el(`<div class="lv-lists"><section class="lv-panel"><h2>예정 <small>${up.length}</small></h2><ul class="lv-ul">${up.map(item).join('') || '<li class="lv-empty">예정된 휴가가 없어요</li>'}</ul></section><section class="lv-panel"><h2>지난 내역 <small>${past.length}</small></h2><ul class="lv-ul">${past.map(item).join('') || '<li class="lv-empty">아직 사용한 휴가가 없어요</li>'}</ul></section></div>`);
+    const panel = el(`<div class="lv-lists"><section class="lv-panel"><h2>예정 <small>${up.length}</small></h2><ul class="lv-ul">${up.map(item).join('') || '<li class="lv-empty">예정된 휴가가 없어요</li>'}</ul></section>${mgr ? `<section class="lv-panel"><h2>지난 내역 <small>${past.length}</small></h2><ul class="lv-ul">${past.map(item).join('') || '<li class="lv-empty">아직 사용한 휴가가 없어요</li>'}</ul></section>` : ''}</div>`);
     panel.onclick = e => { const b = e.target.closest('.del'); if (!b) return; const l = list.find(x => x.id === b.dataset.id); if (l) ask(`${staffOf(l.who).label} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
     box.append(panel);
+    if (mgr) { // 관리자: 입력·삭제 기록
+      const lg = el('<section class="lv-panel lv-log" hidden><h2>입력·삭제 기록 <small>최근 300건 · 관리자만</small></h2><div class="lv-log-body"></div></section>'); panel.after(lg);
+      form.querySelector('.lv-log-btn').onclick = async e => { lg.hidden = !lg.hidden; e.currentTarget.setAttribute('aria-expanded', !lg.hidden); if (lg.hidden) return;
+        const host = lg.querySelector('.lv-log-body'); host.innerHTML = SKEL(5);
+        try { const j = await api.post({ action: 'leaveLog' }); host.innerHTML = `<div class="lv-table-wrap"><table class="lv-table lv-logt"><thead><tr><th scope="col">시각</th><th scope="col">작업</th><th scope="col">대상</th><th scope="col">날짜</th><th scope="col">종류</th><th scope="col">메모</th><th scope="col">처리자</th></tr></thead><tbody>${(j.log || []).map(x => `<tr><td>${esc(x.at.slice(5, 16).replace('-', '/'))}</td><td><span class="lg-act ${x.act === '삭제' ? 'del' : 'add'}">${esc(x.act)}</span></td><td>${esc(staffOf(x.who).label)}</td><td>${esc(x.date.slice(5).replace('-', '/'))}</td><td>${esc(x.kind)}</td><td>${esc(x.memo)}</td><td>${esc(disp(x.by))}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">아직 기록이 없어요. 이제부터 등록·취소가 여기 쌓여요.</td></tr>'}</tbody></table></div>`; }
+        catch (err) { host.innerHTML = `<p class="muted">${esc(err.message)}</p>`; } };
+    }
   }
   // 태그 관리: 카드로 4~5개씩. 지운 태그는 '태그 휴지통'(영구 보관)으로 가고 칩 표시를 멈춘다. 복원 가능.
   function renderTagAdmin(box) {
