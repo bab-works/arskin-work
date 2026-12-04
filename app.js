@@ -2016,7 +2016,7 @@
   }
   function orgEdit(p) {
     const canPerm = state.admin && (state.members || []).includes(p.name); // 메뉴 권한은 접속 계정이 있는 사람만
-    const d = el(`<dialog class="code-dlg org-dlg" aria-labelledby="orgT"><form method="dialog"><h2 id="orgT">${esc(p.name)}</h2><p>조직도와 연월차 명단에 함께 반영돼요.</p>
+    const d = el(`<dialog class="code-dlg org-dlg" aria-labelledby="orgT"><form method="dialog"><h2 id="orgT">${esc(p.name)}</h2><p>조직도·연월차 명단·로그인 계정 이름에 함께 반영돼요. 구글 계정 이름과는 따로예요.</p>
       <label>본명<input name="name" maxlength="20" value="${esc(p.name)}" required></label>
       <label>별칭<input name="alias" maxlength="20" value="${esc(p.alias || '')}" placeholder="비우면 본명으로 보여요"></label>
       <label>부서${deptSel(p.team || '')}</label>
@@ -2031,8 +2031,9 @@
       const list = (state.staff || []).map(x => ({ ...x })), i = list.findIndex(x => x.name === p.name);
       if (i >= 0) Object.assign(list[i], v, { was: p.name }); else list.push({ ...v, color: p.color || '', was: p.name });
       try { state.staff = (await api.post({ action: 'staffSave', staff: list })).staff || [];
-        if (canPerm) { const deny = [...d.querySelectorAll('.org-perm input:not(:checked)')].map(i => i.dataset.k), cur = state.perms[p.name] || [];
-          if (deny.join() !== PERMS.map(x => x[0]).filter(k => cur.includes(k)).join()) state.perms = (await api.post({ action: 'permsSave', perms: { ...state.perms, [p.name]: deny } })).perms || state.perms; }
+        if (v.name !== p.name && state.members) { state.members = state.members.map(n => n === p.name ? v.name : n); if (state.perms[p.name]) { state.perms[v.name] = state.perms[p.name]; delete state.perms[p.name]; } }
+        if (canPerm) { const deny = [...d.querySelectorAll('.org-perm input:not(:checked)')].map(i => i.dataset.k), cur = state.perms[v.name] || [];
+          if (deny.join() !== PERMS.map(x => x[0]).filter(k => cur.includes(k)).join()) state.perms = (await api.post({ action: 'permsSave', perms: { ...state.perms, [v.name]: deny } })).perms || state.perms; }
         toast('직원 정보를 저장했어요'); d.close(); paintOrg(); if (state.view === 'settings') renderSettings(); } catch (err) { toast(err.message); b.disabled = false; }
     };
   }
