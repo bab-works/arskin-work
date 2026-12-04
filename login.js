@@ -9,7 +9,8 @@
   function show(message) {
     if (document.querySelector('.lg-wrap')) return;
     const w = document.createElement('div'); w.className = 'lg-wrap'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'lgTitle');
-    w.innerHTML = `<div class="lg-card"><img src="assets/arskin-icon.png" alt="" class="lg-logo" width="150" height="48"><h1 id="lgTitle">아르스킨 대시보드</h1><div class="lg-body"><p class="muted">불러오는 중…</p></div></div>`;
+    w.innerHTML = `<div class="lg-logo-fill" role="img" aria-label="Arskin"></div><div class="lg-card"><h1 id="lgTitle" class="sr-only">아르스킨 대시보드 로그인</h1><div class="lg-body"><p class="muted">불러오는 중…</p></div></div>`;
+    document.documentElement.classList.add('gated'); // 로그인 전에는 대시보드를 그리지 않음
     document.body.append(w); requestAnimationFrame(() => w.classList.add('open'));
     const body = w.querySelector('.lg-body');
     const home = async (note) => {
@@ -120,5 +121,6 @@
     try { paint(await post({ action: 'gauth', op: 'mine', code })); } catch (e) { body.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
   }
   window.Login = { show, linkDialog };
+  if (document.documentElement.classList.contains('gated')) show(); // 접속 코드가 없으면 서버 응답을 기다리지 않고 바로 시작 화면
   window.Signups = { watch, settings, check };
 })();
