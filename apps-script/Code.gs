@@ -93,6 +93,7 @@ function doPost_(e) {
   if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
   if (isAudit_(body.code) && body.action === 'memo' && body.op === 'load') { try { return json(memoApply_(memoPeek_(memberFor_(body.code)), { op: 'load' }, new Date().toISOString())); } catch (err) { return json({ error: err.message }); } } // 검수: 메모 읽기만(폴더·파일을 새로 만들지 않음)
+  if (body.action === 'trial') { try { return json(trial_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 체험단(대행사별 시트)
   if (isAudit_(body.code)) return json({ error: '검수용 코드는 읽기 전용이라 저장·수정할 수 없습니다' });
   if (body.action === 'feedback') { try { return json(feedback_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 건의·제보
   if (body.action === 'memo') { try { return json(memo_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 개인 메모장(본인 것만)
@@ -1119,8 +1120,8 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.1'; // 배포 확인용: 설정 화면 맨 아래에 표시
-var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
+var SERVER_VERSION = '2026-12-04.2'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 function denyFor_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me]; return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
 function revenueOnly_(me) { var d = denyFor_(me); return PERM_KEYS.every(function (k) { return k === 'revenue' || d.indexOf(k) >= 0; }); }
@@ -1545,4 +1546,41 @@ function autoNotify_(b) {
   var text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (!text) throw new Error('text 가 비어 있습니다');
   notifSheet_().appendRow(['A' + Date.now().toString(36) + Utilities.getUuid().slice(0, 4), new Date().toISOString(), who, '자동수집', text, '', '', todayKst_(), 'done']);
   return { ok: true };
+}
+
+/* ---------- 체험단: 대행사별 구글 시트를 웹에서 보고 바로 고친다. 목록은 스크립트 속성 TRIAL_SHEETS(JSON), 관리자만 추가·삭제 ---------- */
+var TRIAL_DEFAULT = [
+  { agency: '위아컴즈', id: '12L-XwfqVdRkCTGfTjWtFyRWnILTucaA2E8H-3K2_9q4', title: '아르스킨의원 - 위아컴즈' },
+  { agency: '레드그레이', id: '1vauNZMvPOHnREMirmvbj_DPUb_-EZFYdzScAkHXNAMk', title: '체험단 업로드 현황' },
+  { agency: '레드그레이', id: '1WJGW3nXHpYcEGKEyZShkk_cfzLFwwGjZTHBT49NW4eA', title: '중화권 환자유치 (링코스튜디오)' }
+];
+function trialSheets_() { try { var v = JSON.parse(PropertiesService.getScriptProperties().getProperty('TRIAL_SHEETS') || 'null'); if (Array.isArray(v)) return v; } catch (e) {} return TRIAL_DEFAULT; }
+function trial_(b, me, audit) {
+  if (denyFor_(me).indexOf('trial') >= 0 && me !== ADMIN) throw new Error('체험단 권한이 없습니다');
+  var list = trialSheets_(), op = b.op || 'list';
+  if (op === 'list') return { sheets: list, admin: me === ADMIN && !audit };
+  if (audit) throw new Error('검수용 코드는 읽기 전용입니다');
+  if (op === 'sheetAdd' || op === 'sheetRemove') {
+    if (me !== ADMIN) throw new Error('시트 추가·삭제는 관리자(미스타전)만 할 수 있습니다');
+    if (op === 'sheetRemove') list = list.filter(function (x) { return x.id !== b.id; });
+    else {
+      var id = (String(b.url || '').match(/[-\w]{25,}/) || [])[0], agency = String(b.agency || '').trim().slice(0, 30);
+      if (!id || !agency) throw new Error('시트 주소와 대행사 이름을 넣어 주세요');
+      var title = SpreadsheetApp.openById(id).getName(); // 열리지 않으면 여기서 오류(권한 없음)
+      list = list.filter(function (x) { return x.id !== id; }).concat([{ agency: agency, id: id, title: title }]);
+    }
+    PropertiesService.getScriptProperties().setProperty('TRIAL_SHEETS', JSON.stringify(list));
+    return { sheets: list, admin: true };
+  }
+  if (!list.some(function (x) { return x.id === b.id; })) throw new Error('목록에 없는 시트입니다');
+  var ss = SpreadsheetApp.openById(b.id), tabs = ss.getSheets().filter(function (t) { return !t.isSheetHidden(); }).map(function (t) { return t.getName(); });
+  var sh = ss.getSheetByName(b.tab) || ss.getSheetByName(tabs[0]);
+  if (op === 'cell') { // 한 칸 저장. r·c 는 1부터. 수식 칸은 덮어쓰지 않는다
+    var r = Math.floor(+b.r), c = Math.floor(+b.c); if (!(r >= 1 && c >= 1 && r <= sh.getMaxRows() + 1 && c <= sh.getMaxColumns())) throw new Error('잘못된 칸입니다');
+    var cell = sh.getRange(r, c); if (cell.getFormula()) throw new Error('자동 계산 칸이라 시트에서만 고칠 수 있어요');
+    cell.setValue(String(b.v == null ? '' : b.v).slice(0, 2000)); SpreadsheetApp.flush();
+    return { ok: true, v: cell.getDisplayValue() };
+  }
+  var lr = sh.getLastRow(), lc = Math.min(sh.getLastColumn(), 40), rows = lr && lc ? sh.getRange(1, 1, Math.min(lr, 1500), lc).getDisplayValues() : [];
+  return { tabs: tabs, tab: sh.getName(), rows: rows, url: ss.getUrl() + '#gid=' + sh.getSheetId() };
 }

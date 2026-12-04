@@ -1696,3 +1696,23 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .lv-card-big .lv-ent{font-size:11px}
 .hosp-grid .sc-day{min-height:84px}
 .lv-lists .lv-ul{max-height:360px;overflow-y:auto}
+/* 체험단: 대행사 → 시트 → 탭, 칸 바로 고치기 */
+#trialHub .sc-who{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+#trialHub .sc-who button{min-height:40px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:600;background:var(--card);transition:background var(--dur-fast) var(--ease)}
+#trialHub .sc-who button[aria-pressed=true]{background:var(--text-1);color:#fff}#trialHub .sc-who small{opacity:.6;margin-left:2px}
+.tr-sheets{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.tr-sheets button{min-height:36px;padding:0 12px;border-radius:8px;font-size:13px;background:var(--grey100)}.tr-sheets button[aria-pressed=true]{background:var(--blue-weak);color:var(--blue-dark);font-weight:600}
+.tr-add-btn{min-height:40px;padding:0 14px;border-radius:8px;background:var(--card);font-size:14px}
+.tr-add[hidden]{display:none}.tr-add input{flex:1;min-width:180px}
+.tr-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.tr-tabs{display:flex;gap:2px;overflow-x:auto;background:var(--grey100);border-radius:10px;padding:3px;max-width:100%}
+.tr-tabs button{min-height:34px;padding:0 12px;border-radius:8px;background:none;font-size:13px;white-space:nowrap;color:var(--text-2)}.tr-tabs button[aria-selected=true]{background:#fff;color:var(--text-1);font-weight:600;box-shadow:0 1px 3px rgba(0,27,55,.08)}
+.tr-q{min-height:38px;border:none;border-radius:8px;background:var(--grey50);padding:0 12px;font:inherit;font-size:14px;flex:1;min-width:160px;max-width:320px}
+.tr-count{font-size:13px}.tr-open{margin-left:auto;font-size:13px;color:var(--blue-text)}.tr-del{min-height:34px;padding:0 10px;font-size:12px;background:none;color:var(--text-2)}
+.tr-wrap{overflow:auto;max-height:calc(100vh - 260px);border-radius:8px;border:1px solid var(--line)}
+.tr-table{border-collapse:collapse;font-size:13px;min-width:100%}
+.tr-table th{position:sticky;top:0;z-index:1;background:var(--grey50);font-size:12px;font-weight:600;color:var(--text-2);text-align:left;padding:8px 10px;white-space:nowrap;border-bottom:1px solid var(--line)}
+.tr-table td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis;cursor:text;transition:background var(--dur-fast) var(--ease)}
+.tr-table td:hover{background:var(--grey50)}.tr-table td:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.tr-table td.editing{white-space:pre-wrap;max-width:none;background:#fff;outline:2px solid var(--blue);outline-offset:-2px;overflow:visible}
+.tr-table td.saving{opacity:.5}
+.tr-new td{background:var(--grey50)}.tr-new td[data-ph]:empty::before{content:attr(data-ph);color:var(--text-2)}
