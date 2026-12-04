@@ -1852,8 +1852,8 @@
     const acc = state.accounts, names = [...new Set(acc.map(a => a.name))], staff = staffAll(), nameless = staff.filter(p => !names.includes(p.name));
     const label = n => n === DIRECTOR_WHO ? '원장님' : staffOf(n).label || disp(n), team = n => staff.find(p => p.name === n)?.team || (n === DIRECTOR_WHO ? '원장님' : '');
     document.querySelector('#settingsHub .acct-count').textContent = names.length + '명';
-    box.innerHTML = `<ul class="acct-list">${names.map(n => { const cs = acc.filter(a => a.name === n); return `<li><button type="button" class="acct-row" data-name="${esc(n)}"><i class="lv-dot" style="--pc:${esc(staffOf(n).color || '#8b95a1')}"></i><b>${esc(label(n))}</b><span>${esc(team(n))}</span><small>코드 ${cs.length}개</small>${icon('caret-right', 14)}</button></li>`; }).join('')}
-      ${nameless.map(p => `<li><button type="button" class="acct-row acct-none" data-name="${esc(p.name)}"><i class="lv-dot" style="--pc:${esc(p.color)}"></i><b>${esc(p.label)}</b><span>${esc(p.team || '')}</span><small>계정 없음 · 만들기</small>${icon('caret-right', 14)}</button></li>`).join('')}</ul>
+    box.innerHTML = `<ul class="acct-list">${names.map(n => { const cs = acc.filter(a => a.name === n); return `<li><button type="button" class="acct-row" data-name="${esc(n)}"><i class="lv-dot" style="--pc:${esc(staffOf(n).color || '#8b95a1')}"></i><b>${esc(label(n))}</b><span>${esc(team(n))}</span><small>코드 ${cs.length}개</small><i class="acct-go" aria-hidden="true">›</i></button></li>`; }).join('')}
+      ${nameless.map(p => `<li><button type="button" class="acct-row acct-none" data-name="${esc(p.name)}"><i class="lv-dot" style="--pc:${esc(p.color)}"></i><b>${esc(p.label)}</b><span>${esc(p.team || '')}</span><small>계정 없음 · 만들기</small><i class="acct-go" aria-hidden="true">›</i></button></li>`).join('')}</ul>
       <button type="button" class="acct-add">+ 새 계정 (간호·피부 공용 등)</button>`;
     box.onclick = e => { const r = e.target.closest('.acct-row'); if (r) return acctPanel(r.dataset.name); if (e.target.closest('.acct-add')) acctPanel(''); };
   }
