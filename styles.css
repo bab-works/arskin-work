@@ -9,10 +9,11 @@
   --blue-text:#1b64da; /* 연파랑 배경 위 파란 글자: 4.8:1 */
   --st-todo:#6b7684; --st-doing:#3182f6; --st-done:#0a8f55; --st-check:#e8590c; /* 상태 아이콘: 3:1 이상 */
   --dur-fast:120ms; --dur:220ms; --ease:cubic-bezier(.2,0,0,1); /* 모션 토큰: 짧은 반응 / 위치·상태 변화 */
+  --ease-out:cubic-bezier(.22,1,.36,1); /* 감속 곡선: 시트·화면 전환 */
   --r-lg:20px; --r-md:14px; --r-sm:10px;
   --side:232px; --tl:320px;
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Pretendard,"Pretendard Variable",-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
 button{font:inherit;color:inherit;cursor:pointer;border:none;background:var(--grey100);border-radius:var(--r-sm);padding:9px 14px;font-weight:600;transition:background var(--dur-fast) var(--ease)}
 button:hover{background:var(--grey200)}
@@ -24,7 +25,7 @@ input,textarea{font:inherit;color:inherit}
 
 /* layout */
 .app{display:grid;grid-template-columns:var(--side) 1fr;min-height:100vh}
-.sidebar{background:var(--card);padding:24px 14px;display:flex;flex-direction:column;gap:24px;position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden}
+.sidebar{background:var(--card);padding:24px 14px;display:flex;flex-direction:column;gap:24px;position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:contain}
 .brand{font-weight:800;font-size:22px;padding:0 10px;display:flex;flex-direction:column;flex:none}
 .brand small{font-weight:500;font-size:14px;color:var(--muted)}
 .nav{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;padding-right:2px}
@@ -949,15 +950,17 @@ button,input,select,textarea{letter-spacing:inherit}
   .titlebar>span:first-child{font-size:17px}
 }
 /* 움직임: 화면 전환 · 편집 창 · 대화상자 · 알림 */
-.view:not(.hidden){animation:viewIn var(--dur) var(--ease)}
-@keyframes viewIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.view:not(.hidden){animation:viewIn 200ms var(--ease-out)}
+@keyframes viewIn{from{opacity:0;transform:translateY(8px) scale(.992)}to{opacity:1;transform:none}}
 #blockEditor:not(.hidden),.popover:not(.hidden){animation:popIn 160ms var(--ease);transform-origin:top center}
 @keyframes popIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 dialog[open]{animation:popIn 180ms var(--ease)}
+details.fold[open]>:not(summary){animation:foldIn 180ms var(--ease-out)}
+@keyframes foldIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .toast:not(.hidden){animation:toastIn var(--dur) var(--ease)}
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1}}
 .sc-body{transition:height var(--dur) var(--ease)}
-@media(prefers-reduced-motion:reduce){.view,#blockEditor,.popover,dialog,.toast{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.view,#blockEditor,.popover,dialog,.toast,details.fold[open]>:not(summary){animation:none!important}}
 @media(max-width:600px){
   .topbar .datestrip{flex:1 1 auto;width:auto}.topbar .actions{flex:none;width:auto;margin:0}
   .sc-day:not(:has(.sc-ev-wrap)):not(.holiday){flex-direction:row;align-items:center;padding:4px 8px}
@@ -1662,7 +1665,7 @@ html.is-dragging,html.is-dragging *{cursor:grabbing!important;user-select:none}
 /* 일정 알림 카드: 확인/Enter/Space 로만 닫힘 */
 .al-wrap{position:fixed;inset:0;z-index:150;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;color:inherit;display:grid;place-items:center;background:rgba(25,31,40,.38);padding:16px;animation:fadeIn .18s}
 .al-wrap::backdrop{background:transparent}
-.al-card{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--card);border-radius:22px;padding:28px 28px 22px;box-shadow:0 24px 60px rgba(0,0,0,.25);animation:bn-in .22s var(--ease)}
+.al-card{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain;background:var(--card);border-radius:22px;padding:28px 28px 22px;box-shadow:0 24px 60px rgba(0,0,0,.25);animation:bn-in .22s var(--ease)}
 .al-card h2{margin:0 0 6px;font-size:clamp(20px,2.6vw,30px);font-weight:800;line-height:1.3;color:var(--text-1);word-break:keep-all}
 .al-sub{margin:0 0 12px;color:var(--text-2);font-size:14px}
 .al-list{list-style:none;margin:8px 0 18px;padding:0;display:grid;gap:6px}
@@ -1710,7 +1713,7 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .tr-tabs button{min-height:34px;padding:0 12px;border-radius:8px;background:none;font-size:13px;white-space:nowrap;color:var(--text-2)}.tr-tabs button[aria-selected=true]{background:#fff;color:var(--text-1);font-weight:600;box-shadow:0 1px 3px rgba(0,27,55,.08)}
 .tr-q{min-height:38px;border:none;border-radius:8px;background:var(--grey50);padding:0 12px;font:inherit;font-size:14px;flex:1;min-width:160px;max-width:320px}
 .tr-count{font-size:13px}.tr-open{margin-left:auto;font-size:13px;color:var(--blue-text)}.tr-del{min-height:34px;padding:0 10px;font-size:12px;background:none;color:var(--text-2)}
-.tr-wrap{overflow:auto;max-height:calc(100vh - 260px);border-radius:8px;border:1px solid var(--line)}
+.tr-wrap{overflow:auto;max-height:calc(100vh - 260px);border-radius:8px;border:1px solid var(--line);overscroll-behavior:contain}
 .tr-table{border-collapse:collapse;font-size:13px;min-width:100%}
 .tr-table th{position:sticky;top:0;z-index:1;background:var(--grey50);font-size:12px;font-weight:600;color:var(--text-2);text-align:left;padding:8px 10px;white-space:nowrap;border-bottom:1px solid var(--line)}
 .tr-table td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis;cursor:text;transition:background var(--dur-fast) var(--ease)}
@@ -1734,10 +1737,10 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 
 /* 모바일 서랍 메뉴: 하단 탭은 자주 쓰는 4개 + 「전체」, 나머지는 서랍(사이드바 그대로)에서 */
 @media(max-width:900px){
-  .sidebar{display:flex;position:fixed;top:0;bottom:0;left:0;width:min(300px,84vw);height:100dvh;z-index:40;overflow-y:auto;padding:20px 14px calc(20px + env(safe-area-inset-bottom));transform:translateX(-104%);transition:transform 280ms var(--ease);box-shadow:8px 0 32px rgba(0,27,55,.16);visibility:hidden}
+  .sidebar{display:flex;position:fixed;top:0;bottom:0;left:0;width:min(300px,84vw);height:100dvh;z-index:40;overflow-y:auto;overscroll-behavior:contain;padding:20px 14px calc(20px + env(safe-area-inset-bottom));transform:translateX(-104%);transition:transform 340ms var(--ease-out);box-shadow:8px 0 32px rgba(0,27,55,.16);visibility:hidden}
   html.drawer-open .sidebar{transform:none;visibility:visible}
-  .sidebar:not(:focus-within){transition:transform 280ms var(--ease),visibility 0s linear 280ms}html.drawer-open .sidebar{transition:transform 280ms var(--ease)}
-  .drawer-dim{position:fixed;inset:0;z-index:39;background:rgba(0,27,55,.32);opacity:0;pointer-events:none;transition:opacity 280ms var(--ease)}
+  .sidebar:not(:focus-within){transition:transform 340ms var(--ease-out),visibility 0s linear 340ms}html.drawer-open .sidebar{transition:transform 340ms var(--ease-out)}
+  .drawer-dim{position:fixed;inset:0;z-index:39;background:rgba(0,27,55,.32);opacity:0;pointer-events:none;transition:opacity 260ms var(--ease-out)}
   html.drawer-open .drawer-dim{opacity:1;pointer-events:auto}
   html.drawer-open{overflow:hidden}
   .nav>button{min-height:48px}
@@ -1769,8 +1772,8 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .acct-row:hover{background:var(--grey50)}.acct-row span{color:var(--text-2);font-size:12px;flex:1}.acct-row small{font-size:12px;color:var(--text-2)}.acct-none b{color:var(--text-2)}.acct-none small{color:var(--blue-text)}
 .acct-add{min-height:44px;padding:0 14px;border-radius:8px;background:var(--blue-weak);color:var(--blue-dark);font-weight:600;font-size:14px}
 .slide-panel{position:fixed;inset:0;z-index:80}
-.sp-dim{position:absolute;inset:0;background:rgba(0,27,55,.32);opacity:0;transition:opacity 280ms var(--ease)}
-.sp-sheet{position:absolute;top:0;right:0;bottom:0;width:min(400px,92vw);background:var(--card);box-shadow:-8px 0 32px rgba(0,27,55,.16);padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;overflow-y:auto;transform:translateX(100%);transition:transform 280ms var(--ease)}
+.sp-dim{position:absolute;inset:0;background:rgba(0,27,55,.32);opacity:0;transition:opacity 260ms var(--ease-out)}
+.sp-sheet{position:absolute;top:0;right:0;bottom:0;width:min(400px,92vw);background:var(--card);box-shadow:-8px 0 32px rgba(0,27,55,.16);padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;overflow-y:auto;overscroll-behavior:contain;transform:translateX(100%);transition:transform 280ms var(--ease-out),opacity 200ms var(--ease-out)}
 .slide-panel.open .sp-dim{opacity:1}.slide-panel.open .sp-sheet{transform:none}
 .sp-head{display:flex;justify-content:space-between;align-items:center}.sp-head h2{margin:0;font-size:19px}
 .sp-x{width:44px;height:44px;display:grid;place-items:center;background:none;color:var(--text-2);border-radius:8px}
@@ -2009,8 +2012,8 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .lv-log-btn{min-height:44px;padding:0 12px;font-size:14px;background:none;color:var(--text-2)}
 .lv-logt td,.lv-logt th{text-align:left;white-space:nowrap}.lg-act{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px}.lg-act.add{background:#e6f6ee;color:#0a7a4a}.lg-act.del{background:#fff0f0;color:#c92a2a}
 /* 원내 공지: 왼쪽 캘린더·목록, 오른쪽 이벤트(국가별) */
-.nt-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:16px}.nt-layout>*{min-width:0;margin:0!important}
-.nt-ev{contain:size;overflow:auto;display:flex;flex-direction:column}
+.nt-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:16px;overscroll-behavior:contain}.nt-layout>*{min-width:0;margin:0!important}
+.nt-ev{contain:size;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
 @media(max-width:1100px){.nt-layout{grid-template-columns:minmax(0,1fr)}.nt-ev{contain:none;order:-1}}
 .nte-h{margin:0 0 10px;font-size:17px}.nte-h small{color:var(--text-2);font-weight:500;margin-left:4px}
 .nte-tabs{margin-bottom:12px}
@@ -2093,7 +2096,7 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 /* 오버타임 · 오프표: 원래 엑셀 양식 그대로 */
 .xsheet .lv-head{align-items:flex-end}
 .xs-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.xs-note{margin:0;font-size:12.5px}
-.xs-wrap{overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--grey200,#e5e8eb);border-radius:8px;background:#fff;-webkit-overflow-scrolling:touch}
+.xs-wrap{overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--grey200,#e5e8eb);border-radius:8px;background:#fff;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .xs-grid{border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums;width:max-content}
 .xs-grid td,.xs-grid th{border-right:1px solid #e3e6ea;border-bottom:1px solid #e3e6ea;padding:0 4px;height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;color:#191f28}
 .xs-grid thead th{position:sticky;top:0;z-index:2;background:#f2f4f6;color:#8b95a1;font-weight:500;font-size:11px;height:20px}
@@ -2274,4 +2277,42 @@ html,body{touch-action:manipulation}
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=image]),textarea,select{font-size:16px!important}
   /* 할 일·프로젝트 이름처럼 본문에서 바로 고치는 칸은 고치는 동안만 16px(평소 줄맞춤은 그대로) */
   [contenteditable]:focus{font-size:16px}
+}
+
+/* ── 모바일 바텀 시트: 대화상자를 화면 아래에서 부드럽게 올린다 (사진 보기·영상 팝업·로그인 같은 풀스크린 레이어는 그대로) ── */
+@keyframes sheetUp{from{opacity:0;transform:translateY(100%)}to{opacity:1;transform:none}}
+@media(max-width:900px){
+  dialog[open]:not(.iv):not(.reel-pop):not(.lg-wrap):not(.al-wrap){
+    position:fixed;inset:auto 0 0;margin:auto auto 0;width:100%;max-width:100%;max-height:88dvh;overflow:auto;overscroll-behavior:contain;
+    border-radius:22px 22px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom));
+    animation:sheetUp 260ms var(--ease-out)}
+  dialog.al-wrap[open]{place-items:end center;padding:0;overflow:hidden}
+  dialog.al-wrap[open] .al-card{
+    width:100%;max-width:100%;max-height:88dvh;overflow:auto;overscroll-behavior:contain;
+    border-radius:22px 22px 0 0;padding:24px 22px calc(20px + env(safe-area-inset-bottom));
+    animation:sheetUp 260ms var(--ease-out)}
+  /* 바텀 시트 안의 확인·취소 버튼은 엄지로 누르기 좋게 조금 더 높게 */
+  dialog[open]:not(.al-wrap) .ask-acts button,dialog[open]:not(.al-wrap) .tr-acts button{min-height:50px}
+  /* 가상 키보드가 올라오면 하단 탭은 비켜준다 */
+  .bottomnav{transition:transform 240ms var(--ease-out),opacity 180ms var(--ease-out)}
+  html.kb-open .bottomnav{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
+}
+@media(max-width:900px) and (prefers-reduced-motion:reduce){
+  dialog[open]:not(.iv):not(.reel-pop):not(.lg-wrap):not(.al-wrap),dialog.al-wrap[open] .al-card{animation:none!important}
+  .bottomnav{transition:none}
+}
+dialog{overscroll-behavior:contain}
+
+/* ── 누를 때 살짝 줄어드는 반응(터치 피기) — 누르는 즉시 반응이 보이게. 끌어 옮기는 요소(드래그 고스트·일정 칩·시간표 블록·손잡이)와 입력칸은 뺐다 ── */
+/* :where() 로 특성도를 낮추지 않으면 컴포넌트별 (더 또렷한) 눌림·전환을 다 덮어쓴다 */
+@media (hover:none){
+  :where(button:not(:disabled),.cl-card,.tc-card,.acct-row,.org-p,.dir-item,.nav button,.row .tx):where(:not(.drag-ghost):not(.sc-ev):not(.tl-block):not(.sc-grip):not(.sc-add):not([draggable=true])){
+    transition:transform 110ms var(--ease-out),background-color 110ms var(--ease-out),color 120ms var(--ease-out)}
+  :where(button:not(:disabled),.cl-card,.tc-card,.acct-row,.org-p,.dir-item,.nav button,.row .tx):where(:not(.drag-ghost):not(.sc-ev):not(.tl-block):not(.sc-grip):not(.sc-add):not([draggable=true])):active{
+    transform:scale(.97)}
+  .row .tx{transition:transform 110ms var(--ease-out),background-color 110ms var(--ease-out),color 120ms var(--ease-out)}
+}
+@media (hover:none) and (prefers-reduced-motion:reduce){
+  :where(button:not(:disabled),.cl-card,.tc-card,.acct-row,.org-p,.dir-item,.nav button,.row .tx){transition:none}
+  :where(button:not(:disabled),.cl-card,.tc-card,.acct-row,.org-p,.dir-item,.nav button,.row .tx):active{transform:none}
 }
