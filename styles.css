@@ -2266,3 +2266,12 @@ html.ptr-pull .ptr{transition:none}
 @keyframes ptrSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.ptr.spin svg{animation-duration:2s}}
 html.printing .ptr,html.printing .menu-btn{display:none!important}
+
+/* 모바일 확대 막기: 더블탭 확대와 입력칸 초점 때 화면이 커지는 모션을 없앤다(손가락 스크롤·가장자리 스와이프·당겨서 새로고침은 그대로) */
+html,body{touch-action:manipulation}
+@media(max-width:900px){
+  /* iOS는 입력칸 글자가 16px보다 작으면 초점 때 화면을 확대한다 → 16px 보장(체크박스·라디오·색·범위 칸은 제외) */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=image]),textarea,select{font-size:16px!important}
+  /* 할 일·프로젝트 이름처럼 본문에서 바로 고치는 칸은 고치는 동안만 16px(평소 줄맞춤은 그대로) */
+  [contenteditable]:focus{font-size:16px}
+}

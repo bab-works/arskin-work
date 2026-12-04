@@ -1961,11 +1961,11 @@
   const ORG = [['마케팅팀', ['마케팅']], ['고객케어팀', ['상담', '코디']], ['간호·피부팀', ['간호', '피부']]], POSITIONS = ['대표원장', '원장', '실장', '팀장', '주임', '직원'];
   function paintOrg() {
     const box = document.querySelector('#settingsHub .org-box'); if (!box) return;
-    const accNames = state.accounts ? new Set(state.accounts.map(a => a.name)) : null, adminName = state.admin ? state.dir?.me || '' : '';
+    const accNames = state.accounts ? new Set(state.accounts.map(a => a.name)) : null;
     const all = staffAll().map(p => ({ ...p, ...((state.staff || []).find(x => x.name === p.name) || {}), label: p.label }));
     (state.accounts || []).forEach(a => { if (!all.some(p => p.name === a.name)) all.push({ name: a.name, label: disp(a.name), team: '', color: PALETTE[3] }); }); // 접속 코드만 있고 직원 명단에는 없던 계정도 함께
-    // 계정 목록을 받은 뒤에는 접속 코드가 있는 사람만(원장님은 맨 위에 따로, 관리자는 늘 전부 보는 사람)
-    const ppl = accNames ? all.filter(p => p.name !== DIRECTOR_WHO && p.name !== adminName && accNames.has(p.name)) : all, rank = p => { const i = POSITIONS.indexOf(p.pos); return i < 0 ? 9 : i; };
+    // 계정 목록을 받은 뒤에는 접속 코드가 있는 사람만(원장님은 맨 위에 따로). 관리자(미스타전)도 본인 부서에 그대로 보인다
+    const ppl = accNames ? all.filter(p => p.name !== DIRECTOR_WHO && accNames.has(p.name)) : all, rank = p => { const i = POSITIONS.indexOf(p.pos); return i < 0 ? 9 : i; };
     const chip = p => `<button type="button" class="org-p" data-n="${esc(p.name)}" style="--pc:${esc(p.color || '#8b95a1')}"><i class="lv-dot"></i><b>${esc(p.name)}</b>${p.pos ? `<em>${esc(p.pos)}</em>` : '<em class="none">직책 없음</em>'}<small>${[p.team, p.alias && p.alias !== p.name ? p.alias : ''].filter(Boolean).map(esc).join(' · ')}</small></button>`;
     const used = new Set(), groups = ORG.map(([t, ds]) => { const m = ppl.filter(p => ds.includes(p.team)).sort((a, b) => rank(a) - rank(b)); m.forEach(p => used.add(p.name)); return [t, m]; }), rest = ppl.filter(p => !used.has(p.name));
     if (rest.length) groups.push(['부서 미지정', rest]);
