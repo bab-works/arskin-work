@@ -2042,3 +2042,25 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .ntd-meta{display:flex;gap:6px;flex-wrap:wrap;margin:0;font-size:12px}.ntd-meta em,.ntd-meta span{font-style:normal;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--grey100);color:var(--text-2)}.ntd-meta em{background:var(--blue-weak,#e8f3ff);color:var(--blue)}
 .ntd-x{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:var(--grey100);cursor:pointer;font-size:14px}
 .ntd-body{padding:16px 24px 24px}.ntd-body img{max-width:100%}
+/* 간호·피부 재고 · 부족 알림 */
+.sk-acts{display:flex;gap:6px;margin-left:auto;align-items:center}.sk-acts .tc-refresh{margin:0;display:inline-flex;align-items:center;text-decoration:none;color:var(--text-1)}
+.sk-kpis .sk-warn dd{color:#b76e00}.sk-kpis .sk-bad dd{color:#d22030}
+.sk-alert{background:#ffeeee;color:#b3261e}.sk-okline{margin:10px 0 0;font-size:13px;color:#00835d}
+.sk-who{margin:10px 0 0;font-size:12px;display:flex;flex-wrap:wrap;align-items:center;gap:4px}.sk-who b{color:var(--text-1)}
+.sk-lead{display:inline-flex;align-items:center;gap:6px;margin-left:8px;color:var(--text-2)}.sk-lead select{min-height:30px;border:none;border-radius:8px;background:var(--grey100);padding:0 8px;font:inherit;font-size:12px}
+.sk-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;margin-bottom:10px;border-radius:10px;background:var(--grey50);font-size:13px}
+.sk-chk{display:inline-flex;align-items:center;gap:6px;font-weight:600}.sk-chk input,.sk-sel{width:18px;height:18px;accent-color:var(--blue)}
+.sk-bulk-in{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}.sk-bulk-in input{width:96px;min-height:34px;border:none;border-radius:8px;background:#fff;padding:0 10px;font:inherit}
+.sk-bulk-in button{min-height:34px;padding:0 12px;border-radius:8px;font-size:13px}.sk-bulk-in button:not(.primary){background:var(--grey100)}.sk-bulk-in button:disabled{opacity:.45;cursor:default}
+.sk-table{display:flex;flex-direction:column}
+.sk-row{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px 64px 92px 52px;align-items:center;gap:8px;min-height:42px;padding:0 8px;border-bottom:1px solid var(--line);font-size:14px}
+.sk-table.ed .sk-row{grid-template-columns:24px minmax(0,1fr) 56px 56px 64px 92px 52px}
+.sk-th{min-height:34px;font-size:12px;font-weight:600;color:var(--text-2)}
+.sk-cat{padding:14px 8px 6px;font-size:12px;font-weight:700;color:var(--text-2)}
+.sk-name{min-width:0}.sk-name b{font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-n{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2)}.sk-stock{font-weight:700;color:var(--text-1)}
+.sk-low{background:#fffaf0}.sk-out{background:#fff6f6}.sk-out .sk-stock{color:#d22030}.sk-low .sk-stock{color:#b76e00}
+.sk-min{width:100%;min-height:32px;border:none;border-radius:8px;background:var(--grey50);padding:0 8px;font:inherit;font-size:14px;text-align:right}
+.sk-row em{font-style:normal;font-size:12px;font-weight:600;padding:3px 8px;border-radius:99px;white-space:nowrap;justify-self:start}
+.sk-empty{padding:16px 8px}
+@media (max-width:720px){.sk-row{grid-template-columns:minmax(0,1fr) 52px 72px 46px;font-size:13px}.sk-table.ed .sk-row{grid-template-columns:22px minmax(0,1fr) 52px 72px 46px}.sk-row>:nth-last-child(4),.sk-row>:nth-last-child(5){display:none}.sk-bulk-in{margin-left:0}}
