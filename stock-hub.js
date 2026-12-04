@@ -3,7 +3,8 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => window.toast?.(m);
   const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'stock', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
-  const S = { d: null, tab: 'short', q: '', sel: new Set(), at: 0, busy: false, err: '', day: '', cat: '' };
+  const keep = d => { try { localStorage['c:stock'] = JSON.stringify(d); } catch {} }; // 지난번 재고를 먼저 보여 주고 뒤에서 새로 받는다(계정이 바뀌면 profile.js 가 비움)
+  const S = { d: (() => { try { return JSON.parse(localStorage['c:stock'] || 'null'); } catch { return null; } })(), tab: 'short', q: '', sel: new Set(), at: 0, busy: false, err: '', day: '', cat: '' };
   const todayK = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
   const monthRange = d => { const m = String(d?.month || '').match(/(20\d\d)\D+(\d{1,2})/); if (!m) return null; const y = +m[1], mo = +m[2], last = new Date(y, mo, 0).getDate(), p = n => String(n).padStart(2, '0'); return [`${y}-${p(mo)}-01`, `${y}-${p(mo)}-${p(last)}`]; };
   const md = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
@@ -16,12 +17,12 @@
   function badge() { const n = S.d ? shortList().length : 0; document.querySelectorAll('.stock-badge').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); b.setAttribute('aria-label', `재고 부족 ${n}개`); }); }
   async function load(fresh) {
     if (S.busy) return; S.busy = true;
-    try { S.d = await call({ op: 'list', fresh: !!fresh }); S.at = Date.now(); S.err = ''; badge(); window.dispatchEvent(new Event('stockchange')); }
+    try { S.d = await call({ op: 'list', fresh: !!fresh }); keep(S.d); S.at = Date.now(); S.err = ''; badge(); window.dispatchEvent(new Event('stockchange')); }
     catch (e) { S.err = e.message; if (S.d) toast(e.message); }
     S.busy = false; paint();
   }
   async function save(body, msg) {
-    try { S.d = await call(body); badge(); window.dispatchEvent(new Event('stockchange')); toast(msg); paint(); } catch (e) { toast(e.message); paint(); }
+    try { S.d = await call(body); keep(S.d); badge(); window.dispatchEvent(new Event('stockchange')); toast(msg); paint(); } catch (e) { toast(e.message); paint(); }
   }
 
   function paint(bodyOnly) {

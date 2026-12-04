@@ -36,7 +36,10 @@ function auditLog_(kind, action, op) {
     sh.appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, String(action || '').slice(0, 40), String(op || '').slice(0, 40)]);
   } catch (e) {}
 }
-function memberFor_(code) {
+// 한 요청 안에서 같은 코드를 여러 번 확인하므로(권한·범위 검사) 스크립트 속성 읽기를 한 번으로 줄인다. 전역은 요청마다 새로 시작된다.
+var MEMBER_MEMO_ = {};
+function memberFor_(code) { var k = '#' + String(code || ''); if (!Object.prototype.hasOwnProperty.call(MEMBER_MEMO_, k)) MEMBER_MEMO_[k] = memberLookup_(code); return MEMBER_MEMO_[k]; }
+function memberLookup_(code) {
   if (isAudit_(code)) return ADMIN; // 읽기 전용(쓰기는 doPost_ 에서 막음)
   var raw = PropertiesService.getScriptProperties().getProperty('ACCESS_CODES');
   if (!raw || !code) return '';
@@ -59,6 +62,15 @@ function doGet_(e) {
   if (revenueOnly_(memberFor_(p.code))) { // 매출표만 허용된 계정: 다른 데이터는 읽지 못함
     if (p.action === 'boot') return json({ me: memberFor_(p.code), admin: false, revenueOnly: true, deny: denyFor_(memberFor_(p.code)), holidays: holidays_(false), tags: [], deletedTags: [], leaves: [], staff: [], tasks: [] });
     if (p.action !== 'ping') return json({ error: '매출표 전용 계정입니다' });
+  }
+  if (p.action === 'multi') { // 여러 조회를 한 번에(요청 수·서버 기동 시간을 줄여 빠르게). q = [{action|who,from,to...}, ...] 최대 8개
+    var qs; try { qs = JSON.parse(p.q || '[]'); } catch (err) { qs = null; }
+    if (!Array.isArray(qs) || qs.length > 8) return json({ error: '요청 형식을 확인해 주세요' });
+    return json({ results: qs.map(function (q) {
+      var sub = {}; Object.keys(q || {}).forEach(function (k) { sub[k] = String(q[k]); }); sub.code = p.code; if (sub.who == null && p.who != null) sub.who = p.who;
+      if (sub.action === 'multi' || sub.action === 'auditEnd' || sub.action === 'jandiTest') return { error: '함께 보낼 수 없는 요청입니다' };
+      try { return JSON.parse(doGet_({ parameter: sub }).getContent()); } catch (err) { return { error: String(err.message || err) }; }
+    }) });
   }
   if (p.action === 'ping') return json({ v: 28, auth: 'code', content: true, instagram: true, revenue: true }); // 웹앱이 사람별 시트 지원 여부를 확인
   if (p.action === 'content') { try { return json(contentData(p.fresh === '1')); } catch (err) { return json({ error: err.message }); } }
@@ -342,7 +354,7 @@ function blogCrawl_() {
 function blogKey_(url) { var s = String(url || '').trim(), m = s.match(/blog\.naver\.com\/([\w-]+)\/(\d{6,20})/); return m ? m[1] + '/' + m[2] : /^https?:\/\//.test(s) ? s.split(/[?#]/)[0].replace(/^http:/, 'https:').replace(/\/$/, '') : ''; }
 function contentData(fresh) {
   var blog = null; if (fresh) { try { blog = blogCrawl_(); } catch (e) { blog = { added: 0, errors: [String(e.message || e)] }; } }
-  var instagram = instagramSync_(fresh);
+  var instagram = instagramSync_(fresh, !fresh); // 평소엔 10분 트리거가 수집한 결과만 읽는다(화면을 열 때 Instagram 을 기다리지 않게)
   var cache = CacheService.getScriptCache(), hit = cache.get('content-v3');
   if (hit && !fresh) { var cached = JSON.parse(hit); cached.instagram = instagram; return cached; }
   var ss = SpreadsheetApp.openById(CALENDAR_SS_ID);
@@ -357,7 +369,7 @@ function contentData(fresh) {
   out.plan = contentPlanRead(ss);
   var payload = JSON.stringify(out);
   // Apps Script 캐시 항목 제한(100 KB)을 넘는 데이터는 캐시 없이 정상 반환합니다.
-  if (Utilities.newBlob(payload).getBytes().length < 95000) cache.put('content-v3', payload, 30);
+  if (Utilities.newBlob(payload).getBytes().length < 95000) cache.put('content-v3', payload, 120); // 저장·삭제 때는 바로 지우므로 2분 보관
   if (blog) out.blog = blog; // 이번 새로고침 결과만(캐시에는 넣지 않음)
   return out;
 }
@@ -419,13 +431,13 @@ function instagramRequest_(path, token) {
   }
   return data;
 }
-function instagramSync_(force) {
+function instagramSync_(force, peek) {
   var props = PropertiesService.getScriptProperties(), raw = props.getProperty('IG_ACCESS_TOKENS') || '';
   var tokens = raw.split(/[\s,]+/).filter(Boolean);
   if (!tokens.length) return { configured: false, message: 'Instagram 자동 수집 설정이 필요합니다.', accounts: [] };
   var interval = Math.max(60, Number(props.getProperty('IG_SYNC_INTERVAL_SECONDS')) || 120);
   var last = Number(props.getProperty('IG_LAST_SYNC_MS')) || 0;
-  if (!force && Date.now() - last < interval * 1000) {
+  if (!force && (Date.now() - last < interval * 1000 || (peek && Date.now() - last < 30 * 60 * 1000))) { // peek: 30분 안의 결과면 그대로(트리거가 멈췄을 때만 직접 수집)
     try { return JSON.parse(props.getProperty('IG_LAST_SYNC_RESULT') || '{}'); } catch (err) { return { configured: true }; }
   }
   var lock = LockService.getUserLock();
@@ -1314,7 +1326,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.17'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.18'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'offsheet']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음

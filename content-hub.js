@@ -246,7 +246,7 @@ $('planBody').addEventListener('click', async function(e){
   if (saving) return; saving = true;
   b.disabled = true; b.textContent = '저장 중…';
   var done = function(p){
-    saving = false; plan = p; adding = adding && !!row;
+    saving = false; plan = p; keep(lastData); adding = adding && !!row;
     cache = null;
     var others = [].filter.call($('planBody').querySelectorAll('tr.dirty'), function(x){ return x!==tr; }).length;
     // 다른 행을 고치는 중이면 화면 전체를 다시 그리지 않아 입력 중인 내용이 지워지지 않게 함
@@ -268,7 +268,7 @@ $('planBody').addEventListener('click', function(e){
   var row = +d.dataset.del, orig = plan.filter(function(r){ return r.row===row; })[0]; if (!orig) return;
   if (!(await (window.ask ? window.ask('휴지통에 14일 보관돼요.', { title: '"'+(orig.v[2] || '이 항목')+'"을(를) 삭제할까요?', ok: '삭제', danger: true }) : Promise.resolve(confirm('삭제할까요?'))))) return;
   saving = true;
-  request({ action: 'contentPlanDelete', row: row, before: orig.v }, true).then(function(data){ saving = false; plan = data.plan; cache = null; renderPlan(); toast('삭제했어요 (휴지통에서 복원 가능)'); }).catch(function(err){ saving = false; toast(err.message, true); });
+  request({ action: 'contentPlanDelete', row: row, before: orig.v }, true).then(function(data){ saving = false; plan = data.plan; cache = null; keep(lastData); renderPlan(); toast('삭제했어요 (휴지통에서 복원 가능)'); }).catch(function(err){ saving = false; toast(err.message, true); });
 });
 $('planTrash').onclick = function(){
   var dlg = window.document.createElement('dialog'); dlg.className = 'plan-dlg';
@@ -301,7 +301,7 @@ $('bkText').oninput = function(){ var n = bulkRows().length; $('bkCount').textCo
 $('bkAdd').onclick = function(){
   var rows = bulkRows(); if (!rows.length) return toast('추가할 내용을 입력해 주세요.', true);
   if (saving) return; saving = true; $('bkAdd').disabled = true;
-  request({ action: 'contentPlanAddMany', rows: rows }, true).then(function(data){ saving = false; $('bkAdd').disabled = false; plan = data.plan; cache = null; $('bkText').value = ''; $('bkCount').textContent = ''; $('bulkBox').hidden = true; renderPlan(); toast(rows.length + '개 추가했어요'); })
+  request({ action: 'contentPlanAddMany', rows: rows }, true).then(function(data){ saving = false; $('bkAdd').disabled = false; plan = data.plan; cache = null; keep(lastData); $('bkText').value = ''; $('bkCount').textContent = ''; $('bulkBox').hidden = true; renderPlan(); toast(rows.length + '개 추가했어요'); })
     .catch(function(err){ saving = false; $('bkAdd').disabled = false; toast(err.message, true); });
 };
 $('planAdd').onclick = function(){ if (root.querySelector('tr.dirty')) return toast('수정 중인 행을 먼저 저장해 주세요.', true); adding = true; planFilter = 'all'; renderPlan(); var f = $('planBody').querySelector('.idea'); if (f) f.focus(); };
@@ -338,8 +338,11 @@ $('v-ana').onclick = function(){ setView('ana'); };
 $('v-plan').onclick = function(){ setView('plan'); };
 root.addEventListener('keydown', function(e){ if (view==='plan' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key==='ArrowLeft') $('prev').click(); if (e.key==='ArrowRight') $('next').click(); });
 
+// 빠르게 열기: 마지막으로 받은 콘텐츠를 브라우저에 두고 먼저 그린 뒤, 서버 응답이 오면 바뀐 것만 다시 그린다
+function keep(data){ try { if (data) { data.plan = plan; localStorage['c:content'] = JSON.stringify(data); } } catch (e) {} }
+var lastData = null;
 function init(data){
-  posts = parse(data); plan = data.plan || []; $('updated').textContent = '· 업데이트 '+(data.updated||'');
+  lastData = data; posts = parse(data); plan = data.plan || []; $('updated').textContent = '· 업데이트 '+(data.updated||'');
   if (!cur) { var d = new Date(); cur = {y:d.getFullYear(), m:d.getMonth()}; }
   render();
 }
@@ -355,7 +358,7 @@ async function refresh(force = false, background = false) {
     signature = JSON.stringify({ ...data, updated: '' });
     cache = { time: Date.now() }; live = true;
     $('v-ana').disabled = false; $('v-plan').disabled = false; syncNavigation();
-    if (changed || !posts.length) init(data);
+    if (changed || !posts.length) init(data); keep(data);
     const sync = data.instagram;
     const warn = sync && (!sync.configured || (sync.accounts || []).some(a => !a.ok));
     $('syncState').textContent = sync && !sync.configured ? 'Instagram 연결 설정 필요 · 시트 기록 표시 중' : warn ? '일부 Instagram 계정 동기화 실패 · 시트 기록 표시 중' : '방금 동기화 · 60초마다 자동 확인';
@@ -398,6 +401,7 @@ root.addEventListener('touchcancel', () => { touchY = null; pullDistance = 0; $(
 window.addEventListener('focus', () => { if (!host.closest('.hidden')) refresh(false, true); });
 window.document.addEventListener('visibilitychange', () => { if (!window.document.hidden && !host.closest('.hidden')) refresh(false, true); });
 setInterval(() => { if (!window.document.hidden && !host.closest('.hidden')) refresh(true, true); }, 60000);
+try { const saved = JSON.parse(localStorage['c:content'] || 'null'); if (saved && Array.isArray(saved.hongzz) && Array.isArray(saved.plan)) { signature = JSON.stringify({ ...saved, updated: '' }); cache = { time: 0 }; live = true; $('v-ana').disabled = false; $('v-plan').disabled = false; init(saved); $('syncState').textContent = '지난 내용 표시 중 · 새로 받는 중…'; } } catch (e) {}
 refresh(true, true); // 처음 열 때는 시트만 읽는다(블로그·Instagram 수집은 새로고침 버튼을 누를 때만 → 빨리 열림)
 function syncNavigation() { window.dispatchEvent(new CustomEvent('content-navigation', { detail: { view, available: ! $('v-ana').disabled } })); }
 syncNavigation();
