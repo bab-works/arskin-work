@@ -1127,7 +1127,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.8'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.9'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
@@ -1774,8 +1774,17 @@ function signupRows_() { var sh = signupSheet_(); if (sh.getLastRow() < 2) retur
 var SIGNUP_TEAMS = ['상담', '코디', '간호', '피부', '마케팅', '기타'];
 function gauth_(b) {
   if (b.op === 'config') return { clientId: gClientId_(), teams: SIGNUP_TEAMS };
+  if (b.op === 'unlink') { var u = memberFor_(b.code); if (!u || isAudit_(b.code)) throw new Error('unauthorized'); var ga0 = gAccounts_(), em = String(b.email || '').toLowerCase(); if (!ga0[em] || ga0[em].name !== u) throw new Error('연결된 구글 계정이 아니에요'); delete ga0[em]; PropertiesService.getScriptProperties().setProperty('GACCOUNTS', JSON.stringify(ga0)); b.op = 'mine'; }
+  if (b.op === 'mine') { var who = memberFor_(b.code); if (!who) throw new Error('unauthorized'); var all = gAccounts_(); return { emails: Object.keys(all).filter(function (e) { return all[e].name === who; }), clientId: gClientId_() }; }
   var g = gVerify_(b.idToken), acc = gAccounts_()[g.email];
   if (gBlocked_().indexOf(g.email) >= 0) return { status: 'blocked' }; // 퇴사 처리된 구글 계정
+  if (b.op === 'link') { // 기존 접속 코드 계정에 구글 계정 붙이기
+    var me = memberFor_(b.code); if (!me || isAudit_(b.code)) throw new Error('접속 코드가 맞지 않아요');
+    var P = PropertiesService.getScriptProperties(), ga = gAccounts_();
+    if (acc && acc.name !== me && memberFor_(acc.code)) throw new Error('이 구글 계정은 이미 ' + acc.name + ' 계정에 연결돼 있어요');
+    ga[g.email] = { name: me, code: String(b.code) }; P.setProperty('GACCOUNTS', JSON.stringify(ga));
+    return { status: 'linked', email: g.email, name: me, code: String(b.code) };
+  }
   if (acc && memberFor_(acc.code)) return { status: 'ok', code: acc.code, name: acc.name };
   var mine = signupRows_().filter(function (x) { return x.email === g.email; }).pop();
   if (b.op === 'signup') {

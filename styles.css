@@ -1922,3 +1922,7 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .ob-list li>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.ob-list b{font-size:15px}.ob-list small{color:var(--text-2);font-weight:500}.ob-list span{font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ob-rm{flex:none;min-height:36px;padding:0 12px;border-radius:8px;background:#ffeeee;color:#d22030;font-size:13px;font-weight:600}.ob-un{flex:none;min-height:36px;padding:0 12px;border-radius:8px;background:var(--grey100);font-size:13px}
 .cl-team[hidden]{display:none!important}
+.lg-or{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--text-2)}.lg-or::before,.lg-or::after{content:"";flex:1;height:1px;background:var(--line)}
+.lg-link button{min-height:48px;padding:0 14px;border-radius:12px;background:var(--grey100);font-weight:600;white-space:nowrap}
+.lk-dlg{width:min(440px,92vw)}.lk-body{display:flex;flex-direction:column;gap:12px;margin:12px 0}
+.lk-dlg .ob-list li>div{flex:1 1 auto;min-width:0}.lk-dlg .ob-un{width:auto!important;flex:none!important;margin:0}.lk-dlg .ob-list b{font-size:14px;overflow:hidden;text-overflow:ellipsis}
