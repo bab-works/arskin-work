@@ -192,6 +192,7 @@
   }
 
   window.TrialHub = {
+    reload() { return this.open(); },
     async open() {
       host = document.getElementById('trialHub'); frame(); show();
       try { const j = await call({ op: 'list' }); S.sheets = j.sheets || []; S.admin = !!j.admin; mem('sheets', S.sheets); frame(); show(); } catch (e) { toast(e.message); }

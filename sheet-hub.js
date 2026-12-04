@@ -229,6 +229,7 @@
   }
 
   window.SheetHub = {
+    reload(kind) { const s = S[kind]; return load(kind, s.tab, true); },
     open(kind) { paint(kind); const s = S[kind]; if (!s.d || Date.now() - s.at > 6e4) load(kind, s.tab); else s.jump = false; },
   };
 })();

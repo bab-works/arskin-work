@@ -115,5 +115,5 @@
       <h3 class="cd-sh">최근 2주 유입</h3><div class="cd-cols" role="img" aria-label="최근 2주 일별 DB 유입">${days.map(([d, v]) => `<span title="${+d.slice(5, 7)}/${+d.slice(8)} · ${v}건"><i style="height:${v / dmax * 100}%"></i><small>${d === today() ? '오늘' : +d.slice(8)}</small></span>`).join('')}</div>`;
   }
 
-  window.CallsHub = { open() { host = document.getElementById('callsHub'); paint(); if (!S.d || Date.now() - S.at > 6e4) load(); } };
+  window.CallsHub = { reload: () => load(true), open() { host = document.getElementById('callsHub'); paint(); if (!S.d || Date.now() - S.at > 6e4) load(); } };
 })();

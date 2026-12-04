@@ -15,7 +15,7 @@
 <script>try{if(!localStorage.accessCode)document.documentElement.classList.add('gated');else if(sessionStorage.lgIn){sessionStorage.removeItem('lgIn');document.documentElement.classList.add('entering')}}catch(e){document.documentElement.classList.add('gated')}
 window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li class="skel-li"><span class="skel" style="width:'+(88-i*9%30)+'%"></span><span class="skel skel-s"></span></li>':k==='grid'?'<div class="skel skel-card"></div>':'<div class="skel skel-row" style="width:'+(100-i*7%28)+'%"></div>';return k==='li'?r:'<div class="skel-wrap'+(k==='grid'?' skel-grid':'')+'" role="status" aria-label="불러오는 중">'+r+'</div>'}</script>
 <style>html.gated body>*:not(.lg-wrap):not(.toast){display:none!important}html.gated body,html.entering body{background:#fff}html.entering body>*:not(.toast){visibility:hidden}html.entering body::before{content:"";position:fixed;inset:0;margin:auto;width:min(64vw,360px);aspect-ratio:1022/304;background:#1d1d1f;-webkit-mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;animation:lgPulse 1.2s ease-in-out infinite alternate}@keyframes lgPulse{from{opacity:1}to{opacity:.35}}</style>
-<link rel="stylesheet" href="styles.css?v=202612050700">
+<link rel="stylesheet" href="styles.css?v=202612051100">
 </head>
 <body>
 <div class="app">
@@ -122,7 +122,6 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
     <button data-view="calendar"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg>콘텐츠</button>
     <button data-view="daily" aria-label="일간보고서"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h8l3 3v11H6z"/><path d="M9 9h5M9 12h5M9 15h3"/></svg>보고서</button>
     <button data-view="director" aria-label="원장님 워크시트"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M4 17c.6-3.2 3-5 6-5s5.4 1.8 6 5"/></svg>원장님<span class="nav-badge hidden"></span></button>
-    <button type="button" class="nav-more" aria-controls="sidebar" aria-expanded="false"><svg class="nav-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>전체</button>
   </nav>
 </div>
 
@@ -138,23 +137,25 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
   <div class="be-actions"><button id="beDelete" class="danger">삭제</button><button id="beCancel">취소</button><button id="beSave" class="primary">저장</button></div>
 </div>
 <div id="memoFloat" class="mm-float" role="dialog" aria-label="메모 · 회의록" hidden><div class="mm-fbar" title="끌어서 옮기기"><b>메모 · 회의록</b><button type="button" class="mm-close" aria-label="메모 닫기" title="닫기">✕</button></div><div id="memoHub"></div></div>
+<button type="button" id="menuBtn" class="bell menu-btn mobile-only" aria-controls="sidebar" aria-expanded="false" aria-label="전체 메뉴" title="전체 메뉴"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
 <button type="button" id="meBtn" class="bell me-btn floating" aria-label="마이페이지" title="마이페이지" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/></svg></button>
 <button type="button" id="bellBtn" class="bell" aria-label="알림 · 업무 요청" aria-haspopup="dialog" aria-expanded="false" title="알림 · 업무 요청" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5c0 3.5-1.5 5-2 5.5h13c-.5-.5-2-2-2-5.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.3 15.5a1.8 1.8 0 0 0 3.4 0"/></svg><span class="bell-n" hidden></span></button>
 <div id="appToast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="profile.js?v=202612050700"></script>
-<script src="config.js?v=202612050700"></script>
-<script src="content-hub.js?v=202612050700"></script>
-<script src="revenue-model.js?v=202612050700"></script>
-<script src="revenue-hub.js?v=202612050700"></script>
-<script src="memo-md.js?v=202612050700"></script>
-<script src="memo-hub.js?v=202612050700"></script>
-<script src="help.js?v=202612050700"></script>
-<script src="calls-hub.js?v=202612050700"></script>
-<script src="stock-hub.js?v=202612050700"></script>
-<script src="sheet-hub.js?v=202612050700"></script>
-<script src="trial-hub.js?v=202612050700"></script>
-<script src="login.js?v=202612050700"></script>
-<script src="app.js?v=202612050700"></script>
+<script src="profile.js?v=202612051100"></script>
+<script src="config.js?v=202612051100"></script>
+<script src="content-hub.js?v=202612051100"></script>
+<script src="revenue-model.js?v=202612051100"></script>
+<script src="revenue-hub.js?v=202612051100"></script>
+<script src="memo-md.js?v=202612051100"></script>
+<script src="memo-hub.js?v=202612051100"></script>
+<script src="help.js?v=202612051100"></script>
+<script src="calls-hub.js?v=202612051100"></script>
+<script src="stock-hub.js?v=202612051100"></script>
+<script src="sheet-hub.js?v=202612051100"></script>
+<script src="trial-hub.js?v=202612051100"></script>
+<script src="login.js?v=202612051100"></script>
+<script src="app.js?v=202612051100"></script>
+<script src="gestures.js?v=202612051100"></script>
 </body>
 </html>

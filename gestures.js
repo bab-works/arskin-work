@@ -1,0 +1,80 @@
+// 모바일 손동작: ① 좌상단 메뉴 버튼·왼쪽 가장자리 스와이프로 사이드바(서랍) 열고 닫기 ② 모든 화면 맨 위에서 아래로 당겨 새로고침
+(() => {
+  const root = document.documentElement, side = document.getElementById('sidebar'), dim = document.querySelector('.drawer-dim'), btn = document.getElementById('menuBtn');
+  const mobile = () => matchMedia('(max-width:900px)').matches;
+  const isOpen = () => root.classList.contains('drawer-open');
+  const W = () => side.getBoundingClientRect().width || 300;
+
+  // ── 서랍 ──
+  const drawer = (on, kb) => {
+    root.classList.toggle('drawer-open', on); btn?.setAttribute('aria-expanded', on);
+    if (on && kb) side.querySelector('.nav button.active, .nav button')?.focus({ preventScroll: true });
+  };
+  window.drawer = drawer;
+  btn?.addEventListener('click', e => drawer(!isOpen(), e.detail === 0));
+  dim?.addEventListener('click', () => drawer(false));
+  side.addEventListener('click', e => { if (e.target.closest('[data-view],[data-help],.brand,[data-team],[data-dir],[data-content-view]')) drawer(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { drawer(false); btn?.focus(); } });
+  addEventListener('resize', () => { if (!mobile() && isOpen()) drawer(false); });
+
+  // 손가락을 따라 서랍이 움직임: 닫혀 있을 땐 왼쪽 가장자리(28px)에서 오른쪽으로, 열려 있을 땐 어디서든 왼쪽으로
+  let sw = null; // { x0, y0, open, lock: null|'x'|'y', dx }
+  const paint = p => { side.style.transform = `translateX(${(p - 1) * 104}%)`; dim.style.opacity = p; };
+  const clear = () => { side.style.transform = ''; dim.style.opacity = ''; root.classList.remove('drawer-drag'); };
+  document.addEventListener('touchstart', e => {
+    sw = null; if (!mobile() || e.touches.length !== 1 || document.querySelector('dialog[open]')) return;
+    const t = e.touches[0], open = isOpen();
+    if (!open && t.clientX > 28) return;
+    sw = { x0: t.clientX, y0: t.clientY, open, lock: null, dx: 0 };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!sw) return; const t = e.touches[0], dx = t.clientX - sw.x0, dy = t.clientY - sw.y0;
+    if (!sw.lock) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 && (sw.open ? dx < 0 : dx > 0) ? 'x' : 'y'; if (sw.lock === 'x') root.classList.add('drawer-drag'); }
+    if (sw.lock !== 'x') { sw = null; return; }
+    if (e.cancelable) e.preventDefault(); sw.dx = dx;
+    const w = W(), p = sw.open ? 1 + Math.min(0, dx) / w : Math.min(1, Math.max(0, dx) / w);
+    if (!sw.open && p > 0) root.classList.add('drawer-peek'); paint(p);
+  }, { passive: false });
+  const end = () => {
+    if (!sw || sw.lock !== 'x') { sw = null; return; }
+    const w = W(), on = sw.open ? sw.dx > -w * 0.3 : sw.dx > w * 0.3; sw = null;
+    root.classList.remove('drawer-drag', 'drawer-peek'); requestAnimationFrame(() => { clear(); drawer(on); });
+  };
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+
+  // ── 당겨서 새로고침 ──
+  const ind = document.createElement('div'); ind.className = 'ptr'; ind.setAttribute('role', 'status'); ind.setAttribute('aria-live', 'polite');
+  ind.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg><span class="sr-only"></span>';
+  document.body.append(ind);
+  const say = t => { ind.querySelector('span').textContent = t; };
+  const GO = 72; let pl = null, busy = false;
+  const blocked = e => {
+    if (busy || isOpen() || window.scrollY > 0 || e.touches.length !== 1 || root.classList.contains('gated') || document.querySelector('dialog[open],.bell-pop,.popover:not(.hidden),.mm-float:not([hidden])')) return true;
+    for (const n of e.composedPath()) {
+      if (!(n instanceof Element)) continue; if (n === document.body) break;
+      if (n.matches('input,textarea,select,[contenteditable=""],[contenteditable=true],.sidebar')) return true;
+      if (n.scrollTop > 0) return true; // 안쪽 목록이 스크롤된 상태면 그 목록부터 올라가게
+      const ta = getComputedStyle(n).touchAction; if (ta === 'none' || ta === 'pan-x') return true; // 끌어서 옮기는 손잡이
+    }
+    return false;
+  };
+  document.addEventListener('touchstart', e => { pl = null; if (sw || blocked(e)) return; pl = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, d: 0, on: false }; }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!pl || (sw && sw.lock === 'x')) return; const t = e.touches[0], dy = t.clientY - pl.y0, dx = t.clientX - pl.x0;
+    if (!pl.on) { if (dy < 8) { if (dy < -4 || Math.abs(dx) > 10) pl = null; return; } if (Math.abs(dx) > dy || window.scrollY > 0) { pl = null; return; } pl.on = true; root.classList.add('ptr-pull'); }
+    if (e.cancelable) e.preventDefault();
+    pl.d = Math.max(0, dy); const d = Math.min(GO * 1.6, pl.d * 0.55), r = Math.min(1, d / GO);
+    ind.style.transform = `translate(-50%, ${d}px) rotate(${r * 300}deg)`; ind.style.opacity = Math.min(1, r * 1.4); ind.classList.toggle('ready', r >= 1);
+  }, { passive: false });
+  const stop = async () => {
+    if (!pl || !pl.on) { pl = null; return; }
+    const go = Math.min(GO * 1.6, pl.d * 0.55) >= GO; pl = null; root.classList.remove('ptr-pull'); ind.classList.remove('ready');
+    if (!go) { ind.style.transform = ''; ind.style.opacity = ''; return; }
+    busy = true; ind.classList.add('spin'); ind.style.transform = `translate(-50%, ${GO * 0.8}px)`; ind.style.opacity = 1; say('새로고침 중');
+    const t0 = Date.now();
+    try { await Promise.race([window.appRefresh?.(), new Promise(r => setTimeout(r, 15000))]); } catch {}
+    await new Promise(r => setTimeout(r, Math.max(0, 500 - (Date.now() - t0)))); // 너무 빨리 사라지면 됐는지 모름
+    say('새로고침 완료'); ind.classList.remove('spin'); ind.style.transform = ''; ind.style.opacity = ''; busy = false;
+  };
+  document.addEventListener('touchend', stop); document.addEventListener('touchcancel', stop);
+})();

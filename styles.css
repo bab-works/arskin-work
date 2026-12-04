@@ -2158,3 +2158,30 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .xn-opts{display:flex;flex-wrap:wrap;gap:6px}.xn-opts .xn-chip{height:30px;min-width:44px;font-size:12px;cursor:pointer;border:0}
 .xn-acts{display:flex;gap:6px;align-items:center}.xn-acts span{flex:1}.xn-acts button{min-height:34px;padding:0 12px;border-radius:9px;font-size:13px;background:var(--grey100)}.xn-acts button.primary{background:var(--blue);color:#fff}.xn-acts [data-clear]{background:none;color:#e5484d;padding:0 4px}
 @media (max-width:720px){.xn-tbl .xn-side{position:static;box-shadow:none}.xn-tbl tbody th{min-width:60px}.xn-bar{flex-direction:column;align-items:stretch}}
+
+/* 모바일: 좌상단 메뉴 버튼 · 서랍 열림 다듬기 · 당겨서 새로고침 */
+@media(max-width:900px){
+  .main{padding-top:56px}
+  .main:has(>.topbar:not(.hidden)){padding-top:0}.topbar{padding-left:50px}
+  .menu-btn{position:fixed;top:10px;left:10px;z-index:46;width:40px;height:40px;border-radius:50%;box-shadow:0 4px 14px rgba(0,27,55,.12);align-items:center;justify-content:center;color:var(--text)}
+  .menu-btn.on{color:var(--blue-dark)}
+  .menu-btn,.bell.floating,.bottomnav{transition:opacity 200ms var(--ease),transform 280ms var(--ease)}
+  /* 서랍이 열리면 위·아래 떠 있는 버튼은 비켜 줌(겹쳐 보이던 문제) */
+  html:is(.drawer-open,.drawer-peek) :is(.menu-btn,.bell.floating){opacity:0;pointer-events:none}
+  html:is(.drawer-open,.drawer-peek) .bottomnav{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
+  .sidebar{border-radius:0 20px 20px 0;box-shadow:none;padding-top:calc(16px + env(safe-area-inset-top))}
+  html.drawer-open .sidebar{box-shadow:12px 0 40px rgba(0,27,55,.18)}
+  .drawer-dim{z-index:39;background:rgba(0,12,30,.38)}
+  html.drawer-peek .sidebar{visibility:visible;box-shadow:12px 0 40px rgba(0,27,55,.18)}
+  html.drawer-drag :is(.sidebar,.drawer-dim){transition:none!important}
+  html.drawer-peek .drawer-dim{pointer-events:auto}
+}
+html.ptr-pull,html.ptr-pull body{overscroll-behavior-y:none}
+.ptr{position:fixed;top:-44px;left:50%;z-index:60;width:40px;height:40px;border-radius:50%;background:var(--card);box-shadow:0 4px 16px rgba(0,27,55,.16);display:grid;place-items:center;color:var(--text-2);opacity:0;transform:translate(-50%,0);pointer-events:none;transition:transform 260ms var(--ease),opacity 200ms var(--ease)}
+html.ptr-pull .ptr{transition:none}
+.ptr svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ptr.ready{color:var(--blue-dark)}
+.ptr.spin{color:var(--blue-dark)}.ptr.spin svg{animation:ptrSpin .8s linear infinite}
+@keyframes ptrSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ptr.spin svg{animation-duration:2s}}
+html.printing .ptr,html.printing .menu-btn{display:none!important}
