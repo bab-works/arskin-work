@@ -2178,9 +2178,17 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 @media(max-width:600px){.hosp .ac{padding:16px 10px 12px;border-radius:16px}.hosp .ac-who{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-10px;padding-inline:10px}.hosp .ac-who::-webkit-scrollbar{display:none}.hosp .ac-who button{flex:none}}
 /* 모바일: 좌상단 메뉴 버튼 · 서랍 열림 다듬기 · 당겨서 새로고침 */
 @media(max-width:900px){
-  .main{padding-top:56px}
-  .main:has(>.topbar:not(.hidden)){padding-top:0}.topbar{padding-left:50px}
-  .menu-btn{position:fixed;top:10px;left:10px;z-index:46;width:40px;height:40px;border-radius:50%;box-shadow:0 4px 14px rgba(0,27,55,.12);align-items:center;justify-content:center;color:var(--text)}
+  /* 위쪽 빈 줄 없애기: 화면 제목을 메뉴·프로필·알림 버튼과 같은 줄에(앱 머리줄처럼). 제목이 없는 화면만 버튼 높이만큼 띄움 */
+  .main{padding-top:calc(56px + env(safe-area-inset-top))}
+  .main:has(>.view:not(.hidden)>*>:first-child:is(.lv-head,.rv-heading,.dir-head)){padding-top:calc(10px + env(safe-area-inset-top))}
+  .view>:has(>:is(.lv-head,.rv-heading,.dir-head):first-child){padding-top:0}
+  .view>*>.rv-heading:first-child>:first-child{flex-basis:100%}
+  .view>*>:is(.lv-head,.rv-heading,.dir-head):first-child{margin-top:0;padding-top:0;padding-right:0;align-items:flex-start}
+  .view>*>:is(.lv-head,.rv-heading,.dir-head):first-child h1{min-height:40px;display:flex;align-items:center;margin:0 96px 2px 50px;line-height:1.2;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .view>*>:is(.lv-head,.rv-heading,.dir-head):first-child h1+p{margin-top:6px}
+  .main:has(>.topbar:not(.hidden)){padding-top:env(safe-area-inset-top)}.topbar{padding-left:50px}
+  .bell.floating{top:calc(10px + env(safe-area-inset-top))}.bell-pop{top:calc(58px + env(safe-area-inset-top))}
+  .menu-btn{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;z-index:46;width:40px;height:40px;border-radius:50%;box-shadow:0 4px 14px rgba(0,27,55,.12);align-items:center;justify-content:center;color:var(--text)}
   .menu-btn.on{color:var(--blue-dark)}
   .menu-btn,.bell.floating,.bottomnav{transition:opacity 200ms var(--ease),transform 280ms var(--ease)}
   /* 서랍이 열리면 위·아래 떠 있는 버튼은 비켜 줌(겹쳐 보이던 문제) */
@@ -2194,7 +2202,7 @@ html.booting .nav>button[data-view] *{visibility:hidden}
   html.drawer-peek .drawer-dim{pointer-events:auto}
 }
 html.ptr-pull,html.ptr-pull body{overscroll-behavior-y:none}
-.ptr{position:fixed;top:-44px;left:50%;z-index:60;width:40px;height:40px;border-radius:50%;background:var(--card);box-shadow:0 4px 16px rgba(0,27,55,.16);display:grid;place-items:center;color:var(--text-2);opacity:0;transform:translate(-50%,0);pointer-events:none;transition:transform 260ms var(--ease),opacity 200ms var(--ease)}
+.ptr{position:fixed;top:calc(-44px + env(safe-area-inset-top));left:50%;z-index:60;width:40px;height:40px;border-radius:50%;background:var(--card);box-shadow:0 4px 16px rgba(0,27,55,.16);display:grid;place-items:center;color:var(--text-2);opacity:0;transform:translate(-50%,0);pointer-events:none;transition:transform 260ms var(--ease),opacity 200ms var(--ease)}
 html.ptr-pull .ptr{transition:none}
 .ptr svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ptr.ready{color:var(--blue-dark)}
