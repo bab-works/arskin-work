@@ -1938,7 +1938,7 @@
   function applyBoot(j) {
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
     document.querySelectorAll('[data-team="check"]').forEach(b => { b.hidden = j.me === DIRECTOR_WHO; });
-    state.dir = { tasks: j.tasks || [], me: j.me || '' }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); document.querySelector('.gear').hidden = !state.admin; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
+    state.dir = { tasks: j.tasks || [], me: j.me || '' }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.offboard = !!j.offboard; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); document.querySelector('.gear').hidden = !state.admin; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
   }
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });
@@ -2295,6 +2295,23 @@
     };
   }
   // 아르스킨 전체: 오늘 한눈에 (공지 · 오늘 휴무 · 체험단 방문 · 팀별 바로가기). 볼 수 있는 것만
+  // 퇴사 처리: 접속 코드 삭제 + 구글 로그인 차단 + 연월차 명단에서 빼기 (미스타전·원장님·차가영 실장·장혜린 팀장)
+  async function offboardPanel() {
+    document.querySelector('.slide-panel')?.remove();
+    const wrap = el(`<div class="slide-panel" role="dialog" aria-modal="true" aria-label="퇴사 처리"><div class="sp-dim"></div><aside class="sp-sheet"><header class="sp-head"><h2>퇴사 처리</h2><button type="button" class="sp-x" aria-label="닫기">${icon('x', 18)}</button></header>
+      <p class="muted sp-note">퇴사 처리하면 접속 코드가 모두 지워지고, 연결된 구글 계정은 다시 로그인·가입 신청을 할 수 없어요. 연월차 명단에서도 빠지지만 지난 연월차 기록은 남아요.</p><div class="ob-body"><p class="muted">불러오는 중…</p></div></aside></div>`);
+    document.body.append(wrap); requestAnimationFrame(() => wrap.classList.add('open'));
+    const close = () => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 280); };
+    wrap.querySelector('.sp-dim').onclick = wrap.querySelector('.sp-x').onclick = close; wrap.onkeydown = e => { if (e.key === 'Escape') close(); };
+    const body = wrap.querySelector('.ob-body');
+    const paint = d => {
+      body.innerHTML = `<ul class="ob-list">${d.members.map(m => `<li><div><b>${esc(m.alias || m.name)}</b>${m.alias ? ` <small>${esc(m.name)}</small>` : ''}<span>${esc(m.team || '팀 없음')}${m.emails.length ? ' · ' + esc(m.emails.join(', ')) : ' · 접속 코드만'}</span></div><button type="button" class="ob-rm" data-name="${esc(m.name)}">퇴사 처리</button></li>`).join('') || '<li class="muted">퇴사 처리할 수 있는 직원이 없어요</li>'}</ul>
+        ${d.blocked.length ? `<h3 class="cd-sh">차단된 구글 계정</h3><ul class="ob-list">${d.blocked.map(e => `<li><div><span>${esc(e)}</span></div><button type="button" class="ob-un" data-email="${esc(e)}">차단 풀기</button></li>`).join('')}</ul>` : ''}`;
+      body.querySelectorAll('.ob-rm').forEach(b => b.onclick = () => ask(`${b.dataset.name}님의 접속 코드를 지우고 구글 로그인을 막아요. 되돌리려면 차단을 풀고 다시 가입 승인을 해야 해요.`, { title: '퇴사 처리할까요?', ok: '퇴사 처리', danger: true }).then(async ok => { if (!ok) return; try { paint(await api.post({ action: 'offboard', op: 'remove', name: b.dataset.name })); toast(`${b.dataset.name}님을 퇴사 처리했어요`); } catch (e) { toast(e.message); } }));
+      body.querySelectorAll('.ob-un').forEach(b => b.onclick = async () => { try { paint(await api.post({ action: 'offboard', op: 'unblock', email: b.dataset.email })); toast('차단을 풀었어요. 다시 가입 신청할 수 있어요'); } catch (e) { toast(e.message); } });
+    };
+    try { paint(await api.post({ action: 'offboard', op: 'list' })); } catch (e) { body.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  }
   async function renderClinic() {
     const box = $('clinicHub'), today = todayKst(), wk = shiftDate(today, 6), my = (renderClinic.seq = (renderClinic.seq || 0) + 1);
     const off = state.leaves.filter(l => l.date === today), ppl = n => staffOf(n);
@@ -2315,9 +2332,10 @@
         ${team('고객케어팀', [['calls', '광고 콜 DB'], ['trial', '체험단'], ['', '예약 현황', true]])}
         ${team('간호·피부팀', [['', '재고 부족 알림', true]])}
         ${team('공용', [['notice', '원내 공지'], ['hospital', '연월차 캘린더']])}
+        ${state.offboard ? '<section class="home-card cl-team cl-staff"><h2>직원 관리</h2><nav class="home-links cl-links"><button type="button" class="cl-off"><span>퇴사 처리 · 로그인 차단</span><i aria-hidden="true">›</i></button></nav></section>' : ''}
       </div>`;
     box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => b.dataset.go === 'sheet' ? openDirSheet() : setView(b.dataset.go)); applyPerms();
-    box.querySelectorAll('.cl-team').forEach(c => { c.hidden = !c.querySelector('.cl-links > :not(.perm-off)'); }); // 열 수 있는 메뉴가 없는 팀 카드는 숨김
+    box.querySelectorAll('.cl-team').forEach(c => { c.hidden = !c.querySelector('.cl-links > :not(.perm-off)'); }); box.querySelector('.cl-off')?.addEventListener('click', offboardPanel); // 열 수 있는 메뉴가 없는 팀 카드는 숨김
     if (renderClinic.busy || Date.now() - (renderClinic.at || 0) < 6e4) return; renderClinic.busy = true; renderClinic.at = Date.now();
     const jobs = [api.post({ action: 'notice', op: 'list' }).then(j => { state.notices = j; }).catch(() => {})];
     if (can('trial')) jobs.push(api.post({ action: 'trial', op: 'events' }).then(j => { state.trialEv = j.events || []; }).catch(() => { state.trialEv = state.trialEv || []; }));

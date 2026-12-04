@@ -61,7 +61,7 @@ function doGet_(e) {
   if (p.action === 'jandiTest') { return json(jandiSend_('✅ 아르스킨 대시보드 잔디 연결 시험', (memberFor_(p.code) || '') + '님이 연결을 시험했습니다.')); }
   if (p.action === 'boot') { // 첫 화면에 필요한 작은 데이터들을 한 번에 (요청 수를 줄여 빠르게)
     try { var me = memberFor_(p.code), adm = me === ADMIN; if (adm && !isAudit_(p.code)) try { genMarks_(); } catch (e) {} // 관리자 접속 때 예전 GEN_ 속성 정리(없으면 읽기만)
-      return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), staff: staffList_(), perms: adm ? permsAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveList_(), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
+      return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), staff: staffList_(), perms: adm ? permsAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveList_(), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), offboard: OFFBOARDERS.indexOf(me) >= 0, nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
   }
   if (p.action === 'blogTags') { try { return json({ tags: blogTags_(p.url) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'notifs') { try { return json(notifList_(memberFor_(p.code))); } catch (err) { return json({ error: err.message }); } }
@@ -95,6 +95,7 @@ function doPost_(e) {
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
   if (isAudit_(body.code) && body.action === 'memo' && body.op === 'load') { try { return json(memoApply_(memoPeek_(memberFor_(body.code)), { op: 'load' }, new Date().toISOString())); } catch (err) { return json({ error: err.message }); } } // 검수: 메모 읽기만(폴더·파일을 새로 만들지 않음)
   if (body.action === 'myAlias') { try { return json({ staff: myAlias_(memberFor_(body.code), body.alias, isAudit_(body.code)) }); } catch (err) { return json({ error: err.message }); } } // 내 별칭(화면 표시 이름)
+  if (body.action === 'offboard') { try { return json(offboard_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 퇴사 처리
   if (body.action === 'signups') { try { return json(signups_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 가입 신청 승인(관리자)
   if (body.action === 'accounts') { try { return json(accounts_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 직원 계정(접속 코드)
   if (body.action === 'notice') { try { return json(notice_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 원내 공지
@@ -1126,7 +1127,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-04.7'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-04.8'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls']; // hospital = 아르스킨 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
@@ -1774,6 +1775,7 @@ var SIGNUP_TEAMS = ['상담', '코디', '간호', '피부', '마케팅', '기타
 function gauth_(b) {
   if (b.op === 'config') return { clientId: gClientId_(), teams: SIGNUP_TEAMS };
   var g = gVerify_(b.idToken), acc = gAccounts_()[g.email];
+  if (gBlocked_().indexOf(g.email) >= 0) return { status: 'blocked' }; // 퇴사 처리된 구글 계정
   if (acc && memberFor_(acc.code)) return { status: 'ok', code: acc.code, name: acc.name };
   var mine = signupRows_().filter(function (x) { return x.email === g.email; }).pop();
   if (b.op === 'signup') {
@@ -1824,4 +1826,33 @@ function myAlias_(me, alias, audit) {
   var staff = staffList_(), hit = staff.filter(function (y) { return y.name === me; })[0];
   if (hit) hit.alias = alias; else staff.push({ name: me, team: isMarketer_(me) ? '마케팅' : '', color: '', alias: alias, hired: '', birth: '' });
   staffSave_(staff); return staffList_();
+}
+
+/* ---------- 퇴사 처리: 접속 코드 전부 삭제 + 구글 계정 차단 + 연월차 명단에서 빼기. 미스타전·원장님·차가영 실장·장혜린 팀장 ---------- */
+var OFFBOARDERS = [ADMIN, DIRECTOR, '차가영', '장혜린'];
+function gBlocked_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('GBLOCKED') || '[]'); } catch (e) { return []; } }
+function offboard_(b, me, audit) {
+  if (OFFBOARDERS.indexOf(me) < 0) throw new Error('퇴사 처리 권한이 없습니다');
+  var P = PropertiesService.getScriptProperties(), op = b.op || 'list', map = {}; try { map = JSON.parse(P.getProperty('ACCESS_CODES') || '{}'); } catch (e) {}
+  var ga = gAccounts_(), staff = staffList_();
+  var view = function () {
+    var names = {}; Object.keys(map).forEach(function (c) { names[String(map[c])] = 1; });
+    return { members: Object.keys(names).filter(function (n) { return n !== ADMIN && n !== DIRECTOR; }).map(function (n) { var st = staff.filter(function (y) { return y.name === n; })[0] || {}; return { name: n, alias: st.alias || '', team: st.team || (isMarketer_(n) ? '마케팅' : ''), emails: Object.keys(ga).filter(function (e) { return ga[e].name === n; }) }; }),
+      blocked: gBlocked_(), can: true };
+  };
+  if (op === 'list') return view();
+  if (audit) throw new Error('검수용 코드는 읽기 전용입니다');
+  var name = String(b.name || '');
+  if (op === 'unblock') { P.setProperty('GBLOCKED', JSON.stringify(gBlocked_().filter(function (e) { return e !== String(b.email || ''); }))); return view(); }
+  if (op !== 'remove') throw new Error('알 수 없는 요청');
+  if (!name || name === ADMIN || name === DIRECTOR || name === me) throw new Error('이 계정은 퇴사 처리할 수 없어요');
+  var lk = LockService.getScriptLock(); lk.waitLock(10000);
+  try {
+    Object.keys(map).forEach(function (c) { if (String(map[c]) === name) delete map[c]; }); P.setProperty('ACCESS_CODES', JSON.stringify(map));
+    var bl = gBlocked_(); Object.keys(ga).forEach(function (e) { if (ga[e].name === name) { if (bl.indexOf(e) < 0) bl.push(e); delete ga[e]; } });
+    P.setProperty('GACCOUNTS', JSON.stringify(ga)); P.setProperty('GBLOCKED', JSON.stringify(bl));
+    var all = permsAll_(); delete all[name]; P.setProperty('PERMS', JSON.stringify(all));
+  } finally { lk.releaseLock(); }
+  if (b.dropStaff !== false) { staff = staff.filter(function (y) { return y.name !== name; }); staffSave_(staff); } // 연월차 명단에서도 빼기(지난 연월차 기록은 남음)
+  return view();
 }
