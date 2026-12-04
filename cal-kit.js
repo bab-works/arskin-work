@@ -49,12 +49,35 @@
       const n = e.target.closest('[data-ck-nav]'); if (n) return h.onNav?.(+n.dataset.ckNav);
       const b = e.target.closest('[data-ck-bar]'); if (b) return h.onBar?.(b.dataset.ckBar, b);
       const it = e.target.closest('[data-ck-id]'); if (it && h.onItem) return h.onItem(it.dataset.ckId, it);
+      const ad = e.target.closest('[data-ck-add]'); if (ad) return h.onAdd?.(ad.dataset.ckAdd, ad);
       const m = e.target.closest('[data-ck-more]'); if (m) return (h.onMore || h.onDay)?.(m.dataset.ckMore, m);
       const d = e.target.closest('[data-ck-date]'); if (d && h.onDay) return h.onDay(d.dataset.ckDate, d);
     };
   }
+
+  // 모바일 주간: 맨 위 7일(또는 5일) 띠 — 요일·날짜(오늘 빨간 원, 고른 날 검은 원)·일정 점 최대 3개. 좌우로 밀면 onSwipe(±1)
+  function strip({ start, n = 7, sel = '', holidays = {}, dots = () => [] }) {
+    const t = today(); sel = sel || t;
+    return `<div class="ck-strip" style="--n:${n}" role="tablist" aria-label="이번 주">${Array.from({ length: n }, (_, i) => { const d = shift(start, i), w = new Date(d + 'T00:00:00').getDay(), c = (dots(d) || []).slice(0, 3);
+      return `<button type="button" role="tab" class="ck-sd${d === t ? ' today' : ''}${d === sel ? ' sel' : ''}${holName(holidays[d]) || w === 0 ? ' sun' : w === 6 ? ' sat' : ''}" data-ck-strip="${d}" aria-selected="${d === sel}" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${WD[w]}요일${c.length ? ', 일정 있음' : ''}"><small>${WD[w]}</small><b>${+d.slice(8)}</b><span>${c.map(x => `<i style="background:${esc(x)}"></i>`).join('')}</span></button>`; }).join('')}</div>`;
+  }
+  // 모바일 주간 목록: 날짜 머리 한 줄 + ● 시간 제목 줄, 빈 날은 "일정 없음" 한 줄. items(d) → [{id,text,time,sub,color,half,done}]
+  function agenda({ start, n = 7, holidays = {}, items = () => [], add = false }) {
+    const t = today();
+    return `<div class="ck-ag">${Array.from({ length: n }, (_, i) => { const d = shift(start, i), w = new Date(d + 'T00:00:00').getDay(), hol = holName(holidays[d]), list = items(d) || [];
+      return `<section class="ck-agd${d === t ? ' today' : ''}${hol || w === 0 ? ' sun' : w === 6 ? ' sat' : ''}${list.length ? '' : ' empty'}" data-ck-date="${d}"><div class="ck-agh"><b>${+d.slice(8)}</b><span>${WD[w]}요일${hol ? ` · <em>${esc(hol)}</em>` : ''}</span>${add ? `<button type="button" class="ck-agadd" data-ck-add="${d}" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 추가">+ 추가</button>` : ''}</div>`
+        + (list.length ? list.map(it => `<button type="button" class="ck-row${it.half ? ' half' : ''}${it.done ? ' done' : ''}" ${it.id != null ? `data-ck-id="${esc(it.id)}"` : ''} style="--c:${esc(it.color || '#8e8e93')}" title="${esc(it.title || it.text)}"><i></i><small>${esc(it.time || '')}</small><span>${esc(it.text)}</span>${it.sub ? `<em>${esc(it.sub)}</em>` : ''}</button>`).join('') : '<p class="ck-agnone">일정 없음</p>') + '</section>'; }).join('')}</div>`;
+  }
+  // 띠 연결: 날짜 누르면 onPick(d), 좌우 스와이프 onSwipe(±1)
+  function bindStrip(el, { onPick, onSwipe }) {
+    el.addEventListener('click', e => { const b = e.target.closest('[data-ck-strip]'); if (!b) return; el.querySelectorAll('.ck-sd.sel').forEach(x => { x.classList.remove('sel'); x.setAttribute('aria-selected', 'false'); }); b.classList.add('sel'); b.setAttribute('aria-selected', 'true'); onPick?.(b.dataset.ckStrip); });
+    let x0 = null, y0 = 0;
+    el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe?.(dx < 0 ? 1 : -1); }, { passive: true });
+  }
+  const narrow = () => matchMedia('(max-width:600px)').matches;
   // 선택 표시만 바꾸기(다시 그리지 않음)
   function select(host, d) { host.querySelectorAll('.ck-day.sel').forEach(x => x.classList.remove('sel')); host.querySelector(`.ck-day[data-ck-date="${d}"]`)?.classList.add('sel'); }
   const navMonth = (month, n) => n ? iso(new Date(+month.slice(0, 4), +month.slice(5, 7) - 1 + n, 1)).slice(0, 7) : today().slice(0, 7);
-  window.CalKit = { head, grid, bind, select, navMonth, today, shift, sun, WD };
+  window.CalKit = { head, grid, bind, select, navMonth, today, shift, sun, WD, strip, agenda, bindStrip, narrow };
 })();
