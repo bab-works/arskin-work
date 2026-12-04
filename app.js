@@ -1198,6 +1198,20 @@
     paint();
   }
   /* ---------- timeline ---------- */
+  // 일정 알림 끄고 켜기: 접속한 사람(state.dir.me)별 설정. 계정 설정 동기화로 다른 기기에도 따라감, 다른 사람에겐 영향 없음
+  const muteKey = k => `${k}@${state.dir.me || state.person || ''}`;
+  const tlMuteAll = () => { try { return localStorage[muteKey('tlMuteAll')] === '1'; } catch { return false; } };
+  const tlMuted = () => { try { return new Set(JSON.parse(localStorage[muteKey('tlMute')] || '[]')); } catch { return new Set(); } };
+  const remOff = id => tlMuteAll() || tlMuted().has(String(id));
+  const BELL = (off, sz = 14) => `<svg viewBox="0 0 20 20" width="${sz}" height="${sz}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5c0 3.5-1.5 5-2 5.5h13c-.5-.5-2-2-2-5.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.3 15.5a1.8 1.8 0 0 0 3.4 0"/>${off ? '<path d="M3 3l14 14"/>' : ''}</svg>`;
+  function setTlMute(id, off) { const m = tlMuted(); off ? m.add(String(id)) : m.delete(String(id)); try { localStorage[muteKey('tlMute')] = JSON.stringify([...m].slice(-400)); } catch {} }
+  function bellFor(b, r, label) { // 블록 오른쪽 위 작은 종: 이 블록 알림만 끄고 켬
+    const off = tlMuted().has(String(r.id)), all = tlMuteAll(), t = el(`<button type="button" class="tl-bell${off ? ' off' : ''}" aria-pressed="${!off}" aria-label="${esc(label)} 알림 ${off ? '켜기' : '끄기'}" title="${all ? '전체 알림이 꺼져 있어요' : off ? '이 일정 알림 켜기' : '이 일정 알림 끄기'}">${BELL(off || all, 12)}</button>`);
+    if (all) t.classList.add('all-off');
+    t.onpointerdown = e => e.stopPropagation();
+    t.onclick = e => { e.stopPropagation(); if (tlMuteAll()) return toast('전체 알림이 꺼져 있어요. 오른쪽 위에서 먼저 켜 주세요'); setTlMute(r.id, !off); toast(off ? `「${label}」 알림을 켰어요` : `「${label}」 알림을 껐어요`); renderTimeline(); };
+    b.append(t); if (off || all) b.classList.add('tl-muted');
+  }
   const PX = 48; // 1시간 높이
   const STEP = 30; // 타임라인 기본 단위(분)
   const TL_COLORS = { blue: ['#e8f3ff', '#1b64da'], green: ['#e6f6ee', '#0a7a4a'], orange: ['#fff3e6', '#b35300'], purple: ['#f0ebff', '#5b3cc4'], pink: ['#ffeef6', '#b0236a'], grey: ['#f2f4f6', '#4e5968'] };
@@ -1225,7 +1239,8 @@
   setInterval(() => moveNow(), 30000);
   function renderTimeline() {
     const box = $('timeline'); box.innerHTML = '';
-    box.append(el(`<div class="tl-head"><span>타임라인 <small>${esc(state.sel.slice(5))}</small></span><button id="tlAdd" class="more">+ 블록</button></div>`));
+    box.append(el(`<div class="tl-head"><span>타임라인 <small>${esc(state.sel.slice(5))}</small></span><span class="tl-acts"><button type="button" id="tlMuteAll" class="tl-allbell${tlMuteAll() ? ' off' : ''}" aria-pressed="${!tlMuteAll()}" title="이 타임라인의 일정 알림(아침 요약·30분 전) 전체 켜기/끄기 · 나에게만 적용">${BELL(tlMuteAll(), 15)}<span>알림 ${tlMuteAll() ? '꺼짐' : '켜짐'}</span></button><button id="tlAdd" class="more">+ 블록</button></span></div>`));
+    $('tlMuteAll').onclick = () => { const off = !tlMuteAll(); try { localStorage[muteKey('tlMuteAll')] = off ? '1' : '0'; } catch {} toast(off ? '타임라인 일정 알림을 모두 껐어요 (나에게만)' : '타임라인 일정 알림을 다시 켰어요'); renderTimeline(); };
     { const evs = [...(isDirector() ? state.teamTL || [] : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && r.end), ...rowsFor(state.sel, '타임라인')]
         .flatMap(r => [toMin(r.start), toMin(r.end)]).filter(m => isFinite(m));
       H0 = Math.max(0, Math.min(C.TIMELINE[0], ...evs.map(m => Math.floor(m / 60)))); H1 = Math.min(24, Math.max(21, ...evs.map(m => Math.floor(m / 60) + 1))); }
@@ -1244,12 +1259,12 @@
     (isDirector() ? state.teamTL : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && r.end).forEach(r => {
       const b = el(`<div class="tl-block tl-shared${isDone(r) ? ' done' : ''}" title="공통 일정 ${esc(r.start)}~${esc(r.end)}"><span class="tl-t">${esc(r.text)}</span><small>공통 · ${esc(r.start)}~${esc(r.end)}</small></div>`);
       { const ec = TL_COLORS[evColor(r)]; if (ec) Object.assign(b.style, { background: ec[0], color: ec[1], borderLeftColor: ec[1] }); } // 캘린더에서 고른 색 그대로
-      place(b, r.start, r.end); b.onclick = () => isDirector() || readOnly() ? bigPeek(`공통 · ${r.start}~${r.end}`, r.text) : openEditor(r, b); grid.append(b);
+      bellFor(b, r, r.text); place(b, r.start, r.end); b.onclick = () => isDirector() || readOnly() ? bigPeek(`공통 · ${r.start}~${r.end}`, r.text) : openEditor(r, b); grid.append(b);
     });
     rowsFor(state.sel, '타임라인').forEach(r => {
       const c = TL_COLORS[String(r.col).replace('c:', '')], b = el(`<div class="tl-block" title="${esc(r.start)}~${esc(r.end)} ${esc(r.text)}"><span class="tl-t">${esc(r.text)}</span><small>${esc(r.start)}~${esc(r.end)}</small></div>`);
       if (c) Object.assign(b.style, { background: c[0], color: c[1], borderLeft: `3px solid ${c[1]}` });
-      place(b, r.start, r.end); b._r = r;
+      place(b, r.start, r.end); b._r = r; if (!readOnly()) bellFor(b, r, r.text);
       if (!readOnly()) { b.onpointerdown = e => startMove(e, r, b, grid); b.onclick = () => { if (!b.moved) openEditor(r, b); }; }
       grid.append(b);
     });
@@ -2449,7 +2464,7 @@
       const dir = me === DIRECTOR_WHO, [mine, sh] = await Promise.all([api.get({ who: me, from: d, to: d }), dir ? Promise.resolve({ rows: [] }) : api.get({ who: SHARED, from: d, to: d })]);
       const evs = [...(mine.rows || []).filter(r => r.date === d && (r.section === '타임라인' || r.section === '원장님일정') && r.start),
         ...(sh.rows || []).filter(r => r.date === d && r.section === '일정' && r.start && (!r.col || r.col === '공용' || r.col === me))]
-        .filter(r => isFinite(toMin(r.start)) && !isDone(r)).map(r => ({ k: r.id, start: r.start, end: r.end, text: String(r.text).replace(/\s*\n\s*/g, ' / ') }));
+        .filter(r => isFinite(toMin(r.start)) && !isDone(r) && !remOff(r.id)).map(r => ({ k: r.id, start: r.start, end: r.end, text: String(r.text).replace(/\s*\n\s*/g, ' / ') }));
       const seenT = new Set(); REM.evs = evs.filter(e => { const t = e.start + e.text.replace(/\s/g, ''); if (seenT.has(t)) return false; seenT.add(t); return true; }).sort((a, b) => toMin(a.start) - toMin(b.start)); REM.day = d;
       // 아침 한 번: 오늘 일정 요약(체험단·리얼모델 강조)
       const k0 = new Date(Date.now() + 9 * 36e5), now0 = k0.getUTCHours() * 60 + k0.getUTCMinutes(), up = REM.evs.filter(e => toMin(e.end || e.start) > now0);
@@ -2463,7 +2478,7 @@
   function checkRem() {
     if (REM.day !== todayKst()) return;
     const k = new Date(Date.now() + 9 * 36e5), now = k.getUTCHours() * 60 + k.getUTCMinutes(), seen = remSeen();
-    REM.evs.forEach(e => { const left = toMin(e.start) - now; if (left > 30 || left < 0 || seen[REM.day + '|' + e.k + e.start]) return; remMark(e.k + e.start);
+    REM.evs.forEach(e => { if (remOff(e.k)) return; const left = toMin(e.start) - now; if (left > 30 || left < 0 || seen[REM.day + '|' + e.k + e.start]) return; remMark(e.k + e.start);
       const msg = left >= 29 ? '30분 전입니다' : left > 0 ? `${left}분 전입니다` : '지금 시작합니다';
       alertCard(`「${e.text}」 ${msg}`, [{ time: e.start + (e.end ? '~' + e.end : ''), text: e.text }]); pcNotify(`${e.start} ${e.text} · ${msg}`, 'rem-' + e.k); });
   }
