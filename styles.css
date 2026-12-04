@@ -2275,3 +2275,8 @@ dialog{overscroll-behavior:contain}
   :where(button:not(:disabled),.cl-card,.tc-card,.acct-row,.org-p,.dir-item,.nav button,.row .tx){transition:none}
   :where(button:not(:disabled),.cl-card,.tc-card,.acct-row,.org-p,.dir-item,.nav button,.row .tx):active{transform:none}
 }
+
+.org-perm{border:0;padding:0;margin:4px 0 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}.org-perm legend{font-size:13px;color:var(--text-2);margin-bottom:6px;padding:0}
+.org-dlg .org-perm label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);margin:0}.org-dlg .org-perm label input{display:inline;width:auto;min-height:0;margin:0}
+.org-dlg{max-height:calc(100vh - 32px);overflow:auto}.org-pick .op-q{width:100%;min-height:44px;border:none;border-radius:var(--r-sm);background:var(--grey100);padding:0 12px;font:inherit;margin-bottom:10px}
+.op-list{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;margin-bottom:12px}.op-list .org-p{background:var(--grey50)}.op-list .org-p[hidden]{display:none}

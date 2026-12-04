@@ -1988,13 +1988,25 @@
     box.innerHTML = `<div class="org-top"><span class="org-root">원장님</span></div><div class="org-grid">${groups.map(([t, m]) => `<section class="org-team"><h4>${t} <small>${m.length}</small></h4><div class="org-list">${m.map(chip).join('') || '<p class="muted">아직 없어요</p>'}</div></section>`).join('')}</div>`;
     box.onclick = e => { const b = e.target.closest('[data-n]'); if (b) orgEdit(ppl.find(p => p.name === b.dataset.n)); };
   }
+  // 직원 관리: 사람을 골라 로그인 정보 외 전부(본명·별칭·부서·직책·입사일·생일·메뉴 권한) 수정
+  function staffPicker() {
+    const ppl = staffAll().map(p => ({ ...p, ...((state.staff || []).find(x => x.name === p.name) || {}), label: p.label }));
+    const d = el(`<dialog class="code-dlg org-dlg org-pick" aria-labelledby="opT"><form method="dialog"><h2 id="opT">직원 정보 · 권한 수정</h2><p>고칠 사람을 고르세요. 접속 코드 같은 로그인 정보는 설정 → 직원 계정에서 바꿔요.</p>
+      <input type="search" class="op-q" placeholder="이름 검색" aria-label="이름 검색"><div class="op-list">${ppl.map(p => `<button type="button" class="org-p" data-n="${esc(p.name)}" style="--pc:${esc(p.color || '#8b95a1')}"><i class="lv-dot"></i><b>${esc(p.name)}</b>${p.pos ? `<em>${esc(p.pos)}</em>` : '<em class="none">직책 없음</em>'}<small>${[p.team || '부서 미지정', p.alias && p.alias !== p.name ? p.alias : ''].filter(Boolean).map(esc).join(' · ')}</small></button>`).join('')}</div>
+      <div class="tr-acts"><button type="button" class="al-x">닫기</button></div></form></dialog>`);
+    document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('.al-x').onclick = () => d.close();
+    d.querySelector('.op-q').oninput = e => { const q = e.target.value.trim(); d.querySelectorAll('.op-list [data-n]').forEach(b => { b.hidden = !!q && !b.textContent.includes(q); }); };
+    d.querySelector('.op-list').onclick = e => { const b = e.target.closest('[data-n]'); if (b) { d.close(); orgEdit(ppl.find(p => p.name === b.dataset.n)); } };
+  }
   function orgEdit(p) {
+    const canPerm = state.admin && (state.members || []).includes(p.name); // 메뉴 권한은 접속 계정이 있는 사람만
     const d = el(`<dialog class="code-dlg org-dlg" aria-labelledby="orgT"><form method="dialog"><h2 id="orgT">${esc(p.name)}</h2><p>조직도와 연월차 명단에 함께 반영돼요.</p>
       <label>본명<input name="name" maxlength="20" value="${esc(p.name)}" required></label>
       <label>별칭<input name="alias" maxlength="20" value="${esc(p.alias || '')}" placeholder="비우면 본명으로 보여요"></label>
       <label>부서${deptSel(p.team || '')}</label>
       <label>직책<input name="pos" maxlength="20" value="${esc(p.pos || '')}" list="orgPos" placeholder="예: 팀장"><datalist id="orgPos">${POSITIONS.map(x => `<option value="${x}">`).join('')}</datalist></label>
       <div class="org-two"><label>입사일<input type="date" name="hired" value="${esc(p.hired || '')}"></label><label>생일<input type="date" name="birth" value="${esc(p.birth || '')}"></label></div>
+      ${canPerm ? `<fieldset class="org-perm"><legend>볼 수 있는 메뉴</legend>${PERMS.map(([k, l]) => `<label><input type="checkbox" data-k="${k}"${(state.perms[p.name] || []).includes(k) ? '' : ' checked'}> ${l.replace('└ ', '')}</label>`).join('')}</fieldset>` : ''}
       <div class="tr-acts"><button type="button" class="al-x">취소</button><button class="primary">저장</button></div></form></dialog>`);
     if (!p.team) d.querySelector('select[name=team]').insertAdjacentHTML('afterbegin', '<option value="" selected>미지정</option>');
     document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('.al-x').onclick = () => d.close();
@@ -2002,7 +2014,10 @@
       const v = { name: f.name.value.trim(), alias: f.alias.value.trim(), team: f.team.value, pos: f.pos.value.trim(), hired: f.hired.value, birth: f.birth.value };
       const list = (state.staff || []).map(x => ({ ...x })), i = list.findIndex(x => x.name === p.name);
       if (i >= 0) Object.assign(list[i], v, { was: p.name }); else list.push({ ...v, color: p.color || '', was: p.name });
-      try { state.staff = (await api.post({ action: 'staffSave', staff: list })).staff || []; toast('조직도를 저장했어요'); d.close(); paintOrg(); } catch (err) { toast(err.message); b.disabled = false; }
+      try { state.staff = (await api.post({ action: 'staffSave', staff: list })).staff || [];
+        if (canPerm) { const deny = [...d.querySelectorAll('.org-perm input:not(:checked)')].map(i => i.dataset.k), cur = state.perms[p.name] || [];
+          if (deny.join() !== PERMS.map(x => x[0]).filter(k => cur.includes(k)).join()) state.perms = (await api.post({ action: 'permsSave', perms: { ...state.perms, [p.name]: deny } })).perms || state.perms; }
+        toast('직원 정보를 저장했어요'); d.close(); paintOrg(); if (state.view === 'settings') renderSettings(); } catch (err) { toast(err.message); b.disabled = false; }
     };
   }
   function openHolidays() {
@@ -2499,10 +2514,10 @@
         ${team('고객케어팀', [['calls', '광고 콜 DB'], ['trial', '체험단'], ['', '예약 현황', true]])}
         ${team('간호·피부팀', [['stock', '재고 관리 · 부족 알림']])}
         ${team('공용', [['notice', '원내 공지'], ['hospital', '연월차 캘린더'], ['offsheet', '오프표 · 연차'], ['overtime', '오버타임']])}
-        ${state.offboard ? '<section class="home-card cl-team cl-staff"><h2>직원 관리</h2><nav class="home-links cl-links"><button type="button" class="cl-off"><span>퇴사 처리 · 로그인 차단</span><i aria-hidden="true">›</i></button></nav></section>' : ''}
+        ${state.offboard ? '<section class="home-card cl-team cl-staff"><h2>직원 관리</h2><nav class="home-links cl-links"><button type="button" class="cl-edit"><span>직원 정보 · 권한 수정</span><i aria-hidden="true">›</i></button><button type="button" class="cl-off"><span>퇴사 처리 · 로그인 차단</span><i aria-hidden="true">›</i></button></nav></section>' : ''}
       </div>`;
     box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => b.dataset.go === 'sheet' ? openDirSheet() : setView(b.dataset.go)); applyPerms();
-    box.querySelectorAll('.cl-team').forEach(c => { c.hidden = !c.querySelector('.cl-links > :not(.perm-off)'); }); box.querySelector('.cl-off')?.addEventListener('click', offboardPanel); // 열 수 있는 메뉴가 없는 팀 카드는 숨김
+    box.querySelectorAll('.cl-team').forEach(c => { c.hidden = !c.querySelector('.cl-links > :not(.perm-off)'); }); box.querySelector('.cl-off')?.addEventListener('click', offboardPanel); box.querySelector('.cl-edit')?.addEventListener('click', staffPicker); // 열 수 있는 메뉴가 없는 팀 카드는 숨김
     const missing = (can('trial') && !state.trialEv) || (!state.notices && !renderClinic.ntFail); // 아직 못 받은 값이 있으면 60초 쿨다운 대신 바로 다시 불러온다
     if (renderClinic.busy || (!missing && Date.now() - (renderClinic.at || 0) < 6e4)) return; renderClinic.busy = true; renderClinic.at = Date.now();
     const jobs = [api.post({ action: 'notice', op: 'list' }).then(j => { state.notices = j; }).catch(() => { renderClinic.ntFail = true; })]; if (can('stock')) window.StockHub?.refresh();
