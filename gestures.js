@@ -26,8 +26,8 @@
 
   // 손가락을 따라 서랍이 움직임: 닫혀 있을 땐 왼쪽 가장자리(28px)에서 오른쪽으로, 열려 있을 땐 어디서든 왼쪽으로
   let sw = null; // { x0, y0, open, lock: null|'x'|'y', dx }
-  const paint = p => { side.style.transform = `translateX(${(p - 1) * 104}%)`; dim.style.opacity = p; };
-  const clear = () => { side.style.transform = ''; dim.style.opacity = ''; root.classList.remove('drawer-drag'); };
+  const paint = p => { side.style.transform = `translateX(${(p - 1) * 104}%)`; side.style.setProperty('--dimA', (p * .38).toFixed(3)); };
+  const clear = () => { side.style.transform = ''; side.style.removeProperty('--dimA'); root.classList.remove('drawer-drag'); };
   document.addEventListener('touchstart', e => {
     sw = null; if (!mobile() || e.touches.length !== 1 || document.querySelector('dialog[open],.slide-panel')) return;
     const t = e.touches[0], open = isOpen();

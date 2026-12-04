@@ -2194,11 +2194,12 @@ html.booting .nav>button[data-view] *{visibility:hidden}
   /* 서랍이 열리면 위·아래 떠 있는 버튼은 비켜 줌(겹쳐 보이던 문제) */
   html:is(.drawer-open,.drawer-peek) :is(.menu-btn,.bell.floating){opacity:0;pointer-events:none}
   html:is(.drawer-open,.drawer-peek) .bottomnav{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
-  .sidebar{border-radius:0 20px 20px 0;box-shadow:none;padding-top:calc(16px + env(safe-area-inset-top))}
-  html.drawer-open .sidebar{box-shadow:12px 0 40px rgba(0,27,55,.18)}
-  .drawer-dim{z-index:39;background:rgba(0,12,30,.38)}
-  html.drawer-peek .sidebar{visibility:visible;box-shadow:12px 0 40px rgba(0,27,55,.18)}
-  html.drawer-drag :is(.sidebar,.drawer-dim){transition:none!important}
+  /* 어두운 배경은 사이드바 그림자로 칠함: 화면 맨 위에 붙은 회색 고정 레이어가 없어야 사파리가 상태바를 회색으로 물들이지 않음 */
+  .sidebar{border-radius:0 0 20px 0;padding-top:calc(16px + env(safe-area-inset-top));box-shadow:0 0 0 100vmax rgba(0,12,30,0)}
+  .sidebar:not(:focus-within),.sidebar{transition:transform 340ms var(--ease-out),box-shadow 300ms var(--ease),visibility 0s linear 340ms}
+  html.drawer-open .sidebar,html.drawer-peek .sidebar{visibility:visible;box-shadow:0 0 0 100vmax rgba(0,12,30,var(--dimA,.38)),12px 0 40px rgba(0,27,55,.18);transition:transform 340ms var(--ease-out),box-shadow 300ms var(--ease)}
+  .drawer-dim{z-index:39;background:transparent!important;opacity:1!important}
+  html.drawer-drag .sidebar{transition:none!important}
   html.drawer-peek .drawer-dim{pointer-events:auto}
 }
 html.ptr-pull,html.ptr-pull body{overscroll-behavior-y:none}
