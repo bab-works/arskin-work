@@ -2017,3 +2017,15 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .nte-st{font-weight:600;color:#0a7a4a}.nte-card.soon .nte-st{color:#b35300}.nte-card.end{opacity:.6}.nte-card.end .nte-st{color:var(--text-2)}
 .nte-bar{display:block;height:4px;border-radius:2px;background:var(--grey200,#e5e8eb);overflow:hidden;margin-top:auto}.nte-bar i{display:block;height:100%;background:#0a7a4a;border-radius:2px}
 .nte-empty{font-size:13px;margin:4px 0}.nte-past{margin-top:12px}.nte-past summary{cursor:pointer;font-size:13px;color:var(--text-2);margin-bottom:8px}
+
+/* 아르스킨 전체: 상단 카드도 아래 줄과 같은 폭으로 */
+.clinic .cl-grid:not(.cl-teams){grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:640px){.clinic .cl-grid:not(.cl-teams){grid-template-columns:minmax(0,1fr)}}
+/* 마이페이지 */
+.me-btn.floating{right:68px}.me-btn.on{color:var(--blue)}
+.topbar .actions .me-btn{margin-right:6px}
+.lvm-go{display:flex;align-items:center;gap:10px;width:100%;margin-top:14px;padding:14px 16px;border:0;border-radius:12px;background:var(--bg,rgba(0,0,0,.04));text-align:left;cursor:pointer;color:var(--text)}
+.lvm-go small{color:var(--text-2);font-size:12px}.lvm-go i{margin-left:auto;font-style:normal;color:var(--text-2)}.lvm-go:hover{background:var(--hover,rgba(0,0,0,.07))}
+.mp-role{font-style:normal;font-size:12px;font-weight:600;color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent);padding:2px 8px;border-radius:99px;vertical-align:middle}
+#viewMe .lv-me+.lv-me{margin-top:14px}.mp-nums{grid-template-columns:repeat(3,minmax(0,1fr))}.mp-next{font-size:22px}
+#viewMe .lvm-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:600px){#viewMe .lvm-set{grid-template-columns:repeat(2,minmax(0,1fr))}}#viewMe .lvm-set button{width:auto}

@@ -1515,7 +1515,7 @@
     state.view = v;
     const navV = v === 'daily' && isDirector() ? 'director' : v;
     document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === navV));
-    document.querySelector('.nav-more')?.classList.toggle('active', !['home', 'calendar', 'daily', 'director'].includes(navV)); // 서랍에만 있는 화면이면 「전체」 표시
+    document.querySelector('.nav-more')?.classList.toggle('active', !['clinic', 'calendar', 'daily', 'director'].includes(navV)); // 서랍에만 있는 화면이면 「전체」 표시
     document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', (b.dataset.dir === 'sheet') === (v === 'daily')));
     $('viewDaily').classList.toggle('hidden', v !== 'daily');
     $('viewCalendar').classList.toggle('hidden', v !== 'calendar');
@@ -1523,7 +1523,7 @@
     $('viewDirector').classList.toggle('hidden', v !== 'director');
     $('viewHome').classList.toggle('hidden', v !== 'home'); $('viewClinic').classList.toggle('hidden', v !== 'clinic'); if (v === 'clinic') renderClinic();
     $('viewTeam').classList.toggle('hidden', v !== 'team');
-    $('viewSettings').classList.toggle('hidden', v !== 'settings');
+    $('viewSettings').classList.toggle('hidden', v !== 'settings'); $('viewMe').classList.toggle('hidden', v !== 'me'); if (v === 'me') renderMe();
     $('viewLeaves').classList.toggle('hidden', v !== 'leaves'); $('viewHospital').classList.toggle('hidden', v !== 'hospital'); $('viewNotice').classList.toggle('hidden', v !== 'notice');
     if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') renderHospital(); if (v === 'notice') { $('noticeHub').innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><div class="nt-layout"><div class="nt-main"><section class="lv-panel sharedcal nt-cal" aria-label="공지 기간 캘린더"></section><section class="lv-panel nt-panel" aria-label="원내 공지"></section></div><aside class="lv-panel nt-ev" aria-label="진행 중인 이벤트"></aside></div>`; paintNotices(); loadNotices(); }
     if (v === 'settings') renderSettings();
@@ -1532,7 +1532,7 @@
     document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('active', v === 'team' && b.dataset.team === state.teamPage));
     if (v === 'director') { renderDirector(); loadDirector(); }
     window.document.querySelector('.topbar').classList.toggle('hidden', v !== 'daily');
-    { const bell = $('bellBtn'), act = document.querySelector('.topbar .actions'); if (v === 'daily') { act.append(bell); bell.classList.remove('floating'); } else { document.body.append(bell); bell.classList.add('floating'); } } // 일간보고서는 ☰ 오른쪽, 다른 화면은 오른쪽 위
+    { const bell = $('bellBtn'), act = document.querySelector('.topbar .actions'); const meB = $('meBtn'); if (v === 'daily') { act.append(meB, bell); bell.classList.remove('floating'); meB.classList.remove('floating'); } else { document.body.append(meB, bell); bell.classList.add('floating'); meB.classList.add('floating'); } meB.classList.toggle('on', v === 'me'); } // 일간보고서는 ☰ 오른쪽, 다른 화면은 오른쪽 위
     if (v === 'calendar') window.ContentHub.open();
     if (v === 'revenue') window.RevenueHub.open();
     if (v === 'trial') window.TrialHub.open();
@@ -1542,16 +1542,16 @@
 
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
     if (b.dataset.view === 'memo') return window.MemoHub.toggle(); // 메모는 지금 화면 위에 떠 있는 창
-    if (b.classList.contains('active') && b.dataset.view !== 'home') return setView('home'); // 같은 대메뉴를 다시 누르면 접고 홈으로
+    if (b.classList.contains('active') && b.dataset.view !== 'clinic') return setView('clinic'); // 같은 대메뉴를 다시 누르면 접고 홈으로
     if (b.dataset.view === 'daily' && isDirector()) { leaveDirSheet(); return setView('daily'); } // 사람을 먼저 바꿔야 메뉴 표시가 맞는다
     const mineD = C.PEOPLE.find(p => p.name === state.dir.me && !p.director);
     if (b.dataset.view === 'daily' && mineD && state.person !== mineD.name) { state.person = mineD.name; state.rows = []; state.sel = null; setView('daily'); return load(); } // 일간보고서 = 내 보고서부터
     if (b.dataset.view === 'director') return openDirSheet(); // 숙제 목록 페이지는 숨김(코드는 보관)
     setView(b.dataset.view);
   });
-  $('brandHome').onclick = () => setView('home');
+  $('brandHome').onclick = () => setView('clinic');
   $('navLogout').onclick = logout;
-  $('brandHome').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setView('home'); } };
+  $('brandHome').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setView('clinic'); } };
   document.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { state.teamPage = b.dataset.team; setView('team'); });
   document.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => b.dataset.dir === 'sheet' ? openDirSheet() : setView('director'));
   document.querySelectorAll('[data-pane]').forEach(b => b.onclick = () => {
@@ -1856,7 +1856,9 @@
     document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('perm-off', !can('team:' + b.dataset.team))); navCats();
     const goKey = { sheet: 'director' }; document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('perm-off', !can(goKey[b.dataset.go] || b.dataset.go)));
     if (state.revOnly) { if (state.view !== 'revenue') setView('revenue'); return; } // 매출표 전용 계정
-    if (state.view && state.view !== 'home' && state.view !== 'settings' && !can(state.view === 'daily' && isDirector() ? 'director' : state.view)) setView('home');
+    const mkt = ['calendar', 'daily', 'team'].some(k => can(k)); document.querySelectorAll('[data-view="home"]').forEach(b => b.classList.toggle('perm-off', !mkt)); navCats();
+    if (state.view === 'home' && !mkt) return setView('clinic');
+    if (state.view && !['home', 'clinic', 'settings', 'me'].includes(state.view) && !can(state.view === 'daily' && isDirector() ? 'director' : state.view)) setView('clinic');
   }
   // 직원 계정: 목록 → 누르면 오른쪽 슬라이드 패널에서 접속 코드 만들기·바꾸기·지우기
   async function loadAccounts() { try { state.accounts = (await api.post({ action: 'accounts', op: 'list' })).accounts; } catch (e) { toast(e.message); } paintAccounts(); }
@@ -2189,7 +2191,7 @@
   function renderHome() {
     const box = $('homeHub'), dir = state.dir.tasks, cnt = k => state.dir.ok ? dir.filter(x => x.status === k).length : '<span class="skel skel-num"></span>';
     // 가운데: 파란 자명종 + 초 단위로 흐르는 시계 (마케터는 그 아래 큰 재촉 버튼)
-    box.innerHTML = `<h1 class="sr-only">아르스킨 대시보드</h1>
+    box.innerHTML = `<h1 class="sr-only">마케팅 대시보드</h1>
       <section class="clock-hero" aria-label="현재 시각">
         <svg class="aclock" viewBox="0 0 200 200" aria-hidden="true">
           <circle cx="100" cy="100" r="94" class="ac-face"/><line x1="100" y1="14" x2="100" y2="30" transform="rotate(0 100 100)" class="tk-major"/><line x1="100" y1="17" x2="100" y2="24" transform="rotate(30 100 100)" class="tk"/><line x1="100" y1="17" x2="100" y2="24" transform="rotate(60 100 100)" class="tk"/><line x1="100" y1="14" x2="100" y2="30" transform="rotate(90 100 100)" class="tk-major"/><line x1="100" y1="17" x2="100" y2="24" transform="rotate(120 100 100)" class="tk"/><line x1="100" y1="17" x2="100" y2="24" transform="rotate(150 100 100)" class="tk"/><line x1="100" y1="14" x2="100" y2="30" transform="rotate(180 100 100)" class="tk-major"/><line x1="100" y1="17" x2="100" y2="24" transform="rotate(210 100 100)" class="tk"/><line x1="100" y1="17" x2="100" y2="24" transform="rotate(240 100 100)" class="tk"/><line x1="100" y1="14" x2="100" y2="30" transform="rotate(270 100 100)" class="tk-major"/><line x1="100" y1="17" x2="100" y2="24" transform="rotate(300 100 100)" class="tk"/><line x1="100" y1="17" x2="100" y2="24" transform="rotate(330 100 100)" class="tk"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(6 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(12 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(18 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(24 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(36 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(42 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(48 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(54 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(66 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(72 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(78 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(84 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(96 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(102 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(108 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(114 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(126 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(132 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(138 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(144 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(156 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(162 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(168 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(174 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(186 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(192 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(198 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(204 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(216 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(222 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(228 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(234 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(246 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(252 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(258 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(264 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(276 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(282 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(288 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(294 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(306 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(312 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(318 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(324 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(336 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(342 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(348 100 100)" class="tk-min"/><line x1="100" y1="14" x2="100" y2="17" transform="rotate(354 100 100)" class="tk-min"/>
@@ -2205,7 +2207,7 @@
       <section class="ext-meet" aria-live="polite">${state.ext ? '' : '<p class="ext-none"><span class="skel skel-ext"></span></p>'}</section>
       <div class="home-cards"><div class="home-logo" aria-hidden="true"><span class="deboss"></span></div>
         ${can('director') ? '' : '<!--'}<section class="home-card"><h2>원장님 숙제</h2><dl class="home-nums"><div><dt>대기</dt><dd>${cnt('pending')}</dd></div><div><dt>승인</dt><dd>${cnt('approved')}</dd></div><div><dt>완료</dt><dd>${cnt('done')}</dd></div></dl><button type="button" class="home-go" data-go="sheet">원장님 워크시트 열기</button></section>${can('director') ? '' : '-->'}
-        <section class="home-card"><h2>바로가기</h2><nav class="home-links" aria-label="바로가기"><button type="button" data-go="clinic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9l7-6 7 6v8H3z"/><path d="M8 17v-5h4v5"/></svg><span>아르스킨 전체</span><i aria-hidden="true">›</i></button><button type="button" data-go="daily"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8"/></svg><span>일간보고서</span><i aria-hidden="true">›</i></button><button type="button" data-go="calendar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>콘텐츠 스튜디오</span><i aria-hidden="true">›</i></button><button type="button" data-go="sheet"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="15" rx="2"/><path d="M7 8h6M7 11h6M7 14h3"/></svg><span>원장님 워크시트</span><i aria-hidden="true">›</i></button><button type="button" data-go="team"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="14" cy="9" r="2.5"/><path d="M2 17c0-3 2.5-5 5-5s5 2 5 5M12 16c.3-2 1.6-3.5 3.5-3.5S18 14 18 16"/></svg><span>마케팅 공용</span><i aria-hidden="true">›</i></button><button type="button" data-go="hospital"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>연월차 캘린더</span><i aria-hidden="true">›</i></button><button type="button" data-go="notice"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4l9 4V4z"/><path d="M13 7h1.5a2.5 2.5 0 0 1 0 5H13"/></svg><span>원내 공지</span><i aria-hidden="true">›</i></button><button type="button" data-go="trial"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z"/><path d="M4 8h12M8 8v8"/></svg><span>체험단</span><i aria-hidden="true">›</i></button></nav></section>
+        <section class="home-card"><h2>바로가기</h2><nav class="home-links" aria-label="바로가기"><button type="button" data-go="clinic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9l7-6 7 6v8H3z"/><path d="M8 17v-5h4v5"/></svg><span>아르스킨 대시보드</span><i aria-hidden="true">›</i></button><button type="button" data-go="daily"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8"/></svg><span>일간보고서</span><i aria-hidden="true">›</i></button><button type="button" data-go="calendar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>콘텐츠 스튜디오</span><i aria-hidden="true">›</i></button><button type="button" data-go="sheet"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="15" rx="2"/><path d="M7 8h6M7 11h6M7 14h3"/></svg><span>원장님 워크시트</span><i aria-hidden="true">›</i></button><button type="button" data-go="team"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="14" cy="9" r="2.5"/><path d="M2 17c0-3 2.5-5 5-5s5 2 5 5M12 16c.3-2 1.6-3.5 3.5-3.5S18 14 18 16"/></svg><span>마케팅 공용</span><i aria-hidden="true">›</i></button><button type="button" data-go="hospital"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg><span>연월차 캘린더</span><i aria-hidden="true">›</i></button><button type="button" data-go="notice"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4l9 4V4z"/><path d="M13 7h1.5a2.5 2.5 0 0 1 0 5H13"/></svg><span>원내 공지</span><i aria-hidden="true">›</i></button><button type="button" data-go="trial"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z"/><path d="M4 8h12M8 8v8"/></svg><span>체험단</span><i aria-hidden="true">›</i></button></nav></section>
       </div>`;
     box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => b.dataset.go === 'sheet' ? openDirSheet() : setView(b.dataset.go)); applyPerms(); // 다시 그린 바로가기에도 권한 반영
     box.querySelector('[data-nudge]')?.addEventListener('click', nudgeBoss); box.querySelector('[data-nudge-edit]')?.addEventListener('click', editNudge);
@@ -2223,6 +2225,21 @@
     clearInterval(renderHome.t); tick(); renderHome.t = setInterval(tick, 1000);
     const who = disp(state.dir.me || ''), lo = el(`<div class="home-logout"><span>${who ? `<b>${esc(who)}</b>님 접속 중 <button type="button" class="home-alias" title="화면에 보이는 내 이름(별칭)을 바꿔요">별칭 바꾸기</button><button type="button" class="home-alias home-glink" title="구글 계정으로 로그인할 수 있게 연결해요">구글 연동</button>` : '접속 중'}</span><button type="button" class="home-help">공지 · 사용법 · 건의<i class="help-dot" hidden></i></button><button type="button" class="home-out">로그아웃</button></div>`);
     lo.querySelector('.home-out').onclick = logout; lo.querySelector('.home-alias:not(.home-glink)')?.addEventListener('click', editAlias); lo.querySelector('.home-glink')?.addEventListener('click', () => window.Login?.linkDialog()); lo.querySelector('.home-help').onclick = () => window.HelpHub?.open(); box.append(lo); window.HelpHub?.markDots();
+  }
+  // 마이페이지: 내 정보 · 연월차 요약 · 개인 설정을 한 곳에
+  function renderMe() {
+    const box = $('meHub'), me = state.dir.me || '', p = staffOf(me), st = (state.staff || []).find(x => x.name === me) || {}, today = todayKst(), y = today.slice(0, 4);
+    const w = l => /반차/.test(l.kind || '') ? 0.5 : /연차|월차/.test(l.kind || '') ? 1 : 0, mine = (state.leaves || []).filter(l => l.who === me && l.date.startsWith(y));
+    const used = mine.filter(l => l.date <= today).reduce((a, l) => a + w(l), 0), up = mine.filter(l => l.date > today), on = memoOn();
+    const role = state.offboard ? '관리자' : state.marketer ? '마케팅' : (p.team || st.team || '직원');
+    const set = [['alias', '별칭 바꾸기', '대시보드에 보이는 이름'], ['google', '구글 연동', '구글 계정으로 바로 로그인'], ['bell', '알림 · 업무 요청', '받은 알림 모아 보기'], ['memo', '메모 · 회의록 메뉴', on ? '켜짐 · 누르면 숨겨요' : '꺼짐 · 누르면 보여요'], ['help', '공지 · 사용법 · 건의', '도움말과 건의함'], ['logout', '로그아웃', '이 기기에서 나가기']];
+    box.innerHTML = `<header class="lv-head"><div><h1>마이페이지</h1><p>내 정보와 개인 설정</p></div></header>
+      <section class="lv-panel lv-me" style="--pc:${esc(p.color || '#8b95a1')}"><div class="lvm-top"><i class="lv-dot"></i><div><h2>${esc(p.label || me)}${p.label && p.label !== me ? ` <small>(${esc(me)})</small>` : ''} <em class="mp-role">${esc(role)}</em></h2><p class="muted">${esc(p.team || st.team || '')}${st.hired ? ` · 입사 ${esc(st.hired.replace(/-/g, '. '))}` : ''}</p></div></div>
+        <dl class="lvm-nums mp-nums"><div><dt>${+y}년 사용</dt><dd>${used}<small>일</small></dd></div><div><dt>예정</dt><dd>${up.reduce((a, l) => a + w(l), 0)}<small>일</small></dd></div><div><dt>다음 휴가</dt><dd class="mp-next">${up[0] ? `${+up[0].date.slice(5, 7)}/${+up[0].date.slice(8)} <small>${esc(up[0].kind)}</small>` : '<small>없음</small>'}</dd></div></dl>
+        <button type="button" class="lvm-go" data-go="hospital"><b>연월차 캘린더</b><small>내 연월차 등록 · 잔여 확인</small><i aria-hidden="true">›</i></button></section>
+      <section class="lv-panel lv-me"><h3 class="lvm-h">개인 설정</h3><div class="lvm-set">${set.map(([k, t, d]) => `<button type="button" data-set="${k}"${k === 'memo' ? ` aria-pressed="${on}"` : ''}><b>${t}</b><small>${d}</small></button>`).join('')}</div></section>`;
+    box.querySelector('[data-go]').onclick = () => setView('hospital');
+    box.querySelector('.lvm-set').onclick = e => { const k = e.target.closest('[data-set]')?.dataset.set; if (k === 'alias') editAlias(); if (k === 'google') window.Login?.linkDialog?.(); if (k === 'logout') logout(); if (k === 'help') window.HelpHub?.open(); if (k === 'bell') $('bellBtn').click(); if (k === 'memo') { try { localStorage.memoMenu = memoOn() ? '0' : '1'; } catch {} applyMemo(); renderMe(); } };
   }
   // 내 별칭: 본명(계정 이름)은 그대로, 화면에 보이는 이름만 본인이 바꾼다
   function editAlias() {
@@ -2382,7 +2399,7 @@
     const ev = state.trialEv || [], soon = ev.filter(e => e.date >= today && e.date <= wk).sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1);
     const nts = (state.notices?.notices || []).slice(0, 4), md = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
     const team = (h, items) => `<section class="home-card cl-team"><h2>${h}</h2><nav class="home-links cl-links">${items.map(([go, label, soon]) => soon ? `<span class="cl-soon">${label}<small>준비 중</small></span>` : `<button type="button" data-go="${go}"><span>${label}</span><i aria-hidden="true">›</i></button>`).join('')}</nav></section>`;
-    box.innerHTML = `<header class="lv-head"><div><h1>아르스킨 전체</h1><p>${fmtDate(today)} · 오늘 병원 전체 현황</p></div></header>
+    box.innerHTML = `<header class="lv-head"><div><h1>아르스킨 대시보드</h1><p>${fmtDate(today)} · 오늘 병원 전체 현황</p></div></header>
       <div class="cl-grid">
         <section class="home-card cl-card"><div class="cl-h"><h2>원내 공지</h2><button type="button" class="cl-more" data-go="notice">전체 ›</button></div>
           <ul class="cl-list">${nts.map(x => `<li${x.pin ? ' class="pin"' : ''}>${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><small>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</small></li>`).join('') || (state.notices ? '<li class="muted">아직 공지가 없어요</li>' : SKEL(3, 'li'))}</ul></section>
@@ -2512,8 +2529,8 @@
         <dl class="lvm-nums"><div><dt>잔여</dt><dd class="${b && b.left < 0 ? 'neg' : ''}">${b ? b.left : '—'}<small>일</small></dd></div><div><dt>발생</dt><dd>${b ? b.en.days : '—'}<small>일</small></dd></div><div><dt>사용</dt><dd>${b ? b.used : sum(mine.filter(l => l.date <= today))}<small>일</small></dd></div><div><dt>예정</dt><dd>${up}<small>일</small></dd></div></dl>
         <span class="lv-meter lvm-meter" aria-hidden="true"><i style="width:${b && b.en.days ? Math.min(100, b.used / b.en.days * 100) : 0}%"></i></span>
         ${b ? '' : '<p class="muted lvm-note">입사일이 등록되면 잔여 연차가 계산돼요. 관리자에게 입사일 등록을 요청해 주세요.</p>'}
-        <h3 class="lvm-h">개인 설정</h3><div class="lvm-set"><button type="button" data-set="alias"><b>별칭 바꾸기</b><small>대시보드에 보이는 이름</small></button><button type="button" data-set="google"><b>구글 연동</b><small>구글 계정으로 바로 로그인</small></button><button type="button" data-set="memo" aria-pressed="${on}"><b>메모 · 회의록 메뉴</b><small>${on ? '켜짐 · 누르면 숨겨요' : '꺼짐 · 누르면 보여요'}</small></button><button type="button" data-set="logout"><b>로그아웃</b><small>이 기기에서 나가기</small></button></div></section>`);
-      card.querySelector('.lvm-set').onclick = e => { const k = e.target.closest('[data-set]')?.dataset.set; if (k === 'alias') editAlias(); if (k === 'google') window.Login?.linkDialog?.(); if (k === 'logout') logout(); if (k === 'memo') { try { localStorage.memoMenu = memoOn() ? '0' : '1'; } catch {} applyMemo(); renderHospital(); } };
+        <button type="button" class="lvm-go" data-set="me"><b>개인 설정은 마이페이지에서</b><small>별칭 · 구글 연동 · 알림 · 로그아웃</small><i aria-hidden="true">›</i></button></section>`);
+      card.querySelector('.lvm-go').onclick = () => setView('me');
       box.append(card);
     } else box.append(el(`<ul class="lv-people lv-roster" aria-label="직원별 연차 · 눌러서 캘린더 필터">${ppl.map(p => { const mine = list.filter(l => l.who === p.name), up = sum(mine.filter(l => l.date >= today)), b = balance(p.name), on = state.hospWho === p.name;
       const tip = b ? `발생 ${b.en.days} · 사용 ${b.used} · 예정 ${up} · ${b.en.years ? `근속 ${b.en.years}년` : `입사 ${b.en.months}개월`}` : '입사일을 넣으면 잔여 연차가 계산돼요';
@@ -2695,7 +2712,7 @@
   const reqLabel = n => n === AUTO_FROM ? '자동화' : reqPeople().find(p => p.name === n)?.label || n;
   const ago = s => { const m = Math.round((Date.now() - new Date(s)) / 6e4); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${new Date(s).getMonth() + 1}/${new Date(s).getDate()}`; };
   function paintBell() {
-    const b = $('bellBtn'), n = state.notifs.items.filter(x => !x.read && x.kind !== 'done').length; b.hidden = state.revOnly || !state.dir.me;
+    const b = $('bellBtn'), n = state.notifs.items.filter(x => !x.read && x.kind !== 'done').length; b.hidden = state.revOnly || !state.dir.me; $('meBtn').hidden = b.hidden;
     const c = b.querySelector('.bell-n'); c.hidden = !n; c.textContent = n > 9 ? '9+' : n; b.classList.toggle('has', !!n); b.setAttribute('aria-label', `알림 · 업무 요청${n ? ` (읽지 않은 ${n}개)` : ''}`);
   }
   async function loadNotifs() {
@@ -2721,6 +2738,7 @@
     if (!doneShare() || !state.dir.me || state.person !== state.dir.me) return; // 내 보고서(원장님은 워크시트)의 업무만
     api.post({ action: 'notify', kind: 'done', text: String(r.text || '').slice(0, 200), fromLabel: reqLabel(state.dir.me) }).catch(() => {});
   }
+  $('meBtn').onclick = () => setView('me');
   $('bellBtn').onclick = () => { const open = document.querySelector('.bell-pop'); if (open) { open.remove(); $('bellBtn').setAttribute('aria-expanded', 'false'); } else openBellPop(); };
   function openBellPop() {
     const pop = el('<div class="bell-pop" role="dialog" aria-label="알림 · 업무 요청"></div>'); document.body.append(pop); $('bellBtn').setAttribute('aria-expanded', 'true');
@@ -2829,5 +2847,5 @@
   // 잔디 링크는 사이드바에서 제거됨
 
   load();
-  setView('home');
+  setView('clinic');
 })();
