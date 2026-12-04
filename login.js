@@ -31,6 +31,7 @@
         const j = await post({ action: 'gauth', op: 'login', idToken: token });
         if (j.status === 'ok') { localStorage.accessCode = j.code; location.reload(); return; }
         if (j.status === 'pending') return done('가입 신청이 접수돼 있어요. 관리자가 승인하면 같은 구글 계정으로 다시 로그인해 주세요.');
+        if (j.status === 'blocked') return home('퇴사 처리된 계정이라 로그인할 수 없어요. 관리자에게 문의해 주세요.');
         if (j.status === 'rejected') return home('가입 신청이 승인되지 않았어요. 관리자에게 문의해 주세요.');
         signup(j);
       } catch (e) { home(e.message); }

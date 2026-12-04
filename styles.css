@@ -1917,3 +1917,8 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .lv-num{font-size:13px;color:var(--text-2);white-space:nowrap;min-width:44px;text-align:right}.lv-num strong{font-size:18px;font-weight:700;color:var(--text-1);font-variant-numeric:tabular-nums;margin-right:1px}
 .lv-num.neg strong{color:#c92a2a}
 @media(max-width:700px){.lv-roster{grid-template-columns:1fr;padding:4px}.lv-row{grid-template-columns:auto auto 1fr auto auto;gap:6px;padding:0 6px}.lv-row .lv-meter{display:none}}
+.ob-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ob-list li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--grey50)}
+.ob-list li>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.ob-list b{font-size:15px}.ob-list small{color:var(--text-2);font-weight:500}.ob-list span{font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ob-rm{flex:none;min-height:36px;padding:0 12px;border-radius:8px;background:#ffeeee;color:#d22030;font-size:13px;font-weight:600}.ob-un{flex:none;min-height:36px;padding:0 12px;border-radius:8px;background:var(--grey100);font-size:13px}
+.cl-team[hidden]{display:none!important}
