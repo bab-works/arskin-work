@@ -81,6 +81,7 @@
   }
 
   window.StockHub = {
+    reload: () => load(true),
     open() { host = document.getElementById('stockHub'); paint(); if (!S.d || Date.now() - S.at > 6e4) load(); },
     refresh() { if (!S.d || Date.now() - S.at > 3e5) load(); }, // 홈·사이드바 배지용(서버 5분 캐시)
     short: () => S.d ? shortList() : null, data: () => S.d,
