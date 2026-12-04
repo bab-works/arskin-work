@@ -1407,7 +1407,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['골져스차', '눈밑지수술한사람'];
-var SERVER_VERSION = '2026-12-05.03'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-05.04'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'offsheet']; // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
@@ -2091,7 +2091,7 @@ function gauth_(b) {
   if (b.op === 'signup') {
     if (mine && mine.status === '대기') return { status: 'pending' };
     var name = String(b.name || '').trim().slice(0, 20), phone = String(b.phone || '').replace(/[^\d-]/g, '').slice(0, 20), birth = String(b.birth || ''), hired = String(b.hired || ''), alias = String(b.alias || '').trim().slice(0, 20), team = String(b.team || '');
-    if (!name) throw new Error('본명을 넣어 주세요');
+    name = name.replace(/\s/g, ''); if (!/^[가-힣]{2,10}$/.test(name)) throw new Error('본명을 한글로 넣어 주세요 (예: 홍길동)');
     if (!/^01\d-?\d{3,4}-?\d{4}$/.test(phone)) throw new Error('연락처를 010-0000-0000 형식으로 넣어 주세요');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) throw new Error('생년월일을 골라 주세요');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(hired)) throw new Error('입사일을 골라 주세요');

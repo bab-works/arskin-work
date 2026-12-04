@@ -65,7 +65,7 @@
     };
     const signup = j => {
       body.innerHTML = `<p class="lg-msg">처음 오셨네요. 정보를 적어 신청하면 관리자가 승인해요.</p><p class="muted lg-mail">${esc(j.email)}</p>
-        <form class="lg-form"><label>본명 <small>(별칭은 가입 후 홈에서 직접 정해요)</small><input name="name" required maxlength="20" value="${esc(j.name)}" autocomplete="name" placeholder="예: 홍길동"></label>
+        <form class="lg-form"><label>본명 (한글) <small>(별칭은 가입 후 홈에서 직접 정해요)</small><input name="name" required maxlength="20" value="${/^[가-힣]{2,10}$/.test(String(j.name || '').replace(/\s/g, '')) ? esc(String(j.name).replace(/\s/g, '')) : ''}" pattern="\s*[가-힣]{2,10}\s*" title="한글 본명을 적어 주세요 (예: 홍길동)" autocomplete="off" placeholder="예: 홍길동"></label>
         <label>연락처<input name="phone" required inputmode="tel" placeholder="010-0000-0000" maxlength="13" autocomplete="tel"></label>
         <label>생년월일<input name="birth" type="date" required max="${new Date().toISOString().slice(0, 10)}"></label>
         <label>입사일<input name="hired" type="date" required></label>
