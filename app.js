@@ -1525,7 +1525,7 @@
     $('viewTeam').classList.toggle('hidden', v !== 'team');
     $('viewSettings').classList.toggle('hidden', v !== 'settings');
     $('viewLeaves').classList.toggle('hidden', v !== 'leaves'); $('viewHospital').classList.toggle('hidden', v !== 'hospital'); $('viewNotice').classList.toggle('hidden', v !== 'notice');
-    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') renderHospital(); if (v === 'notice') { $('noticeHub').innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><section class="lv-panel nt-panel" aria-label="원내 공지"></section>`; paintNotices(); loadNotices(); }
+    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') renderHospital(); if (v === 'notice') { $('noticeHub').innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><section class="lv-panel sharedcal nt-cal" aria-label="공지 기간 캘린더"></section><section class="lv-panel nt-panel" aria-label="원내 공지"></section>`; paintNotices(); loadNotices(); }
     if (v === 'settings') renderSettings();
     if (v === 'home') renderHome();
     if (v === 'team') { state.teamPage = state.teamPage || (isBoss() ? 'tags' : 'check'); renderTeam(); if (!isBoss() && can('team:check')) loadTeam(todayKst()).then(renderTeam); }
@@ -2288,22 +2288,51 @@
     }
     flush(); return out.join('').replace(/(<br>)+$/, '');
   }
+  // 공지 기간 캘린더: 일~토 달력 위에 공지 기간을 막대로. 막대를 누르면 그 공지를 펼침
+  function paintNoticeCal(list) {
+    const host = document.querySelector('#noticeHub .nt-cal'); if (!host) return;
+    const today = todayKst(), month = state.ntMonth || today.slice(0, 7), first = month + '-01', start = sunStart(first);
+    const end = iso(new Date(+month.slice(0, 4), +month.slice(5, 7), 0)), weeks = Math.ceil((Math.round((new Date(end) - new Date(start)) / 864e5) + 1) / 7);
+    const cols = ['purple', 'orange', 'blue', 'green', 'pink', 'grey'], ev = list.filter(x => x.from).map((x, i) => ({ x, f: x.from, t: x.to || x.from, c: TL_COLORS[cols[i % cols.length]] }));
+    let rows = '';
+    for (let w = 0; w < weeks; w++) {
+      const ws = shiftDate(start, w * 7), we = shiftDate(ws, 6), lanes = [];
+      const bars = ev.filter(e => e.f <= we && e.t >= ws).sort((a, b) => a.f.localeCompare(b.f) || b.t.localeCompare(a.t)).map(e => {
+        const s = Math.max(0, Math.round((new Date(e.f) - new Date(ws)) / 864e5)), en = Math.min(6, Math.round((new Date(e.t) - new Date(ws)) / 864e5));
+        let l = 0; while ((lanes[l] || []).some(([a, b]) => s <= b && en >= a)) l++; (lanes[l] ||= []).push([s, en]);
+        return `<button type="button" class="ntc-bar${e.f < ws ? ' cont-l' : ''}${e.t > we ? ' cont-r' : ''}" data-nid="${esc(e.x.id)}" style="grid-column:${s + 1}/${en + 2};grid-row:${l + 2};background:${e.c[0]};color:${e.c[1]};--bc:${e.c[1]}" title="${esc(e.x.title)} · ${esc(e.f.slice(5).replace('-', '/'))}~${esc(e.t.slice(5).replace('-', '/'))}">${esc(e.x.title)}</button>`;
+      }).join('');
+      const days = Array.from({ length: 7 }, (_, i) => { const d = shiftDate(ws, i), hol = state.holidays?.[d]; return `<span class="ntc-d${d.slice(0, 7) !== month ? ' out' : ''}${d === today ? ' today' : ''}${i === 0 || hol ? ' sun' : i === 6 ? ' sat' : ''}" style="grid-column:${i + 1}">${+d.slice(8)}${hol ? `<em>${esc(hol.name || hol)}</em>` : ''}</span>`; }).join('');
+      rows += `<div class="ntc-week" style="min-height:${Math.max(88, 34 + lanes.length * 26)}px">${days}${bars}</div>`;
+    }
+    host.innerHTML = `<div class="sc-header"><div><b>이벤트 · 공지 기간</b><small>${+month.slice(0, 4)}년 ${+month.slice(5)}월 · 기간이 있는 공지만 표시</small></div></div>
+      <div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" data-nm="-1" aria-label="이전 달">‹</button><b class="hosp-month">${+month.slice(0, 4)}년 ${+month.slice(5)}월</b><button type="button" class="sc-next" data-nm="1" aria-label="다음 달">›</button><button type="button" class="sc-today" data-nm="0">오늘</button></span></div>
+      <div class="ntc-wds">${['일', '월', '화', '수', '목', '금', '토'].map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div><div class="ntc-grid">${rows}</div>
+      ${state.notices && !ev.length ? '<p class="muted ntc-empty">기간이 들어간 공지가 아직 없어요. 공지를 펼쳐 기간을 넣으면 여기 막대로 보여요.</p>' : ''}`;
+    host.onclick = e => {
+      const m = e.target.closest('[data-nm]'); if (m) { const k = +m.dataset.nm; state.ntMonth = k ? iso(new Date(+month.slice(0, 4), +month.slice(5, 7) - 1 + k, 1)).slice(0, 7) : today.slice(0, 7); return paintNoticeCal(list); }
+      const b = e.target.closest('[data-nid]'); if (b) { const i = (state.notices?.notices || []).findIndex(x => x.id === b.dataset.nid); state.ntOpen.add(b.dataset.nid); if (i >= 5) state.ntAll = true; paintNotices(); document.querySelector(`#noticeHub .nt-title[data-id="${b.dataset.nid}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    };
+  }
   function paintNotices() {
     const box = document.querySelector('#noticeHub .nt-panel'); if (!box) return;
     const n = state.notices || { notices: [], can: false }, open = state.ntOpen || new Set(); state.ntOpen = open;
     box.innerHTML = `<div class="nt-head"><h2>원내 공지 <small>${n.notices.length}</small></h2>${n.can ? '<button type="button" class="nt-write" aria-expanded="false">공지 쓰기</button>' : ''}</div>
-      ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}
-      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || (state.notices ? '<li class="muted nt-empty">아직 공지가 없어요</li>' : SKEL(4, 'li'))}</ul>
+      ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-period">기간 <input type="date" name="from" aria-label="기간 시작"> ~ <input type="date" name="to" aria-label="기간 끝"></label><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}
+      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><span class="nt-period">기간 <input type="date" data-pf="${esc(x.id)}" value="${esc(x.from || '')}" aria-label="기간 시작"> ~ <input type="date" data-pt="${esc(x.id)}" value="${esc(x.to || '')}" aria-label="기간 끝"></span><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || (state.notices ? '<li class="muted nt-empty">아직 공지가 없어요</li>' : SKEL(4, 'li'))}</ul>
       ${n.notices.length > 5 ? `<button type="button" class="nt-more">${state.ntAll ? '접기' : `전체 ${n.notices.length}개 보기`}</button>` : ''}`;
     const f = box.querySelector('.nt-form'), w = box.querySelector('.nt-write');
     if (w) w.onclick = () => { f.hidden = !f.hidden; w.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.title.focus(); };
-    if (f) f.onsubmit = e => { e.preventDefault(); noticeEdit({ op: 'add', title: f.title.value, body: f.body.value, pin: f.pin.checked }); };
+    if (f) f.onsubmit = e => { e.preventDefault(); noticeEdit({ op: 'add', title: f.title.value, body: f.body.value, pin: f.pin.checked, from: f.from.value, to: f.to.value || f.from.value }); };
     box.onclick = e => {
       const t = e.target.closest('.nt-title'); if (t) { open.has(t.dataset.id) ? open.delete(t.dataset.id) : open.add(t.dataset.id); return paintNotices(); }
       const pin = e.target.closest('[data-pin]'); if (pin) { const x = n.notices.find(y => y.id === pin.dataset.pin); return noticeEdit({ op: 'pin', id: x.id, pin: !x.pin }); }
       const del = e.target.closest('[data-del]'); if (del) return ask(n.notices.find(y => y.id === del.dataset.del)?.title || '', { title: '공지를 삭제할까요?', ok: '삭제', danger: true }).then(ok => ok && noticeEdit({ op: 'delete', id: del.dataset.del }));
       if (e.target.closest('.nt-more')) { state.ntAll = !state.ntAll; paintNotices(); }
     };
+    box.onchange = e => { const t = e.target.closest('[data-pf],[data-pt]'); if (!t) return; const id = t.dataset.pf || t.dataset.pt, f = box.querySelector(`[data-pf="${id}"]`).value, to = box.querySelector(`[data-pt="${id}"]`).value;
+      if (f && to && to < f) return toast('끝 날짜가 시작보다 빨라요'); noticeEdit({ op: 'period', id, from: f, to: to || f }); };
+    paintNoticeCal(n.notices);
   }
   // 아르스킨 전체: 오늘 한눈에 (공지 · 오늘 휴무 · 체험단 방문 · 팀별 바로가기). 볼 수 있는 것만
   // 퇴사 처리: 접속 코드 삭제 + 구글 로그인 차단 + 연월차 명단에서 빼기 (미스타전·원장님·차가영 실장·장혜린 팀장)
