@@ -1867,3 +1867,15 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .cd-cols i{display:block;width:100%;max-width:18px;background:var(--blue);border-radius:4px 4px 0 0;min-height:2px}.cd-cols small{font-size:10px;color:var(--text-2)}
 .cd-cols span:hover i{background:#1b64da}
 @media (max-width:900px){.cd-split{grid-template-columns:1fr}.cd-ana{position:static;max-height:none}.cd-kpis{grid-template-columns:repeat(2,1fr)}}
+/* 연월차: 직원별 한 줄 리스트(미니멀) — 이름 · 진행바 · 사용/발생 · 남은 일수 */
+.lv-roster{list-style:none;margin:0 0 12px;padding:6px 8px;background:var(--card);border-radius:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));column-gap:20px;row-gap:0}
+.lv-roster li{border-bottom:1px solid var(--grey100)}
+.lv-row{width:100%;display:grid;grid-template-columns:auto auto 1fr minmax(48px,80px) auto auto;align-items:center;gap:8px;min-height:44px;padding:0 8px;background:none;border-radius:8px;text-align:left;font-size:14px;color:var(--text-1)}
+.lv-row .lv-dot{margin:0}.lv-row b{font-weight:600;white-space:nowrap}.lv-row small{font-size:12px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-row:hover{background:var(--grey50)}.lv-row.on{background:var(--grey100);box-shadow:inset 3px 0 0 var(--pc)}
+.lv-row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.lv-meter{height:4px;border-radius:999px;background:var(--grey100);overflow:hidden}.lv-meter i{display:block;height:100%;background:var(--pc);border-radius:inherit}
+.lv-sub2{font-size:12px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lv-num{font-size:13px;color:var(--text-2);white-space:nowrap;min-width:44px;text-align:right}.lv-num strong{font-size:18px;font-weight:700;color:var(--text-1);font-variant-numeric:tabular-nums;margin-right:1px}
+.lv-num.neg strong{color:#c92a2a}
+@media(max-width:700px){.lv-roster{grid-template-columns:1fr;padding:4px}.lv-row{grid-template-columns:auto auto 1fr auto auto;gap:6px;padding:0 6px}.lv-row .lv-meter{display:none}}
