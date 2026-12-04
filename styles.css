@@ -1990,3 +1990,6 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .ntc-empty{margin:10px 0 0;font-size:13px}
 .nt-period{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}.nt-period input{border:none;border-radius:8px;background:var(--grey50);padding:6px 8px;font:inherit;font-size:13px}
 @media(max-width:600px){.ntc-bar{font-size:11px;padding:0 4px}.ntc-d{padding:0 4px;font-size:12px}.ntc-d em{display:none}}
+/* 아르스킨 전체: 좁은 화면에서 가로로 넘치지 않게 */
+.clinic .cl-grid>*{min-width:0}.cl-list b{flex:1 1 auto;min-width:0}
+@media (max-width:640px){.clinic .cl-grid{grid-template-columns:minmax(0,1fr)}}
