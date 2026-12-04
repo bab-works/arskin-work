@@ -24,10 +24,10 @@ input,textarea{font:inherit;color:inherit}
 
 /* layout */
 .app{display:grid;grid-template-columns:var(--side) 1fr;min-height:100vh}
-.sidebar{background:var(--card);padding:24px 14px;display:flex;flex-direction:column;gap:24px;position:sticky;top:0;height:100vh}
-.brand{font-weight:800;font-size:22px;padding:0 10px;display:flex;flex-direction:column}
+.sidebar{background:var(--card);padding:24px 14px;display:flex;flex-direction:column;gap:24px;position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden}
+.brand{font-weight:800;font-size:22px;padding:0 10px;display:flex;flex-direction:column;flex:none}
 .brand small{font-weight:500;font-size:14px;color:var(--muted)}
-.nav{display:flex;flex-direction:column;gap:2px}
+.nav{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;padding-right:2px}
 .nav>button{text-align:left;background:none;padding:12px 12px;border-radius:var(--r-sm);color:var(--sub)}
 .nav>button:hover{background:var(--grey50)}
 .nav>button.active{background:var(--grey100);color:var(--text)}
@@ -38,7 +38,7 @@ input,textarea{font:inherit;color:inherit}
 .subnav button.active{color:var(--blue-text);background:var(--blue-weak);font-weight:700}
 .subnav small,.people small{font-size:12px;color:var(--muted);font-weight:500}
 .legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted);padding:0 10px}
-.sidefoot{margin-top:auto;font-size:14px;padding:0 10px}
+.sidefoot{margin-top:auto;font-size:14px;padding:0 10px;flex:none}
 .sidefoot a{color:var(--muted);text-decoration:none}
 .main{min-width:0;padding:0 28px 48px}
 .topbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:20px 0 16px;position:sticky;top:0;background:var(--bg);z-index:5}
@@ -1037,16 +1037,18 @@ dialog[open]{animation:popIn 180ms var(--ease)}
 .lv-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pc,var(--blue));margin-right:6px;vertical-align:middle}
 .lv-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .lv-ul{list-style:none;margin:0;padding:0}
-.lv-item{display:grid;grid-template-columns:76px 88px auto 1fr 44px;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--line);font-size:14px}
+.lv-item{display:grid;grid-template-columns:76px 88px auto 1fr 78px;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--line);font-size:14px}
 .lv-item:last-child{border-bottom:0}
 .lv-date{font-weight:600;font-variant-numeric:tabular-nums}.lv-person{white-space:nowrap}
 .lv-kind{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:#fff4e6;color:#b35000;white-space:nowrap}
 .lv-kind.k-1,.lv-kind.k-2{background:#fff9db;color:#8a6100}
 .lv-memo{color:var(--text-2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lv-item .del{width:44px;height:44px;background:none;color:var(--text-2);display:grid;place-items:center;padding:0}
+.lv-item .del{width:44px;height:44px;background:none;color:var(--text-2);display:grid;place-items:center;padding:0;justify-self:end}
 .lv-item .del:hover{color:#c92a2a}
+.lv-src{justify-self:end;min-height:32px;padding:0 9px;border-radius:999px;background:var(--blue-weak);color:var(--blue-text);font-size:12px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:3px}
+.lv-src:hover{background:#d7e8ff}
 .lv-empty{font-size:14px;color:var(--text-2);padding:8px 0}
-@media(max-width:700px){.lv-lists{grid-template-columns:minmax(0,1fr)}.lv-item{grid-template-columns:70px 1fr auto 44px}.lv-memo{display:none}}
+@media(max-width:700px){.lv-lists{grid-template-columns:minmax(0,1fr)}.lv-item{grid-template-columns:70px 1fr auto 66px}.lv-memo{display:none}}
 /* 인쇄: 가상 릴스 행 들여쓰기 원인(빈 손잡이 자리) 제거, 공통 업무 아이콘 크기 통일 */
 html.printing .drag-spacer{display:none}
 html.printing .print-shared .pst svg{width:12px;height:12px}html.printing .print-shared .row{min-height:0;padding:0 2px;gap:4px}
@@ -1292,7 +1294,7 @@ dialog::backdrop{background:rgba(25,31,40,.36);-webkit-backdrop-filter:blur(2px)
   .sidebar{padding:18px 10px;align-items:center;gap:18px}
   .brand{padding:0}.brand small{display:none}
   .brand img.brand-logo{width:48px;height:44px;object-fit:cover;object-position:left center}
-  .nav{align-items:center}
+  .nav{align-items:center;scrollbar-gutter:auto;scrollbar-width:none;padding-right:0}.nav::-webkit-scrollbar{display:none}
   .nav>button{font-size:0;width:52px;height:48px;padding:0;justify-content:center;position:relative;gap:0}
   .nav>button .nav-ic{width:22px;height:22px;opacity:.85}
   .nav>button .nav-badge{position:absolute;top:4px;right:2px;font-size:12px;margin:0}
@@ -2053,14 +2055,16 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .sk-bulk-in{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}.sk-bulk-in input{width:96px;min-height:34px;border:none;border-radius:8px;background:#fff;padding:0 10px;font:inherit}
 .sk-bulk-in button{min-height:34px;padding:0 12px;border-radius:8px;font-size:13px}.sk-bulk-in button:not(.primary){background:var(--grey100)}.sk-bulk-in button:disabled{opacity:.45;cursor:default}
 .sk-table{display:flex;flex-direction:column}
-.sk-row{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px 64px 92px 52px;align-items:center;gap:8px;min-height:42px;padding:0 8px;border-bottom:1px solid var(--line);font-size:14px}
-.sk-table.ed .sk-row{grid-template-columns:24px minmax(0,1fr) 56px 56px 64px 92px 52px}
+.sk-row{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px 64px 96px 56px;align-items:center;gap:12px;min-height:42px;padding:0 8px;border-bottom:1px solid var(--line);font-size:14px}
+.sk-table.ed .sk-row{grid-template-columns:24px minmax(0,1fr) 56px 56px 64px 96px 56px}
 .sk-th{min-height:34px;font-size:12px;font-weight:600;color:var(--text-2)}
 .sk-cat{padding:14px 8px 6px;font-size:12px;font-weight:700;color:var(--text-2)}
 .sk-name{min-width:0}.sk-name b{font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sk-n{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2)}.sk-stock{font-weight:700;color:var(--text-1)}
+.sk-n{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2)}.sk-stock{font-weight:700;color:var(--text-1);padding-right:4px}
+.sk-minc{text-align:center} /* 부족 기준 열: 현재고와 붙지 않게 가운데 정렬 */
+.sk-th-n{text-align:right;padding-right:4px}.sk-th-m{text-align:center}
 .sk-low{background:#fffaf0}.sk-out{background:#fff6f6}.sk-out .sk-stock{color:#d22030}.sk-low .sk-stock{color:#b76e00}
-.sk-min{width:100%;min-height:32px;border:none;border-radius:8px;background:var(--grey50);padding:0 8px;font:inherit;font-size:14px;text-align:right}
+.sk-min{width:100%;min-height:32px;border:none;border-radius:8px;background:var(--grey50);padding:0 8px;font:inherit;font-size:14px;text-align:center}
 .sk-row em{font-style:normal;font-size:12px;font-weight:600;padding:3px 8px;border-radius:99px;white-space:nowrap;justify-self:start}
 .sk-empty{padding:16px 8px}
 @media (max-width:720px){.sk-row{grid-template-columns:minmax(0,1fr) 52px 72px 46px;font-size:13px}.sk-table.ed .sk-row{grid-template-columns:22px minmax(0,1fr) 52px 72px 46px}.sk-row>:nth-last-child(4),.sk-row>:nth-last-child(5){display:none}.sk-bulk-in{margin-left:0}}
@@ -2081,7 +2085,7 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .sk-lognote{margin:-2px 0 10px;font-size:12px}
 .sk-name small{display:block;font-size:11px;color:var(--text-2);margin-top:1px}
 .sk-log{width:100%;min-height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:0 8px;font:inherit;font-size:14px;text-align:right}.sk-log:focus{outline:2px solid var(--blue);border-color:transparent}
-.sk-table.lg .sk-row{grid-template-columns:minmax(0,1fr) 72px 72px 64px 92px 52px}.sk-table.lg.ed .sk-row{grid-template-columns:24px minmax(0,1fr) 72px 72px 64px 92px 52px}
+.sk-table.lg .sk-row{grid-template-columns:minmax(0,1fr) 72px 72px 64px 96px 56px}.sk-table.lg.ed .sk-row{grid-template-columns:24px minmax(0,1fr) 72px 72px 64px 96px 56px}
 @media (max-width:720px){.sk-table.lg .sk-row,.sk-table.lg.ed .sk-row{grid-template-columns:minmax(0,1fr) 58px 58px 44px 46px}.sk-table.lg .sk-row>*{display:initial}.sk-table.lg .sk-row>:nth-last-child(2),.sk-table.lg.ed .sk-row>:nth-last-child(7){display:none}.sk-day{width:100%}.sk-day input{flex:1}}
 /* 오버타임 · 오프표: 원래 엑셀 양식 그대로 */
 .xsheet .lv-head{align-items:flex-end}

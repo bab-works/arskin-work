@@ -1704,9 +1704,9 @@
   // 연월차: 공통 시트 leaves 탭
   const LEAVE_KINDS = ['연차', '오전 반차', '오후 반차'];
   addEventListener('offchange', () => { state.offDirty = true; });
-  async function loadLeaves() { try { state.leaves = (await api.get({ action: 'leaves' })).leaves || []; renderShared(); if (state.view === 'team') renderTeam(); } catch {} }
+  async function loadLeaves() { try { state.leaves = (await api.get({ action: 'leaves' })).leaves || []; normalizeLeaves(); renderShared(); if (state.view === 'team') renderTeam(); } catch {} }
   const offNote = () => ask('오프표에 입력된 연차예요. 바꾸거나 지우려면 오프표에서 고쳐 주세요.', { title: '오프표에서 온 연차', ok: '오프표로 가기' }).then(ok => ok && setView('offsheet'));
-  async function leaveEdit(body) { try { state.leaves = (await api.post(body)).leaves || []; toast(body.action === 'leaveAdd' ? `${body.kind} 등록했습니다` : '취소했습니다'); } catch (e) { toast(e.message); } renderShared(); if (state.view === 'team') renderTeam(); if (state.view === 'hospital') renderHospital(); }
+  async function leaveEdit(body) { try { state.leaves = (await api.post(body)).leaves || []; normalizeLeaves(); toast(body.action === 'leaveAdd' ? `${body.kind} 등록했습니다` : '취소했습니다'); } catch (e) { toast(e.message); } renderShared(); if (state.view === 'team') renderTeam(); if (state.view === 'hospital') renderHospital(); }
   // 주간↔월간: 높이를 이전 값에서 새 값으로 부드럽게 (모션 줄이기면 즉시)
   function switchCalMode(mode) {
     const cal = $('sharedcal'), h0 = cal.offsetHeight;
@@ -1990,7 +1990,7 @@
   function applyBoot(j) {
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
     document.querySelectorAll('[data-team="check"]').forEach(b => { b.hidden = j.me === DIRECTOR_WHO; });
-    state.dir = { tasks: j.tasks || [], me: j.me || '', ok: true }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.inventory = j.inventory || { read: false, edit: false }; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.offboard = !!j.offboard; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); if (can('stock')) window.StockHub?.refresh(); document.querySelector('.gear').hidden = !state.admin; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
+    state.dir = { tasks: j.tasks || [], me: j.me || '', ok: true }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.inventory = j.inventory || { read: false, edit: false }; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.perms = j.perms || {}; state.staff = j.staff || []; normalizeLeaves(); state.marketer = !!j.marketer; state.offboard = !!j.offboard; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); if (can('stock')) window.StockHub?.refresh(); document.querySelector('.gear').hidden = !state.admin; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
   }
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });
@@ -2461,7 +2461,7 @@
     try { paint(await api.post({ action: 'offboard', op: 'list' })); } catch (e) { body.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
   }
   async function renderClinic() {
-    const box = $('clinicHub'), today = todayKst(), wk = shiftDate(today, 6), my = (renderClinic.seq = (renderClinic.seq || 0) + 1);
+    const box = $('clinicHub'), today = todayKst(), wk = shiftDate(today, 6);
     const off = state.leaves.filter(l => l.date === today), ppl = n => staffOf(n);
     const ev = state.trialEv || [], soon = ev.filter(e => e.date >= today && e.date <= wk).sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1);
     const nts = (state.notices?.notices || []).slice(0, 4), md = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
@@ -2474,8 +2474,8 @@
           <ul class="cl-chips">${off.map(l => `<li style="--pc:${esc(ppl(l.who).color)}"><i class="lv-dot"></i>${esc(ppl(l.who).label)} <small>${esc(l.kind)}</small></li>`).join('') || (state.dir.ok ? '<li class="muted">모두 출근해요</li>' : SKEL(2, 'li'))}</ul></section>
         ${can('stock') ? (sk => `<section class="home-card cl-card cl-stock"><div class="cl-h"><h2>재고 부족 <small>${sk ? sk.length + '개' : ''}</small></h2><button type="button" class="cl-more" data-go="stock">재고 ›</button></div>
           <ul class="cl-list">${sk ? sk.slice(0, 5).map(x => `<li><em class="tc-st ${x.stock <= 0 ? 'off' : 'wait'}">${x.stock <= 0 ? '품절' : '부족'}</em><b>${esc(x.name)}</b><small>현재 ${x.stock}${typeof (window.StockHub.data().mins || {})[x.key] === 'number' ? ' / 기준 ' + window.StockHub.data().mins[x.key] : ''}</small></li>`).join('') + (sk.length > 5 ? `<li class="muted">외 ${sk.length - 5}개</li>` : '') || '<li class="muted">부족한 품목이 없어요</li>' : SKEL(3, 'li')}</ul></section>`)(window.StockHub?.short()) : ''}
-        ${can('trial') ? `<section class="home-card cl-card cl-wide"><div class="cl-h"><h2>체험단 방문 · 7일 <small>${soon.length}건</small></h2><button type="button" class="cl-more" data-go="trial">체험단 ›</button></div>
-          <ul class="cl-list cl-trial">${soon.slice(0, 8).map(e => `<li><span class="cl-d${e.date === today ? ' on' : ''}">${e.date === today ? '오늘' : md(e.date)}</span><b>${esc(e.name)}</b><small>${esc([e.time, e.agency, e.proc].filter(Boolean).join(' · '))}</small></li>`).join('') || (state.trialEv ? '<li class="muted">7일 안에 잡힌 방문이 없어요</li>' : SKEL(4, 'li'))}</ul></section>` : ''}
+        ${can('trial') ? `<section class="home-card cl-card${can('stock') ? '' : ' cl-wide'}"><div class="cl-h"><h2>체험단 방문 · 7일 <small>${state.trialEv ? soon.length + '건' : '…'}</small></h2><button type="button" class="cl-more" data-go="trial">체험단 ›</button></div>
+          <ul class="cl-list cl-trial">${soon.slice(0, can('stock') ? 5 : 8).map(e => `<li><span class="cl-d${e.date === today ? ' on' : ''}">${e.date === today ? '오늘' : md(e.date)}</span><b>${esc(e.name)}</b><small>${esc([e.time, e.agency, e.proc].filter(Boolean).join(' · '))}</small></li>`).join('') || (state.trialEv ? '<li class="muted">7일 안에 잡힌 방문이 없어요</li>' : SKEL(4, 'li'))}</ul></section>` : ''}
       </div>
       <div class="cl-grid cl-teams">
         ${team('마케팅팀', [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['sheet', '원장님 워크시트'], ['team', '마케팅 공용']])}
@@ -2486,11 +2486,12 @@
       </div>`;
     box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => b.dataset.go === 'sheet' ? openDirSheet() : setView(b.dataset.go)); applyPerms();
     box.querySelectorAll('.cl-team').forEach(c => { c.hidden = !c.querySelector('.cl-links > :not(.perm-off)'); }); box.querySelector('.cl-off')?.addEventListener('click', offboardPanel); // 열 수 있는 메뉴가 없는 팀 카드는 숨김
-    if (renderClinic.busy || Date.now() - (renderClinic.at || 0) < 6e4) return; renderClinic.busy = true; renderClinic.at = Date.now();
-    const jobs = [api.post({ action: 'notice', op: 'list' }).then(j => { state.notices = j; }).catch(() => {})]; if (can('stock')) window.StockHub?.refresh();
+    const missing = (can('trial') && !state.trialEv) || (!state.notices && !renderClinic.ntFail); // 아직 못 받은 값이 있으면 60초 쿨다운 대신 바로 다시 불러온다
+    if (renderClinic.busy || (!missing && Date.now() - (renderClinic.at || 0) < 6e4)) return; renderClinic.busy = true; renderClinic.at = Date.now();
+    const jobs = [api.post({ action: 'notice', op: 'list' }).then(j => { state.notices = j; }).catch(() => { renderClinic.ntFail = true; })]; if (can('stock')) window.StockHub?.refresh();
     if (can('trial')) jobs.push(api.post({ action: 'trial', op: 'events' }).then(j => { state.trialEv = j.events || []; }).catch(() => { state.trialEv = state.trialEv || []; }));
     await Promise.all(jobs); renderClinic.busy = false;
-    if (my === renderClinic.seq && state.view === 'clinic') renderClinic();
+    if (state.view === 'clinic') renderClinic(); // 응답 전에 다른 화면에 갔다 돌아와도 도착한 값으로 바로 다시 그린다
   }
   function renderHospital() {
     // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
@@ -2559,7 +2560,21 @@
     const rank = t => { const i = DEPTS.indexOf(t); return i < 0 ? 99 : i; };
     return out.sort((a, b) => rank(a.team) - rank(b.team));
   }
-  const staffOf = n => staffAll().find(p => p.name === n) || { name: n, label: disp(n), color: '#495057' };
+  // 이름 맞추기: 오프표 성명(문다솜) · 직원 명단 이름(다솜) · 별칭(장혜린)이 달라도 같은 사람으로 묶는다
+  const nameKey = s => String(s ?? '').replace(/\([^)]*\)/g, ' ').replace(/[\s·._\-]+/g, '').replace(/(연차|월차|반차|휴가|대휴|half|off|팀장|실장|주임|대리|과장|부장|인턴|사원)$/i, '').toLowerCase();
+  function lvWho(who, list) {
+    const k = nameKey(who); if (!k) return who;
+    const ps = list || staffAll(), keys = p => [p.name, p.alias, p.label].map(nameKey).filter(Boolean);
+    const hit = ps.find(p => keys(p).includes(k)); if (hit) return hit.name; // 본명·별칭·표시 이름이 그대로 같을 때
+    const part = ps.filter(p => keys(p).some(q => q.length >= 2 && (k.endsWith(q) || q.endsWith(k)))); // 성이 붙은 오프표 이름(문다솜 ↔ 다솜)
+    return part.length === 1 ? part[0].name : who;
+  }
+  const staffOf = n => { const a = staffAll(); return a.find(p => p.name === n) || a.find(p => p.name === lvWho(n, a)) || { name: n, label: disp(n), color: '#495057' }; };
+  function normalizeLeaves() { // state.leaves의 이름을 직원 명단 이름으로 맞춰 요약 카드·월별 표·캘린더가 같은 기준으로 집계되게
+    (state.leaves || []).forEach(l => { const n = lvWho(l.who); if (n !== l.who) { l.from = l.from || l.who; l.who = n; } });
+    const own = new Set((state.leaves || []).filter(l => !l.src).map(l => l.who + '|' + l.date)); // 같은 날 직접 등록한 건이 있으면 오프표 건은 빼기
+    if (own.size) state.leaves = (state.leaves || []).filter(l => !l.src || !own.has(l.who + '|' + l.date));
+  }
   // 발생 연차(근로기준법 기본): 1년 미만 = 다 채운 달마다 1일(최대 11) / 1년 이상 = 15일, 3년차부터 2년마다 +1(최대 25). 기간은 입사 기념일 기준
   function entitle(hired, today) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(hired || '')) return null;
@@ -2624,10 +2639,11 @@
         <span class="lv-num${b && b.left < 0 ? ' neg' : ''}">${b ? `<strong>${b.left}</strong>일` : '<span class="muted">—</span>'}</span></button></li>`; }).join('')}</ul>`));
     box.append(el(`<section class="lv-panel"><h2>월별 사용 · 잔여</h2><div class="lv-table-wrap"><table class="lv-table"><thead><tr><th scope="col">이름</th>${months.map(m => `<th scope="col"${m === curM ? ' class="cur"' : ''}>${+m}월</th>`).join('')}<th scope="col">합계</th><th scope="col" class="lv-leftcol">잔여</th></tr></thead><tbody>${ppl.map(p => { const mine = list.filter(l => l.who === p.name);
       return `<tr style="--pc:${col(p.name)}"><th scope="row"><i class="lv-dot"></i>${esc(p.label)}</th>${months.map(m => { const v = sum(mine.filter(l => l.date.slice(5, 7) === m)); return `<td class="${m === curM ? 'cur' : ''}${v ? ' on' : ''}">${v ? `<span style="--a:${Math.min(1, .25 + v * .25)}">${v}</span>` : ''}</td>`; }).join('')}<td class="lv-total">${sum(mine)}</td>${(() => { const b = balance(p.name); return `<td class="lv-left${b && b.left < 0 ? ' neg' : ''}" title="${b ? `발생 ${b.en.days}일 - 사용 ${b.used}일` : '입사일을 넣으면 계산돼요'}">${b ? b.left : '—'}</td>`; })()}</tr>`; }).join('')}</tbody></table></div></section>`));
-    const item = l => `<li class="lv-item" style="--pc:${col(l.who)}"><span class="lv-date">${fmtD(l.date)}</span><span class="lv-person"><i class="lv-dot"></i>${esc(staffOf(l.who).label)}</span><span class="lv-kind k-${LEAVE_KINDS.indexOf(l.kind)}">${esc(l.kind)}</span><span class="lv-memo">${esc(l.memo || '')}</span><button type="button" class="del" data-id="${esc(l.id)}" aria-label="${esc(disp(l.who))} ${l.date} ${esc(l.kind)} 삭제">${icon('x', 14)}</button></li>`;
+    const kIdx = l => LEAVE_KINDS.indexOf(l.kind) >= 0 ? LEAVE_KINDS.indexOf(l.kind) : 1; // 오프표의 '반차'는 오전 반차 색으로
+    const item = l => `<li class="lv-item" style="--pc:${col(l.who)}"><span class="lv-date">${fmtD(l.date)}</span><span class="lv-person"><i class="lv-dot"></i>${esc(staffOf(l.who).label)}</span><span class="lv-kind k-${kIdx(l)}">${esc(l.kind)}</span><span class="lv-memo">${esc(l.memo || '')}</span>${l.src ? '<button type="button" class="lv-src" data-src title="오프표에 입력된 연차라 여기서는 지울 수 없어요" aria-label="오프표에서 수정 — 오프표로 이동">오프표</button>' : `<button type="button" class="del" data-id="${esc(l.id)}" aria-label="${esc(disp(l.who))} ${l.date} ${esc(l.kind)} 삭제">${icon('x', 14)}</button>`}</li>`;
     const up = list.filter(l => l.date >= today), past = list.filter(l => l.date < today).reverse();
     const panel = el(`<div class="lv-lists"><section class="lv-panel"><h2>예정 <small>${up.length}</small></h2><ul class="lv-ul">${up.map(item).join('') || '<li class="lv-empty">예정된 휴가가 없어요</li>'}</ul></section>${mgr ? `<section class="lv-panel"><h2>지난 내역 <small>${past.length}</small></h2><ul class="lv-ul">${past.map(item).join('') || '<li class="lv-empty">아직 사용한 휴가가 없어요</li>'}</ul></section>` : ''}</div>`);
-    panel.onclick = e => { const b = e.target.closest('.del'); if (!b) return; const l = list.find(x => x.id === b.dataset.id); if (l?.src) return offNote(); if (l) ask(`${staffOf(l.who).label} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
+    panel.onclick = e => { if (e.target.closest('[data-src]')) return offNote(); const b = e.target.closest('.del'); if (!b) return; const l = list.find(x => x.id === b.dataset.id); if (l?.src) return offNote(); if (l) ask(`${staffOf(l.who).label} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
     box.append(panel);
     if (mgr) { // 관리자: 입력·삭제 기록
       const lg = el('<section class="lv-panel lv-log" hidden><h2>입력·삭제 기록 <small>최근 300건 · 관리자만</small></h2><div class="lv-log-body"></div></section>'); panel.after(lg);
