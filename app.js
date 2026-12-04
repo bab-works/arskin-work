@@ -2277,12 +2277,25 @@
   // 원내 공지: 모두 보고, 작성은 관리자 6명(서버 NOTICE_WRITERS)
   async function loadNotices() { try { const j = await api.post({ action: 'notice', op: 'list' }); state.notices = j; } catch {} paintNotices(); }
   async function noticeEdit(body) { try { state.notices = await api.post({ action: 'notice', ...body }); } catch (e) { toast(e.message); } paintNotices(); }
+  // 공지 본문: 줄바꿈, ![설명](assets/… 또는 https://…) 이미지, | 칸 | 칸 | 표
+  function ntBody(src) {
+    const out = [], ls = String(src || '').split('\n'); let tb = null;
+    const flush = () => { if (tb) { out.push(`<table class="nt-tb">${tb.map((r, i) => `<tr>${r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table>`); tb = null; } };
+    for (const l of ls) {
+      const t = l.trim();
+      if (/^\|.*\|$/.test(t)) { if (/^\|[\s:|-]+\|$/.test(t)) continue; (tb = tb || []).push(t.slice(1, -1).split('|').map(c => c.trim())); continue; }
+      flush();
+      const m = t.match(/^!\[([^\]]*)\]\(((?:assets\/|https:\/\/)[^)\s]+)\)$/);
+      out.push(m ? `<img class="nt-img" src="${esc(m[2])}" alt="${esc(m[1])}" loading="lazy">` : esc(l) + '<br>');
+    }
+    flush(); return out.join('').replace(/(<br>)+$/, '');
+  }
   function paintNotices() {
     const box = document.querySelector('#noticeHub .nt-panel'); if (!box) return;
     const n = state.notices || { notices: [], can: false }, open = state.ntOpen || new Set(); state.ntOpen = open;
     box.innerHTML = `<div class="nt-head"><h2>원내 공지 <small>${n.notices.length}</small></h2>${n.can ? '<button type="button" class="nt-write" aria-expanded="false">공지 쓰기</button>' : ''}</div>
       ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}
-      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${esc(x.body).replace(/\n/g, '<br>') || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || '<li class="muted nt-empty">아직 공지가 없어요</li>'}</ul>
+      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || '<li class="muted nt-empty">아직 공지가 없어요</li>'}</ul>
       ${n.notices.length > 5 ? `<button type="button" class="nt-more">${state.ntAll ? '접기' : `전체 ${n.notices.length}개 보기`}</button>` : ''}`;
     const f = box.querySelector('.nt-form'), w = box.querySelector('.nt-write');
     if (w) w.onclick = () => { f.hidden = !f.hidden; w.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.title.focus(); };
