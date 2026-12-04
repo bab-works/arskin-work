@@ -1754,3 +1754,23 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .tl-block.tl-muted{padding-right:22px}
 .tl-block:hover{padding-right:22px}
 @media (hover:none){.tl-bell{opacity:.6}.tl-block{padding-right:22px}}
+/* 직원 계정 목록 + 오른쪽 슬라이드 패널 */
+.acct-list{list-style:none;margin:8px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 16px}
+.acct-row{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 4px;background:none;border-bottom:1px solid var(--line);text-align:left;font-size:14px;transition:background var(--dur-fast) var(--ease)}
+.acct-row:hover{background:var(--grey50)}.acct-row span{color:var(--text-2);font-size:12px;flex:1}.acct-row small{font-size:12px;color:var(--text-2)}.acct-none b{color:var(--text-2)}.acct-none small{color:var(--blue-text)}
+.acct-add{min-height:44px;padding:0 14px;border-radius:8px;background:var(--blue-weak);color:var(--blue-dark);font-weight:600;font-size:14px}
+.slide-panel{position:fixed;inset:0;z-index:80}
+.sp-dim{position:absolute;inset:0;background:rgba(0,27,55,.32);opacity:0;transition:opacity 280ms var(--ease)}
+.sp-sheet{position:absolute;top:0;right:0;bottom:0;width:min(400px,92vw);background:var(--card);box-shadow:-8px 0 32px rgba(0,27,55,.16);padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;overflow-y:auto;transform:translateX(100%);transition:transform 280ms var(--ease)}
+.slide-panel.open .sp-dim{opacity:1}.slide-panel.open .sp-sheet{transform:none}
+.sp-head{display:flex;justify-content:space-between;align-items:center}.sp-head h2{margin:0;font-size:19px}
+.sp-x{width:44px;height:44px;display:grid;place-items:center;background:none;color:var(--text-2);border-radius:8px}
+.sp-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--text-2)}
+.sp-field input{min-height:44px;border:none;border-radius:8px;background:var(--grey50);padding:0 12px;font:inherit;font-size:15px;color:var(--text-1);min-width:0;flex:1}
+.sp-row{display:flex;gap:6px}.sp-gen{min-height:44px;padding:0 12px;border-radius:8px;background:var(--grey100);font-size:13px;white-space:nowrap}
+.sp-codes{display:flex;flex-direction:column;gap:6px}
+.sp-code{display:flex;align-items:center;gap:6px;background:var(--grey50);border-radius:8px;padding:6px 6px 6px 12px}.sp-code code{flex:1;font-size:15px;letter-spacing:.04em}
+.sp-code button{min-height:36px;padding:0 10px;border-radius:6px;background:#fff;font-size:12px}.sp-code .sp-del{color:#c92a2a}
+.sp-form{display:flex;flex-direction:column;gap:10px}.sp-form .primary{min-height:48px}
+.sp-note{font-size:12px;margin:0}
+@media(prefers-reduced-motion:reduce){.sp-dim,.sp-sheet{transition:none}}
