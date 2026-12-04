@@ -145,9 +145,10 @@
     if (/^20\d\d\s*\.\s*\d/.test(raw)) return `${y}. ${+m}. ${+d}`; if (/^20\d\d-/.test(raw)) return iso; if (/^20\d\d\//.test(raw)) return `${y}/${m}/${d}`;
     if (/^\d{1,2}\s*\/\s*\d/.test(raw)) return `${+m}/${+d}`; if (/^\d{1,2}\s*\.\s*\d/.test(raw)) return `${+m}.${+d}`; if (/월/.test(raw)) return `${+m}월 ${+d}일`; return `${y}. ${+m}. ${+d}`; };
   const fmtTime = (v, raw) => /^\s*\d{3,4}\s*$/.test(String(raw || '')) ? v.replace(':', '') : v;
-  window.TrialEditor = (ev, onSaved) => {
-    document.querySelector('.slide-panel')?.remove();
+  window.TrialEditor = (ev, onSaved, anchor) => {
+    document.querySelector('.slide-panel')?.remove(); document.querySelector('.tr-pop')?.remove();
     const has = FIELDS.filter(([k]) => ev.cols && ev.cols[k]);
+    if (anchor) return trialPop(ev, onSaved, anchor, has);
     const wrap = document.createElement('div'); wrap.className = 'slide-panel'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', '체험단 방문 수정');
     wrap.innerHTML = `<div class="sp-dim"></div><aside class="sp-sheet"><header class="sp-head"><h2>${esc(ev.name)}</h2><button type="button" class="sp-x" aria-label="닫기">✕</button></header>
       <p class="tc-src" style="--pc:${agColor(ev.agency)}"><i class="lv-dot"></i>${esc(ev.agency)} · ${esc(ev.tab)} · ${ev.r}행</p>
@@ -157,15 +158,38 @@
     const close = () => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 280); };
     wrap.querySelector('.sp-dim').onclick = wrap.querySelector('.sp-x').onclick = close; wrap.onkeydown = e => { if (e.key === 'Escape') close(); };
     const f = wrap.querySelector('form'); f.querySelector('input')?.focus();
-    f.onsubmit = async e => { e.preventDefault(); const btn = f.querySelector('.primary');
-      const ch = has.map(([k]) => [k, f[k].value.trim()]).filter(([k, v]) => v !== (ev[k] || ''));
-      if (!ch.length) return close();
-      const cells = ch.map(([k, v]) => ({ r: ev.r, c: ev.cols[k], v: k === 'date' ? fmtDate(v, ev.rawDate) : k === 'time' && v ? fmtTime(v, ev.rawTime) : v }));
-      btn.disabled = true; btn.textContent = '저장 중…';
-      try { await call({ op: 'cell', id: ev.sheet, tab: ev.tab, cells }); ch.forEach(([k, v]) => { ev[k] = v; }); cells.forEach((c, i) => { if (ch[i][0] === 'date') ev.rawDate = c.v; if (ch[i][0] === 'time') ev.rawTime = c.v; });
-        mem('ev', TE.list); TE.subs.forEach(fn => fn()); toast('시트에 저장했어요'); close(); onSaved?.(); }
-      catch (err) { toast(err.message); btn.disabled = false; btn.textContent = '저장'; } };
+    f.onsubmit = e => { e.preventDefault(); saveTrial(ev, has, f, f.querySelector('.primary'), close, onSaved); };
   };
+  // 시트 칸에 바로 저장(바뀐 칸만). 날짜·시간은 원래 시트 표기 형식 유지
+  async function saveTrial(ev, has, f, btn, close, onSaved) {
+    const ch = has.map(([k]) => [k, f[k].value.trim()]).filter(([k, v]) => v !== (ev[k] || ''));
+    if (!ch.length) return close();
+    const cells = ch.map(([k, v]) => ({ r: ev.r, c: ev.cols[k], v: k === 'date' ? fmtDate(v, ev.rawDate) : k === 'time' && v ? fmtTime(v, ev.rawTime) : v }));
+    btn.disabled = true; btn.textContent = '저장 중…';
+    try { await call({ op: 'cell', id: ev.sheet, tab: ev.tab, cells }); ch.forEach(([k, v]) => { ev[k] = v; }); cells.forEach((c, i) => { if (ch[i][0] === 'date') ev.rawDate = c.v; if (ch[i][0] === 'time') ev.rawTime = c.v; });
+      mem('ev', TE.list); TE.subs.forEach(fn => fn()); toast('시트에 저장했어요'); close(); onSaved?.(); }
+    catch (err) { toast(err.message); btn.disabled = false; btn.textContent = '저장'; }
+  }
+  // 마케팅 공용 캘린더: 일반 일정과 같은 팝오버 편집창(이름 → 방문일·시간 → 나머지 칸 → 취소/저장)
+  function trialPop(ev, onSaved, anchor, has) {
+    const get = k => has.find(x => x[0] === k), rest = has.filter(([k]) => !['name', 'date', 'time'].includes(k));
+    const p = document.createElement('form'); p.className = 'popover tr-pop'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', '체험단 방문 수정');
+    p.innerHTML = `${get('name') ? `<input name="name" value="${esc(ev.name || '')}" placeholder="이름" aria-label="이름">` : `<b class="tp-name">${esc(ev.name)}</b>`}
+      <p class="tc-src" style="--pc:${agColor(ev.agency)}"><i class="lv-dot"></i>체험단 · ${esc(ev.agency)} · ${esc(ev.tab)} ${ev.r}행</p>
+      ${get('date') || get('time') ? `<div class="be-times tp-dt">${get('date') ? `<input name="date" type="date" value="${esc(ev.date || '')}" required aria-label="방문일">` : ''}${get('time') ? `<input name="time" type="time" value="${esc(ev.time || '')}" aria-label="시간">` : ''}</div>` : ''}
+      ${rest.map(([k, l]) => `<label class="be-repeat tp-f">${l}<input name="${k}" value="${esc(ev[k] || '')}"></label>`).join('')}
+      <small class="muted">저장하면 원래 구글 시트의 같은 칸에 바로 기록돼요</small>
+      <div class="be-actions"><button type="button" class="tp-cancel">취소</button><button class="primary">저장</button></div>`;
+    document.body.append(p);
+    const a = anchor.getBoundingClientRect(), w = Math.min(340, innerWidth - 16);
+    p.style.left = Math.max(8, Math.min(innerWidth - w - 8, a.left - w - 10 < 8 ? a.right + 10 : a.left - w - 10)) + 'px';
+    p.style.top = Math.max(8, Math.min(innerHeight - p.offsetHeight - 8, a.top)) + 'px';
+    const close = () => { p.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); };
+    const out = e => { if (!p.contains(e.target) && !anchor.contains(e.target)) close(); }, esc_ = e => { if (e.key === 'Escape') close(); };
+    addEventListener('pointerdown', out, true); addEventListener('keydown', esc_, true);
+    p.querySelector('.tp-cancel').onclick = close; p.querySelector('input')?.focus();
+    p.onsubmit = e => { e.preventDefault(); saveTrial(ev, has, p, p.querySelector('.primary'), close, onSaved); };
+  }
 
   window.TrialHub = {
     async open() {
