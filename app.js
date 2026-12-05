@@ -1,5 +1,9 @@
 (() => {
   const C = window.CONFIG;
+  // 메뉴 화면 파일은 처음 열 때 받는다(첫 접속 가볍게). 버전(?v=)은 app.js 를 따라간다
+  const VER = new URL(document.currentScript.src).search, LAZY = { ContentHub: ['content-hub'], RevenueHub: ['revenue-model', 'revenue-hub'], MemoHub: ['memo-md', 'memo-hub'], CallsHub: ['calls-hub'], SheetHub: ['sheet-hub'] }, lazyP = {};
+  const hub = g => window[g] ? Promise.resolve(window[g]) : (lazyP[g] ||= LAZY[g].reduce((p, f) => p.then(() => new Promise((ok, no) => { const s = document.createElement('script'); s.src = f + '.js' + VER; s.onload = ok; s.onerror = () => { s.remove(); no(); }; document.head.append(s); })), Promise.resolve())
+    .then(() => window[g], () => { delete lazyP[g]; toast('화면을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요'); }));
   // 상태 코드는 시트에 그대로 저장한다. 옛 이모지 값도 읽을 수 있게 별칭으로 둔다(보류·반복은 시작 전으로 합침).
   const STAT = { todo: { label: '시작 전' }, doing: { label: '진행 중' }, done: { label: '완료' }, check: { label: '확인 필요' } };
   const STATUS_ALIAS = { '🔷': 'todo', '▶️': 'doing', '⭕': 'done', '?': 'check', '⏸️': 'todo', '🔄': 'todo', hold: 'todo', repeat: 'todo' };
@@ -1544,6 +1548,7 @@
     if (state.revOnly && v !== 'revenue') v = 'revenue';
     if (v === 'inventory') v = 'stock'; // 재고조사표는 재고 관리 화면으로 합침
     state.view = v;
+    if (!setView.popping && previousView !== v) history[history.state?.v ? 'pushState' : 'replaceState']({ v }, ''); // 마우스·브라우저 뒤로가기
     if (previousView !== v && matchMedia('(max-width:900px)').matches) window.scrollTo({ top: 0, behavior: 'instant' });
     const navV = v === 'daily' && isDirector() ? 'director' : v;
     document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === navV));
@@ -1565,18 +1570,18 @@
     if (v === 'director') { renderDirector(); loadDirector(); }
     window.document.querySelector('.topbar').classList.toggle('hidden', v !== 'daily');
     { const bell = $('bellBtn'), act = document.querySelector('.topbar .actions'); const meB = $('meBtn'); if (v === 'daily') { act.append(meB, bell); bell.classList.remove('floating'); meB.classList.remove('floating'); } else { document.body.append(meB, bell); bell.classList.add('floating'); meB.classList.add('floating'); } meB.classList.toggle('on', v === 'me'); } // 일간보고서는 ☰ 오른쪽, 다른 화면은 오른쪽 위
-    if (v === 'calendar') window.ContentHub.open();
-    if (v === 'revenue') window.RevenueHub.open();
+    if (v === 'calendar') hub('ContentHub').then(h => h?.open());
+    if (v === 'revenue') hub('RevenueHub').then(h => h?.open());
     if (v === 'trial') window.TrialHub.open();
-    if (v === 'calls') window.CallsHub.open();
+    if (v === 'calls') hub('CallsHub').then(h => h?.open());
     if (v === 'stock') window.StockHub.open();
-    if (v === 'overtime' || v === 'offsheet') window.SheetHub.open(v);
+    if (v === 'overtime' || v === 'offsheet') hub('SheetHub').then(h => state.view === v && h?.open(v));
   }
   addEventListener('stockchange', () => { if (state.view === 'clinic') renderClinic(); }); // 재고 부족 수가 바뀌면 홈 카드도
   function render() { renderDatestrip(); renderShared(); renderReport(); renderTimeline(); loadDone(); $('btnCollapse').classList.toggle('on', state.collapse); $('btnCollapse').setAttribute('aria-pressed', state.collapse); $('btnDoneSort').classList.toggle('on', state.doneLast); $('btnDoneSort').setAttribute('aria-pressed', state.doneLast); }
 
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
-    if (b.dataset.view === 'memo') return window.MemoHub.toggle(); // 메모는 지금 화면 위에 떠 있는 창
+    if (b.dataset.view === 'memo') return hub('MemoHub').then(h => h?.toggle()); // 메모는 지금 화면 위에 떠 있는 창
     if (b.classList.contains('active') && b.dataset.view !== 'clinic') {
       if (matchMedia('(max-width:900px)').matches) { window.scrollTo({ top: 0, behavior: 'instant' }); return; }
       return setView('clinic'); // PC에서는 기존 대메뉴 접기 유지
@@ -1587,6 +1592,7 @@
     if (b.dataset.view === 'director') return openDirSheet(); // 숙제 목록 페이지는 숨김(코드는 보관)
     setView(b.dataset.view);
   });
+  addEventListener('popstate', e => { const v = e.state?.v; if (!v || v === state.view) return; setView.popping = true; try { setView(v); } finally { setView.popping = false; } });
   $('brandHome').onclick = () => setView('clinic');
   $('navLogout').onclick = logout;
   $('brandHome').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setView('clinic'); } };
@@ -1598,7 +1604,7 @@
     $('timeline').classList.toggle('hidden-m', b.dataset.pane !== 'timeline');
   });
   document.querySelectorAll('[data-content-view]').forEach(button => button.onclick = () => {
-    setView('calendar'); window.ContentHub.select(button.dataset.contentView);
+    setView('calendar'); hub('ContentHub').then(h => h?.select(button.dataset.contentView));
   });
   addEventListener('content-navigation', ({ detail }) => {
     document.querySelectorAll('[data-content-view]').forEach(button => {
