@@ -120,6 +120,7 @@ function doPost_(e) {
   if (body.action === 'offboard') { try { return json(offboard_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 퇴사 처리
   if (body.action === 'signups') { try { return json(signups_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 가입 신청 승인(관리자)
   if (body.action === 'accounts') { try { return json(accounts_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 직원 계정(접속 코드)
+  if (body.action === 'price') { try { return json(price_(body, memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } } // 수가표(읽기 전용)
   if (body.action === 'notice') { try { return json(notice_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 원내 공지
   if (body.action === 'xsheet') { try { return json(xsheet_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 오버타임·오프표
   if (body.action === 'stock') { try { return json(stock_(body, memberFor_(body.code), isAudit_(body.code) || !canEdit_(memberFor_(body.code), 'stock'))); } catch (err) { return json({ error: err.message }); } } // 간호·피부 재고 · 부족 알림
@@ -1403,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-05.30'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-05.31'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -1959,6 +1960,57 @@ function notice_(b, me, audit) {
     }
   } finally { lk.releaseLock(); }
   return { notices: noticeList_(), can: true };
+}
+
+/* ---------- 수가표: 시트 '수가표(수정-병원용)'의 '수가'·'수가(중국어)' 탭(같은 셀 배치)을 읽기만. 수정은 시트에서 PRICE_EDITORS 만(대시보드엔 링크만) ---------- */
+var PRICE_SS_ID = '1g0_ti1Ov7LZIFXyN793oZqqRoYizalRaGJesmAsXuls', PRICE_EDITORS = ['차가영', ADMIN, DIRECTOR];
+// B2:U 값 → 분류 카드. 왼쪽 블록 B~J, 오른쪽 블록 M~U(같은 모양: 분류·항목·옵션·정가 전/후·_·할인가 전/후·후관리). 병합 셀이라 빈칸은 위 값 이어받기, 가격 없는 행은 분류 메모
+function priceParse_(ko, zh) {
+  var cats = [], t = function (a, i) { return String((a || [])[i] || '').trim(); };
+  [0, 11].forEach(function (o) {
+    var cat = null, item = '', itemZh = '', care = '', careZh = '';
+    for (var r = 1; r < ko.length; r++) {
+      var k = ko[r].slice(o, o + 9), z = (zh[r] || []).slice(o, o + 9);
+      if (t(k, 0)) { cat = { name: t(k, 0), zh: t(z, 0), rows: [] }; cats.push(cat); item = itemZh = care = careZh = ''; }
+      if (!cat) continue;
+      if (![3, 4, 6, 7].some(function (i) { return /^[\d.,]+$/.test(t(k, i)); })) { var ni = [1, 2, 3, 4, 6, 7].filter(function (i) { return t(k, i); })[0]; if (ni) cat.rows.push({ note: t(k, ni), zh: t(z, ni) }); continue; } // 가격 칸에 쓴 메모(예: 수입필러 변경 +20M)도 메모
+      if (t(k, 1)) { item = t(k, 1); itemZh = t(z, 1); }
+      if (t(k, 8)) { care = t(k, 8); careZh = t(z, 8); }
+      cat.rows.push({ item: item, opt: t(k, 2), list: [t(k, 3), t(k, 4)], sale: [t(k, 6), t(k, 7)], care: care, zh: { item: itemZh, opt: t(z, 2), care: careZh } });
+    }
+  });
+  return cats.filter(function (c) { return c.rows.length; });
+}
+// 한국어 → en/ja. 줄 단위로 묶어 번역하고 6시간 캐시. 줄 수가 어긋난 묶음만 한 줄씩
+function priceTr_(src, lang) {
+  var c = CacheService.getScriptCache(), key = 'ptr-' + lang + '-' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, src.join('\u0001'), Utilities.Charset.UTF_8)), hit = c.get(key);
+  if (hit) return JSON.parse(hit);
+  var out = {}, flat = src.map(function (s) { return s.replace(/\s*\n\s*/g, ' / '); }), i = 0;
+  while (i < flat.length) {
+    var j = i, len = 0; while (j < flat.length && len + flat[j].length < 3000) len += flat[j++].length + 1; if (j === i) j++;
+    var part = flat.slice(i, j), res = LanguageApp.translate(part.join('\n'), 'ko', lang).split('\n');
+    if (res.length !== part.length) res = part.map(function (s) { return LanguageApp.translate(s, 'ko', lang); });
+    part.forEach(function (_, x) { out[src[i + x]] = String(res[x] || '').trim(); }); i = j;
+  }
+  try { c.put(key, JSON.stringify(out), 21600); } catch (e) {}
+  return out;
+}
+function price_(b, me) {
+  if (!me) throw new Error('unauthorized');
+  var c = CacheService.getScriptCache(), hit = c.get('price-v1'), d;
+  if (hit) d = JSON.parse(hit);
+  else {
+    var ss; try { ss = SpreadsheetApp.openById(PRICE_SS_ID); } catch (e) { throw new Error('수가표 시트를 열 수 없어요(서버 계정에 시트 보기 공유가 필요해요)'); }
+    var rd = function (n) { var sh = ss.getSheetByName(n); return sh ? sh.getRange('B2:U' + Math.max(3, Math.min(sh.getLastRow(), 400))).getDisplayValues() : []; };
+    d = { cats: priceParse_(rd('수가'), rd('수가(중국어)')), at: Utilities.formatDate(new Date(), 'Asia/Seoul', 'MM/dd HH:mm'), url: ss.getUrl() };
+    try { c.put('price-v1', JSON.stringify(d), 300); } catch (e) {}
+  }
+  var res = { cats: d.cats, at: d.at, url: inList_(PRICE_EDITORS, me) ? d.url : '' };
+  if (b.lang === 'en' || b.lang === 'ja') {
+    var src = {}; d.cats.forEach(function (x) { src[x.name] = 1; x.rows.forEach(function (r) { [r.note, r.item, r.opt, r.care].forEach(function (s) { if (s && /[가-힣]/.test(s)) src[s] = 1; }); }); });
+    res.tr = priceTr_(Object.keys(src), b.lang);
+  }
+  return res;
 }
 
 /* ---------- 직원 계정: 스크립트 속성 ACCESS_CODES {코드: 이름}. 관리자만. 새 사람은 연월차 캘린더만 켠 채로 시작(설정 → 메뉴 권한에서 조정) ---------- */

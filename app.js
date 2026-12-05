@@ -2480,11 +2480,51 @@
     if (state.ntTab == null) try { state.ntTab = localStorage.ntTab; } catch {}
     const tab = NT_TABS.some(t => t[0] === state.ntTab) ? state.ntTab : 'notice', hub = $('noticeHub');
     const body = { notice: `<div class="nt-layout"><section class="lv-panel sharedcal nt-cal" aria-label="공지 기간 캘린더"></section><aside class="lv-panel nt-ev" aria-label="이벤트"></aside></div><section class="lv-panel nt-panel" aria-label="원내 공지"></section>`,
-      price: `<section class="lv-panel nt-price" aria-label="수가표"><p class="muted">수가표를 준비하고 있어요.</p></section>`,
+      price: `<section class="lv-panel nt-price" aria-label="수가표"></section>`,
       event: `<section class="lv-panel nt-ev nt-ev-full" aria-label="이벤트"></section>` }[tab];
     hub.innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><div class="seg nt-tabs" role="tablist" aria-label="원내 공지 메뉴">${NT_TABS.map(([k, l]) => `<button type="button" role="tab" data-ntt="${k}" aria-selected="${tab === k}" class="${tab === k ? 'active' : ''}">${l}</button>`).join('')}</div>${body}`;
     hub.querySelector('.nt-tabs').onclick = e => { const b = e.target.closest('[data-ntt]'); if (!b || b.dataset.ntt === tab) return; state.ntTab = b.dataset.ntt; try { localStorage.ntTab = state.ntTab; } catch {} renderNoticeHub(); };
-    paintNotices();
+    paintNotices(); if (tab === 'price') loadPrice(state.npLang);
+  }
+  // 수가표: 시트 '수가' 탭을 읽기만(서버 5분 캐시). 할인가는 부가세 전·후 나란히, 中/EN/日 은 한국어 아래 캡션
+  const NP_LANGS = [['', '한국어'], ['zh', '中文'], ['en', 'EN'], ['ja', '日本語']];
+  async function loadPrice(lang) {
+    const P = state.price = state.price || { tr: {} }, need = !P.d || ((lang === 'en' || lang === 'ja') && !P.tr[lang]);
+    if (need) { P.err = ''; paintPrice(); try { const j = await api.post({ action: 'price', lang: lang || '' }); P.d = j; if (j.tr) P.tr[lang] = j.tr; } catch (e) { P.err = e.message; } }
+    paintPrice();
+  }
+  function paintPrice() {
+    const host = document.querySelector('#noticeHub .nt-price'); if (!host) return;
+    const P = state.price || { tr: {} }, d = P.d, lang = state.npLang || '';
+    if (!host.querySelector('.np-body')) {
+      host.innerHTML = `<div class="np-head"><input type="search" class="np-q" placeholder="시술 이름으로 찾기" aria-label="수가표 검색" value="${esc(state.npQ || '')}"><div class="nte-type np-lang" role="group" aria-label="캡션 언어">${NP_LANGS.map(([k, t]) => `<button type="button" data-lang="${k}" aria-pressed="${lang === k}">${t}</button>`).join('')}</div></div><div class="np-evs"></div><p class="np-meta"></p><div class="np-body"></div>`;
+      host.querySelector('.np-q').oninput = e => { state.npQ = e.target.value; paintPrice(); };
+      host.querySelector('.np-lang').onclick = e => { const b = e.target.closest('[data-lang]'); if (!b) return; state.npLang = b.dataset.lang; host.querySelectorAll('[data-lang]').forEach(x => x.setAttribute('aria-pressed', x === b)); loadPrice(state.npLang); };
+      host.querySelector('.np-evs').onclick = e => { const b = e.target.closest('[data-nid]'); if (b) noticeDlg(b.dataset.nid); };
+      host.querySelector('.np-body').onclick = e => { if (e.target.closest('.np-retry')) { state.price = null; loadPrice(lang); } };
+    }
+    const today = todayKst(), evs = (state.notices?.notices || []).filter(x => isEventN(x) && (!x.to || ((x.from || '') <= today && today <= x.to)));
+    host.querySelector('.np-evs').innerHTML = evs.length ? `<span>진행 중 이벤트</span>${evs.map(x => `<button type="button" class="np-ev" data-nid="${esc(x.id)}">${esc(x.title.replace(/^\[이벤트\]\s*/, ''))}</button>`).join('')}` : '';
+    host.querySelector('.np-meta').innerHTML = d ? `단위 만원(M) · 시트 ${esc(d.at)} 기준${d.url ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">시트에서 수정</a>` : ''}` : '';
+    const body = host.querySelector('.np-body');
+    if (!d) { body.innerHTML = P.err ? `<p class="muted">${esc(P.err)} <button type="button" class="link-btn np-retry">다시 시도</button></p>` : SKEL(4, 'grid'); return; }
+    const tr = P.tr[lang], cap = (ko, zh) => { const t = lang === 'zh' ? zh : tr?.[ko]; return lang && ko && t && t !== ko ? `<small class="np-cap" lang="${lang}">${esc(t)}</small>` : ''; };
+    const q = (state.npQ || '').trim().toLowerCase(), hit = (...a) => a.some(v => String(v || '').toLowerCase().includes(q));
+    const cards = d.cats.map(c => {
+      const rows = !q || hit(c.name, c.zh) ? c.rows : c.rows.filter(r => hit(r.note, r.item, r.opt, r.zh?.item, r.zh?.opt));
+      if (!rows.length) return '';
+      const gs = []; rows.forEach(r => { const g = gs.at(-1); if (r.note || !g || g.note || g.item !== r.item) gs.push(r.note ? { note: r } : { item: r.item, r, rows: [r] }); else g.rows.push(r); });
+      let care = '';
+      const tb = gs.map(g => {
+        if (g.note) return `<tr class="np-note"><td colspan="3">${esc(g.note.note)}${cap(g.note.note, g.note.zh)}</td></tr>`;
+        const cr = g.r.care && g.r.care !== care ? `<span class="np-care">후관리 ${esc(g.r.care.replace(/\s*\n\s*/g, ' '))}${cap(g.r.care, g.r.zh.care)}</span>` : ''; care = g.r.care;
+        const line = (r, label, zh, c = '') => `<tr class="${c}"><th scope="row">${esc(label)}${cap(label, zh)}</th><td>${esc(r.sale[0])}</td><td class="vat">${esc(r.sale[1])}</td></tr>`;
+        return g.rows.length === 1 && !g.r.opt ? line(g.r, g.item, g.r.zh.item).replace('</th>', cr + '</th>')
+          : `<tr class="np-item"><th colspan="3" scope="rowgroup">${esc(g.item)}${cap(g.item, g.r.zh.item)}${cr}</th></tr>` + g.rows.map(r => line(r, r.opt || '·', r.zh.opt, 'np-opt')).join('');
+      }).join('');
+      return `<article class="np-cat"><h3>${esc(c.name.replace(/\s*\n\s*/g, ' '))}${cap(c.name, c.zh)}</h3><table class="np-tb"><thead><tr><th scope="col"><span class="sr-only">항목</span></th><th scope="col">할인가</th><th scope="col" class="vat">VAT 포함</th></tr></thead><tbody>${tb}</tbody></table></article>`;
+    }).join('');
+    body.innerHTML = cards ? `<div class="np-grid">${cards}</div>` : '<p class="muted">찾는 시술이 없어요</p>';
   }
   // 오른쪽 이벤트 패널: 이벤트 공지만, 국가별로 나눠 보기(콘텐츠 스튜디오 채널 필터처럼)
   const NT_COUNTRIES = ['한국', '일본', '중화권', '영어권', '기타'];
@@ -2529,7 +2569,7 @@
     CalKit.bind(host, { onNav: n => { state.ntMonth = CalKit.navMonth(month, n); paintNoticeCal(list); }, onBar: id => noticeDlg(id) });
   }
   function paintNotices() {
-    const box = document.querySelector('#noticeHub .nt-panel'); if (!box) return paintNoticeEv(state.notices?.notices || []); // 이벤트 탭엔 목록 패널이 없음
+    const box = document.querySelector('#noticeHub .nt-panel'); if (!box) { paintNoticeEv(state.notices?.notices || []); return paintPrice(); } // 이벤트·수가표 탭엔 목록 패널이 없음
     const n = state.notices || { notices: [], can: false }, open = state.ntOpen || new Set(); state.ntOpen = open;
     box.innerHTML = `<div class="nt-head"><h2>원내 공지 <small>${n.notices.length}</small></h2>${n.can ? '<button type="button" class="nt-write" aria-expanded="false">공지 쓰기</button>' : ''}</div>
       ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-period">기간 <input type="date" name="from" aria-label="기간 시작"> ~ <input type="date" name="to" aria-label="기간 끝"></label><label class="nt-period">국가 <select name="country" aria-label="국가">' + ['', ...NT_COUNTRIES].map(c => '<option value="' + c + '">' + (c || '없음') + '</option>').join('') + '</select></label><label class="nt-pin"><input type="checkbox" name="event"> 이벤트</label><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}

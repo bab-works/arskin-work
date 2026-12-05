@@ -2384,3 +2384,25 @@ thead .pm-who{z-index:3}
 .nt-tabs{max-width:420px;margin-bottom:16px}
 .nt-ev-full .nte-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 @media(max-width:640px){.nt-tabs{max-width:none}}
+/* 수가표: 분류 카드 · 할인가 부가세 전(흰)/후(보라) 나란히 · 이중 캡션 */
+.np-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.np-q{flex:1 1 220px;min-height:44px;padding:0 14px;border:1px solid rgba(0,27,55,.1);border-radius:12px;font:inherit;background:var(--grey50)}
+.np-lang{grid-template-columns:repeat(4,minmax(0,1fr));margin:0;flex:0 1 320px}
+.np-evs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--text-2)}.np-evs:not(:empty){margin-bottom:8px}.np-evs span{font-weight:600;margin-right:2px}
+.np-ev{border:0;border-radius:99px;padding:6px 12px;min-height:32px;font:inherit;font-size:13px;font-weight:600;background:var(--blue-weak);color:var(--blue-text);cursor:pointer}
+.np-meta{margin:0 0 12px;font-size:12px;color:var(--text-2)}.np-meta a{color:var(--blue-text);font-weight:600}
+.np-grid{columns:3 300px;column-gap:12px}
+.np-cat{break-inside:avoid;margin-bottom:12px;padding:14px 14px 8px;border-radius:14px;background:var(--grey50)}
+.np-cat h3{margin:0 0 6px;font-size:16px;line-height:1.3}
+.np-cap{display:block;font-size:12px;font-weight:500;color:var(--text-2);line-height:1.35}
+.np-tb{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.np-tb thead th{white-space:nowrap;font-size:12px;font-weight:600;color:var(--text-2);text-align:right;padding:2px 8px 4px}
+.np-tb th[scope=row]{text-align:left;font-weight:500;padding:6px 0;color:var(--text-1)}
+.np-tb td{text-align:right;padding:6px 8px;white-space:nowrap;font-weight:600;width:1%}
+.np-tb td.vat,.np-tb thead .vat{background:#f1ecff;color:#5b3cc4}
+.np-tb tbody tr+tr th,.np-tb tbody tr+tr td{border-top:1px solid rgba(0,27,55,.06)}
+.np-item th{text-align:left;padding:10px 0 2px;font-size:14px;font-weight:700}
+.np-opt th[scope=row]{padding-left:10px}
+.np-care{display:block;font-size:12px;font-weight:500;color:var(--text-2);margin-top:2px}
+.np-note td{text-align:left;white-space:normal;font-weight:500;font-size:13px;color:#b35300;padding:6px 0}
+@media(max-width:640px){.np-lang{flex-basis:100%}.np-q{font-size:16px}}
