@@ -1550,7 +1550,7 @@
     $('viewTeam').classList.toggle('hidden', v !== 'team');
     $('viewSettings').classList.toggle('hidden', v !== 'settings'); $('viewMe').classList.toggle('hidden', v !== 'me'); if (v === 'me') renderMe();
     $('viewLeaves').classList.toggle('hidden', v !== 'leaves'); $('viewHospital').classList.toggle('hidden', v !== 'hospital'); $('viewNotice').classList.toggle('hidden', v !== 'notice');
-    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') { renderHospital(); if (state.offDirty) { state.offDirty = false; loadLeaves().then(() => state.view === 'hospital' && renderHospital()); } } if (v === 'notice') { $('noticeHub').innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><div class="nt-layout"><section class="lv-panel sharedcal nt-cal" aria-label="공지 기간 캘린더"></section><aside class="lv-panel nt-ev" aria-label="이벤트"></aside></div><section class="lv-panel nt-panel" aria-label="원내 공지"></section>`; paintNotices(); loadNotices(); }
+    if (v === 'leaves') { const b = $('leavesHub'); b.innerHTML = ''; renderLeaves(b); } if (v === 'hospital') { renderHospital(); if (state.offDirty) { state.offDirty = false; loadLeaves().then(() => state.view === 'hospital' && renderHospital()); } } if (v === 'notice') { renderNoticeHub(); loadNotices(); }
     if (v === 'settings') renderSettings();
     if (v === 'home') renderHome();
     if (v === 'team') { state.teamPage = state.teamPage || (isBoss() ? 'tags' : 'check'); renderTeam(); if (!isBoss() && can('team:check')) loadTeam(todayKst()).then(renderTeam); }
@@ -2474,6 +2474,18 @@
     }
     flush(); return out.join('').replace(/(<br>)+$/, '');
   }
+  // 원내 공지 하위 탭: 공지사항 / 수가표 / 이벤트. 이벤트는 공지사항(오른쪽 패널)과 이벤트 탭 양쪽에 보임
+  const NT_TABS = [['notice', '공지사항'], ['price', '수가표'], ['event', '이벤트']];
+  function renderNoticeHub() {
+    if (state.ntTab == null) try { state.ntTab = localStorage.ntTab; } catch {}
+    const tab = NT_TABS.some(t => t[0] === state.ntTab) ? state.ntTab : 'notice', hub = $('noticeHub');
+    const body = { notice: `<div class="nt-layout"><section class="lv-panel sharedcal nt-cal" aria-label="공지 기간 캘린더"></section><aside class="lv-panel nt-ev" aria-label="이벤트"></aside></div><section class="lv-panel nt-panel" aria-label="원내 공지"></section>`,
+      price: `<section class="lv-panel nt-price" aria-label="수가표"><p class="muted">수가표를 준비하고 있어요.</p></section>`,
+      event: `<section class="lv-panel nt-ev nt-ev-full" aria-label="이벤트"></section>` }[tab];
+    hub.innerHTML = `<header class="lv-head"><div><h1>원내 공지</h1><p>병원 전 직원 공지 · 작성은 공지 담당자만</p></div></header><div class="seg nt-tabs" role="tablist" aria-label="원내 공지 메뉴">${NT_TABS.map(([k, l]) => `<button type="button" role="tab" data-ntt="${k}" aria-selected="${tab === k}" class="${tab === k ? 'active' : ''}">${l}</button>`).join('')}</div>${body}`;
+    hub.querySelector('.nt-tabs').onclick = e => { const b = e.target.closest('[data-ntt]'); if (!b || b.dataset.ntt === tab) return; state.ntTab = b.dataset.ntt; try { localStorage.ntTab = state.ntTab; } catch {} renderNoticeHub(); };
+    paintNotices();
+  }
   // 오른쪽 이벤트 패널: 이벤트 공지만, 국가별로 나눠 보기(콘텐츠 스튜디오 채널 필터처럼)
   const NT_COUNTRIES = ['한국', '일본', '중화권', '영어권', '기타'];
   const isEventN = x => x.event || /\[이벤트\]/.test(x.title || '');
@@ -2517,7 +2529,7 @@
     CalKit.bind(host, { onNav: n => { state.ntMonth = CalKit.navMonth(month, n); paintNoticeCal(list); }, onBar: id => noticeDlg(id) });
   }
   function paintNotices() {
-    const box = document.querySelector('#noticeHub .nt-panel'); if (!box) return;
+    const box = document.querySelector('#noticeHub .nt-panel'); if (!box) return paintNoticeEv(state.notices?.notices || []); // 이벤트 탭엔 목록 패널이 없음
     const n = state.notices || { notices: [], can: false }, open = state.ntOpen || new Set(); state.ntOpen = open;
     box.innerHTML = `<div class="nt-head"><h2>원내 공지 <small>${n.notices.length}</small></h2>${n.can ? '<button type="button" class="nt-write" aria-expanded="false">공지 쓰기</button>' : ''}</div>
       ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-period">기간 <input type="date" name="from" aria-label="기간 시작"> ~ <input type="date" name="to" aria-label="기간 끝"></label><label class="nt-period">국가 <select name="country" aria-label="국가">' + ['', ...NT_COUNTRIES].map(c => '<option value="' + c + '">' + (c || '없음') + '</option>').join('') + '</select></label><label class="nt-pin"><input type="checkbox" name="event"> 이벤트</label><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}

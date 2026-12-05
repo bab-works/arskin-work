@@ -2380,3 +2380,7 @@ thead .pm-who{z-index:3}
 .ot-chk input{width:16px;height:16px;accent-color:#f59f00;cursor:pointer}
 @media (max-width:900px){.ot-kpis{grid-template-columns:repeat(2,1fr)}}
 @media(prefers-reduced-motion:reduce){.ot-bar i{animation:none}}
+/* 원내 공지 하위 탭 */
+.nt-tabs{max-width:420px;margin-bottom:16px}
+.nt-ev-full .nte-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+@media(max-width:640px){.nt-tabs{max-width:none}}
