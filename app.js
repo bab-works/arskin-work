@@ -2005,8 +2005,8 @@
     const paintAll = () => {
       const names = Object.keys(draft).filter(n => !q || (n + disp(n) + teamOf(n)).includes(q)), groups = {};
       names.forEach(n => (groups[teamOf(n)] ||= []).push(n));
-      const order = ['마케팅', '원장님', ...Object.keys(groups).filter(t => t !== '마케팅' && t !== '원장님').sort((a, b) => a.localeCompare(b, 'ko'))].filter(t => groups[t]), nd = dirty();
-      box.innerHTML = `<div class="pm-top"><p class="muted">칸을 누르면 <b class="lv-txt lv-none">없음</b> → <b class="lv-txt lv-view">보기</b> → <b class="lv-txt lv-edit">편집</b> 순서로 바뀌어요. 누른 채 끌면 같은 값으로 한 번에 칠해져요. 「역할로 채우기」로 한 줄을 채운 뒤 필요한 칸만 바꾸세요. 맨 위 메뉴 이름을 누르면 그 열 전체가 바뀌어요. 관리자는 항상 전부 편집이에요.</p>
+      const dr = t => { const i = DEPTS.indexOf(t); return i < 0 ? 99 : i; }, order = ['마케팅', '원장님', ...Object.keys(groups).filter(t => t !== '마케팅' && t !== '원장님').sort((a, b) => dr(a) - dr(b) || a.localeCompare(b, 'ko'))].filter(t => groups[t]), nd = dirty();
+      box.innerHTML = `<div class="pm-top"><p class="muted">칸을 누르면 <b class="lv-txt lv-none">없음</b> → <b class="lv-txt lv-view">보기</b> → <b class="lv-txt lv-edit">편집</b> 순서로 바뀌어요. 마우스로 누른 채 끌면 같은 값으로 한 번에 칠해져요(아이패드·폰은 톡 눌러야만 바뀌고, 스크롤로는 안 바뀌어요). 저장 전에 한 번 더 확인해요. 「역할로 채우기」로 한 줄을 채운 뒤 필요한 칸만 바꾸세요. 맨 위 메뉴 이름을 누르면 그 열 전체가 바뀌어요. 관리자는 항상 전부 편집이에요.</p>
         <input type="search" class="pm-q" placeholder="이름·팀 검색" aria-label="이름·팀 검색" value="${esc(q)}"></div>
         <div class="pm-wrap"><table class="pm-table"><thead><tr><th scope="col" class="pm-who">사람</th>${keys.map(k => `<th scope="col"><button type="button" class="pm-col" data-k="${k}" title="이 열 전체 바꾸기">${esc(short[k])}</button></th>`).join('')}</tr></thead>
         <tbody>${order.map(t => `<tr class="pm-team"><th colspan="${keys.length + 1}">${esc(t)} <small>${groups[t].length}명</small></th></tr>${groups[t].map(n => `<tr><th scope="row" class="pm-who"><div><b>${esc(disp(n))}</b>${disp(n) !== n ? `<small>${esc(n)}</small>` : ''}</div><select class="pm-role" data-n="${esc(n)}" aria-label="${esc(disp(n))} 역할로 채우기"><option value="">역할로 채우기…</option>${Object.keys(ROLE_PRESETS).map(r => `<option>${esc(r)}</option>`).join('')}</select></th>${keys.map(k => `<td>${cell(n, k)}</td>`).join('')}</tr>`).join('')}`).join('')}</tbody></table></div>
@@ -2015,16 +2015,20 @@
     };
     const setCell = (n, k, v) => { if (!draft[n] || draft[n][k] === v) return; draft[n][k] = v; const b = box.querySelector(`.pm-c[data-n="${CSS.escape(n)}"][data-k="${k}"]`); if (b) b.outerHTML = cell(n, k); };
     const bar = () => { const nd = dirty(), b = box.querySelector('.pm-bar'); b.classList.toggle('on', !!nd); b.innerHTML = barHtml(nd); };
-    box.onpointerdown = e => { const c = e.target.closest('.pm-c'); if (!c || e.button !== 0) return; e.preventDefault(); paint = LV_NEXT[draft[c.dataset.n][c.dataset.k]]; setCell(c.dataset.n, c.dataset.k, paint); bar(); };
+    let pt = 'mouse'; // 터치·펜은 스크롤하다 바뀌지 않게 누른 순간이 아니라 click(짧게 톡 누름)에서만, 끌어 칠하기는 마우스만
+    box.onpointerdown = e => { pt = e.pointerType; const c = e.target.closest('.pm-c'); if (!c || e.button !== 0 || pt !== 'mouse') return; e.preventDefault(); paint = LV_NEXT[draft[c.dataset.n][c.dataset.k]]; setCell(c.dataset.n, c.dataset.k, paint); bar(); };
     box.onpointerover = e => { if (!paint) return; const c = e.target.closest('.pm-c'); if (c) { setCell(c.dataset.n, c.dataset.k, paint); bar(); } };
     addEventListener('pointerup', () => { paint = null; });
     box.onkeydown = e => { const c = e.target.closest('.pm-c'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const n = c.dataset.n, k = c.dataset.k; setCell(n, k, LV_NEXT[draft[n][k]]); bar(); box.querySelector(`.pm-c[data-n="${CSS.escape(n)}"][data-k="${k}"]`)?.focus(); } };
     box.onchange = e => { const s = e.target.closest('.pm-role'); if (!s || !s.value) return; const pr = ROLE_PRESETS[s.value]; keys.forEach(k => setCell(s.dataset.n, k, pr[k] || 'none')); s.value = ''; bar(); };
     box.onclick = async e => {
+      const tc = e.target.closest('.pm-c'); if (tc && pt !== 'mouse') { setCell(tc.dataset.n, tc.dataset.k, LV_NEXT[draft[tc.dataset.n][tc.dataset.k]]); bar(); return; }
       const col = e.target.closest('.pm-col');
       if (col) { const k = col.dataset.k, names = [...box.querySelectorAll(`.pm-c[data-k="${k}"]`)].map(b => b.dataset.n); if (!names.length) return; const v = LV_NEXT[draft[names[0]][k]]; names.forEach(n => setCell(n, k, v)); bar(); return; }
       if (e.target.closest('.pm-undo')) { Object.keys(orig).forEach(n => { draft[n] = { ...orig[n] }; }); paintAll(); return; }
-      const sv = e.target.closest('.pm-save'); if (!sv) return; sv.disabled = true;
+      const sv = e.target.closest('.pm-save'); if (!sv) return;
+      const who = Object.keys(draft).filter(n => keys.some(k => draft[n][k] !== orig[n][k])).map(disp);
+      if (!await ask(`${who.join(', ')}의 권한 ${dirty()}칸이 바뀌어요.`, { title: '권한을 저장할까요?', ok: '저장' })) return; sv.disabled = true;
       const perms = {}, ro = {}; Object.keys(draft).forEach(n => { perms[n] = keys.filter(k => draft[n][k] === 'none'); ro[n] = keys.filter(k => draft[n][k] === 'view'); });
       try { await savePerms(perms, ro); Object.keys(draft).forEach(n => { orig[n] = { ...draft[n] }; }); paintAll(); toast('권한을 저장했어요. 각자 새로고침하면 적용돼요'); } catch (err) { toast(err.message); sv.disabled = false; }
     };
@@ -2059,12 +2063,27 @@
     (state.accounts || []).forEach(a => { if (!all.some(p => p.name === a.name)) all.push({ name: a.name, label: disp(a.name), team: '', color: PALETTE[3] }); }); // 접속 코드만 있고 직원 명단에는 없던 계정도 함께
     // 계정 목록을 받은 뒤에는 접속 코드가 있는 사람만(원장님은 맨 위에 따로). 관리자(미스타전)도 본인 부서에 그대로 보인다
     const ppl = accNames ? all.filter(p => p.name !== DIRECTOR_WHO && accNames.has(p.name)) : all, rank = p => { const i = POSITIONS.indexOf(p.pos); return i < 0 ? 9 : i; };
-    const chip = p => `<button type="button" class="org-p" data-n="${esc(p.name)}" style="--pc:${esc(p.color || '#8b95a1')}"><i class="lv-dot"></i><b>${esc(p.name)}</b>${p.pos ? `<em>${esc(p.pos)}</em>` : '<em class="none">직책 없음</em>'}<small>${[p.team, p.alias && p.alias !== p.name ? p.alias : ''].filter(Boolean).map(esc).join(' · ')}</small></button>`;
-    const used = new Set(), groups = ORG.map(([t, ds]) => { const m = ppl.filter(p => ds.includes(p.team)).sort((a, b) => rank(a) - rank(b)); m.forEach(p => used.add(p.name)); return [t, m]; }), rest = ppl.filter(p => !used.has(p.name));
+    const gSet = new Set((state.accounts || []).filter(a => a.g).map(a => a.name)), gMark = n => gSet.has(n) ? '<span class="org-g" title="구글 로그인 연결됨" aria-label="구글 로그인 연결됨"><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path fill="#4285F4" d="M17.6 9.2c0-.6-.1-1.2-.2-1.7H9v3.3h4.8a4.1 4.1 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.7-3.9 2.7-6.5z"/><path fill="#34A853" d="M9 18c2.4 0 4.5-.8 5.9-2.2L12 13.6c-.8.5-1.8.9-3 .9-2.3 0-4.3-1.6-5-3.7H1v2.3A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M4 10.7a5.4 5.4 0 0 1 0-3.4V5H1a9 9 0 0 0 0 8l3-2.3z"/><path fill="#EA4335" d="M9 3.6c1.3 0 2.5.5 3.4 1.3L15 2.3A9 9 0 0 0 1 5l3 2.3c.7-2.1 2.7-3.7 5-3.7z"/></svg></span>' : '<span class="org-g off" title="구글 로그인 안 함">미연동</span>';
+    const chip = p => `<button type="button" class="org-p" data-n="${esc(p.name)}" style="--pc:${esc(p.color || '#8b95a1')}"><i class="lv-dot"></i><b>${esc(p.name)}${gMark(p.name)}</b><span class="org-tags"><span class="org-dept">${esc(p.team || '부서 없음')}</span>${p.pos ? `<em>${esc(p.pos)}</em>` : '<em class="none">직책 없음</em>'}</span>${p.alias && p.alias !== p.name ? `<small>${esc(p.alias)}</small>` : ''}</button>`;
+    const used = new Set(), byTeam = (a, b) => DEPTS.indexOf(a.team) - DEPTS.indexOf(b.team) || rank(a) - rank(b), groups = ORG.map(([t, ds]) => { const m = ppl.filter(p => ds.includes(p.team)).sort(byTeam); m.forEach(p => used.add(p.name)); return [t, m]; }), rest = ppl.filter(p => !used.has(p.name));
     if (rest.length) groups.push(['부서 미지정', rest]);
     document.querySelector('#settingsHub .org-count').textContent = ppl.length + '명';
-    box.innerHTML = `<div class="org-top"><span class="org-root">원장님</span></div><div class="org-grid">${groups.map(([t, m]) => `<section class="org-team"><h4>${t} <small>${m.length}</small></h4><div class="org-list">${m.map(chip).join('') || '<p class="muted">아직 없어요</p>'}</div></section>`).join('')}</div>`;
+    const noG = accNames ? [...new Set([...ppl.map(p => p.name), ...state.accounts.map(a => a.name)])].filter(n => n !== DIRECTOR_WHO && !gSet.has(n) && !C.PEOPLE.some(p => p.name === n)) : [];
+    box.innerHTML = `<div class="org-top"><span class="org-root">원장님</span></div><div class="org-grid">${groups.map(([t, m]) => `<section class="org-team"><h4>${t} <small>${m.length}</small></h4><div class="org-list">${m.map(chip).join('') || '<p class="muted">아직 없어요</p>'}</div></section>`).join('')}</div>${noG.length ? `<button type="button" class="org-clean danger">구글 로그인 안 한 계정 정리 (${noG.length}명)</button>` : ''}`;
+    const cl = box.querySelector('.org-clean'); if (cl) cl.onclick = e => { e.stopPropagation(); orgClean(noG); };
     box.onclick = e => { const b = e.target.closest('[data-n]'); if (b) orgEdit(ppl.find(p => p.name === b.dataset.n)); };
+  }
+  // 구글 로그인을 안 한 계정을 골라 한 번에 지운다(계정 하나씩 지우는 removePerson 과 같은 요청, 지난 연월차 기록은 서버가 남김)
+  function orgClean(names) {
+    const d = el(`<dialog class="code-dlg org-dlg" aria-labelledby="ocT"><form method="dialog"><h2 id="ocT">구글 로그인 안 한 계정 정리</h2><p>체크한 사람을 직원 계정·조직도·메뉴 권한·연월차 명단에서 지워요. 접속 코드도 함께 지워져요. 남길 사람은 체크를 풀어 주세요.</p>
+      <div class="op-list">${names.map(n => `<label class="oc-row"><input type="checkbox" value="${esc(n)}" checked> <b>${esc(disp(n))}</b>${disp(n) !== n ? ` <small>${esc(n)}</small>` : ''} <small>${esc(staffOf(n).team || '')}</small></label>`).join('')}</div>
+      <div class="tr-acts"><button type="button" class="al-x">취소</button><button class="primary danger">삭제</button></div></form></dialog>`);
+    document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('.al-x').onclick = () => d.close();
+    d.querySelector('form').onsubmit = async e => { e.preventDefault(); const pick = [...d.querySelectorAll('input:checked')].map(i => i.value); if (!pick.length) return d.close();
+      const b = d.querySelector('.primary'); b.disabled = true; let done = 0;
+      try { for (const name of pick) { const j = await api.post({ action: 'accounts', op: 'removePerson', name }); state.accounts = j.accounts || state.accounts; state.perms = j.perms || state.perms; state.staff = j.staff || state.staff; state.members = (state.members || []).filter(n => n !== name); done++; b.textContent = `삭제 중 ${done}/${pick.length}`; }
+        toast(`${done}명을 지웠어요`); } catch (err) { toast(`${done}명 지운 뒤 멈췄어요: ${err.message}`); }
+      d.close(); renderSettings(); };
   }
   // 직원 관리: 사람을 골라 로그인 정보 외 전부(본명·별칭·부서·직책·입사일·생일·메뉴 권한) 수정
   function staffPicker() {

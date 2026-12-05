@@ -2351,7 +2351,7 @@ thead .pm-who{z-index:3}
 .pm-role{margin-top:4px;width:100%;font-size:11px;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:var(--grey50);color:var(--text-2)}
 .pm-team th{background:var(--grey50);text-align:left;padding:6px 10px;font-size:12px;color:var(--text-2);font-weight:700;position:sticky;left:0}.pm-team small{font-weight:500}
 .pm-table tbody td{padding:3px;border-bottom:1px solid var(--grey100);text-align:center}
-.pm-c{width:64px;height:34px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:8px;font-size:12px;font-weight:700;border:1.5px solid transparent;user-select:none;touch-action:none;transition:background .12s,transform .08s}
+.pm-c{width:64px;height:34px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:8px;font-size:12px;font-weight:700;border:1.5px solid transparent;user-select:none;touch-action:manipulation;transition:background .12s,transform .08s}
 .pm-c:active{transform:scale(.94)}.pm-c i{font-style:normal;font-size:12px}
 .pm-c.lv-none{background:var(--grey50);color:#b0b8c1}.pm-c.lv-view{background:#e8f3ff;color:#1b64da}.pm-c.lv-edit{background:#e6f6ee;color:#0a7a4a}
 .pm-c.chg{border-color:#f59f00;box-shadow:0 0 0 2px rgba(245,159,0,.18)}
@@ -2406,3 +2406,10 @@ thead .pm-who{z-index:3}
 .np-care{display:block;font-size:12px;font-weight:500;color:var(--text-2);margin-top:2px}
 .np-note td{text-align:left;white-space:normal;font-weight:500;font-size:13px;color:#b35300;padding:6px 0}
 @media(max-width:640px){.np-lang{flex-basis:100%}.np-q{font-size:16px}}
+/* 조직도: 팀·직책 태그, 구글 로그인 표시 */
+.org-grid .org-p{grid-template-columns:auto 1fr;grid-template-rows:auto}.org-grid .org-p .lv-dot{grid-row:1/4}
+.org-p b{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.org-p .org-tags{grid-column:2;display:inline-flex;flex-wrap:wrap;gap:4px;margin-top:4px}.org-p small{grid-column:2}
+.org-p .org-dept{font-size:12px;font-weight:600;color:var(--text-2);background:var(--grey100);padding:1px 8px;border-radius:99px}
+.org-g{display:inline-flex;align-items:center}.org-g.off{font-size:10px;font-weight:600;color:#b0b8c1;border:1px solid var(--grey100);border-radius:99px;padding:0 5px;line-height:15px}
+.org-clean{margin-top:12px;min-height:44px;padding:0 14px;border-radius:10px;font:inherit;font-size:13px}
+.oc-row{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:10px;background:var(--grey50);font-size:14px}.oc-row input{width:18px;height:18px;margin:0}.oc-row small{color:var(--text-2)}
