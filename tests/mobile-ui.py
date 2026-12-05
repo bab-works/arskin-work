@@ -97,11 +97,14 @@ with sync_playwright() as p:
         print('PASS: layout',width,height)
     # 아이패드 터치: 권한 표는 스크롤로 안 바뀌고 톡 눌러야만 바뀜, 저장 전 확인 / 조직도 팀·직책·구글 표시, 간호·피부 연달아
     ipad=browser.new_context(**p.devices['iPad Pro 11'],reduced_motion='reduce');install(ipad);tp=ipad.new_page();tp.on('pageerror',lambda e:errors.append(e.stack))
-    tp.goto('http://127.0.0.1:3000',wait_until='networkidle');tp.evaluate("localStorage['pref:fold:perm']='true';localStorage['pref:fold:org']='true'")
+    tp.goto('http://127.0.0.1:3000',wait_until='networkidle')
     tp.locator('#menuBtn').click();tp.locator('.nav [data-view="settings"], #sidebar [data-view="settings"]').first.click()
-    for f in ['perm','org']:
-        d=tp.locator(f'#settingsHub details[data-fold="{f}"]')
-        if not d.evaluate('(e)=>e.open'):d.locator('summary').click()
+    # 설정: 아이패드 세로(모바일 폭)는 목록 → 상세, 뒤로가기로 목록, 덜 쓰는 항목은 '기타' 아래
+    keys=tp.locator('.set-item').evaluate_all('(b)=>b.map(x=>x.dataset.k)');assert keys.index('hol')>keys.index('org') and keys[-1]=='menu',keys
+    assert tp.locator('.set-body').is_hidden()
+    tp.locator('.set-item[data-k="org"]').tap();assert tp.locator('#set-org').is_visible() and tp.locator('.set-nav').is_hidden()
+    tp.go_back();tp.locator('.set-nav').wait_for();assert tp.locator('#viewSettings').is_visible()
+    tp.locator('.set-item[data-k="perm"]').tap()
     tp.locator('.pm-c').first.wait_for()
     cell=tp.locator('.pm-c').first;before=cell.get_attribute('class')
     assert cell.evaluate("(e)=>getComputedStyle(e).touchAction")!='none','cells must let the table scroll'
@@ -110,10 +113,11 @@ with sync_playwright() as p:
     tp.locator('.pm-save').tap();tp.locator('dialog[open]').wait_for();tp.keyboard.press('Escape');tp.locator('dialog[open]').wait_for(state='hidden')
     assert tp.locator('.pm-bar.on').count()==1,'cancelling the confirmation keeps the draft unsaved'
     teams=tp.locator('.pm-team th').all_inner_texts();ti=[t.split()[0] for t in teams];assert ti.index('피부')==ti.index('간호')+1,ti
+    tp.locator('#set-perm .set-back').tap();tp.locator('.set-item[data-k="org"]').tap()
     tp.locator('.org-p').first.wait_for();assert tp.locator('.org-p .org-dept').count()>0 and tp.locator('.org-g:not(.off) svg').count()>0 and tp.locator('.org-g.off').count()==1
     assert '1명' in tp.locator('.org-clean').inner_text()
     tp.screenshot(path=str(out/'settings-ipad.png'),full_page=True);ipad.close()
-    print('PASS: iPad permission table scroll-safe taps, save confirmation, nurse/skin adjacent, org team/position/Google marks')
+    print('PASS: settings list → detail and back; iPad permission table scroll-safe taps, save confirmation, nurse/skin adjacent, org team/position/Google marks')
     assert not errors,errors
     (out/'axe-results.json').write_text(json.dumps(findings,ensure_ascii=False,indent=2))
     browser.close()
