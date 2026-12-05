@@ -897,7 +897,7 @@ function inventoryNewMonthLocked_() {
    보기 = 간호·피부 직원(연월차 명단 부서) + 이름에 간호·피부가 든 공용 계정 + 원장님 + 관리자. 기준 수정 = 간호 팀장(STOCK_LEAD, 관리자가 지정) + 관리자 ---------- */
 function stockEligible_(me) {
   if (!me) return false; if (me === ADMIN || me === DIRECTOR || inList_(OFFBOARDERS, me) || /간호|피부/.test(me)) return true; // 관리자급(퇴사 처리 권한자)도 조회
-  return (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /간호|피부/.test(x.team); });
+  return (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === canon_(me) && /간호|피부/.test(x.team); });
 }
 function stockLead_() {
   var v = PropertiesService.getScriptProperties().getProperty('STOCK_LEAD'); if (v !== null) return v;
@@ -929,7 +929,7 @@ function stockRead_(fresh) {
 // 일자별 표의 「12월 4일」 → 2026-12-04 (연도는 기준 월에서)
 function stockDate_(a, month) { var m = String(a).match(/^(\d{1,2})월\s*(\d{1,2})일/), y = (String(month).match(/(20\d\d)/) || [])[1]; return m && y ? y + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2) : ''; }
 // 입고·출고는 간호·피부팀원(+간호·피부 공용 계정)만 쓴다. 관리자·원장님은 보기만(사용자 결정 2026-12-04)
-function stockCanLog_(me) { return !!me && me !== DIRECTOR && (/간호|피부/.test(me) || (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /간호|피부/.test(x.team); })); }
+function stockCanLog_(me) { return !!me && me !== DIRECTOR && (/간호|피부/.test(me) || (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === canon_(me) && /간호|피부/.test(x.team); })); }
 // 부족 = 현재고 ≤ 기준 수량, 품절 = 현재고 ≤ 0 (기준이 없어도 알림)
 function stockShort_(d, mins) { return d.items.filter(function (x) { var mn = mins[x.key]; return x.stock !== null && (x.stock <= 0 || (typeof mn === 'number' && x.stock <= mn)); }); }
 function stock_(b, me, audit) {
@@ -1403,14 +1403,14 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-05.07'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-05.08'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
 function onAll_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PERMS_ON') || 'null') || { '원장님': OPTIN_KEYS, '차가영': OPTIN_KEYS, '골져스차': OPTIN_KEYS }; } catch (e) { return {}; } }
 function optinDeny_(me) { if (me === ADMIN) return []; var on = onAll_()[me] || onAll_()[canon_(me)] || []; return OPTIN_KEYS.filter(function (k) { return on.indexOf(k) < 0; }); }
-function denyFor_(me) { var d = denyBase_(me).filter(function (k) { return OPTIN_KEYS.indexOf(k) < 0; }).concat(optinDeny_(me)); if (d.indexOf('stock') < 0 && me !== ADMIN && !stockEligible_(me)) d = d.concat(['stock']); if (d.indexOf('calls') < 0 && me !== ADMIN && me !== DIRECTOR && !isMarketer_(me) && !(denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /상담|코디/.test(x.team); })) d = d.concat(['calls']); if (d.indexOf('overtime') < 0 && me !== ADMIN && isMarketingTeam_(me)) d = d.concat(['overtime']); return d; }
+function denyFor_(me) { var d = denyBase_(me).filter(function (k) { return OPTIN_KEYS.indexOf(k) < 0; }).concat(optinDeny_(me)); if (d.indexOf('stock') < 0 && me !== ADMIN && !stockEligible_(me)) d = d.concat(['stock']); if (d.indexOf('calls') < 0 && me !== ADMIN && me !== DIRECTOR && !isMarketer_(me) && !(denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === canon_(me) && /상담|코디/.test(x.team); })) d = d.concat(['calls']); if (d.indexOf('overtime') < 0 && me !== ADMIN && isMarketingTeam_(me)) d = d.concat(['overtime']); return d; }
 function denyBase_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me].slice(); return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
 function revenueOnly_(me) { var d = denyFor_(me); return PERM_KEYS.every(function (k) { return k === 'revenue' || d.indexOf(k) >= 0; }); }
 // 보기 전용: PERMS_RO = {이름: [메뉴키...]} 메뉴는 보이지만 저장·수정은 막는다(PERMS 는 아예 숨김)
@@ -2181,7 +2181,7 @@ function signups_(b, me, audit) {
 function myAlias_(me, alias, audit) {
   if (audit) throw new Error('검수용 코드는 읽기 전용입니다');
   alias = String(alias || '').trim().slice(0, 20); if (/[<>]/.test(alias)) throw new Error('별칭에 쓸 수 없는 글자가 있어요');
-  var staff = staffList_(), hit = staff.filter(function (y) { return y.name === me; })[0];
+  var staff = staffList_(), hit = staff.filter(function (y) { return y.name === canon_(me); })[0];
   if (hit) hit.alias = alias; else staff.push({ name: me, team: isMarketer_(me) ? '마케팅' : '', color: '', alias: alias, hired: '', birth: '' });
   staffSave_(staff); return staffList_();
 }
@@ -2234,7 +2234,7 @@ function xsPermMigrate_() {
     P.setProperty('PERMS', JSON.stringify(perms)); P.setProperty('PERMS_RO', JSON.stringify(ro)); P.setProperty('PERMS_ON', JSON.stringify(on)); P.setProperty('XS_PERM_MIG', '1');
   } finally { lk.releaseLock(); }
 }
-function isMarketingTeam_(me) { return isMarketer_(me) || (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === me && /마케팅/.test(x.team); }); }
+function isMarketingTeam_(me) { return isMarketer_(me) || (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === canon_(me) && /마케팅/.test(x.team); }); }
 function xsAccess_(kind, me, audit) {
   if (!me || !XSHEETS[kind] || revenueOnly_(me)) return { read: false };
   xsPermMigrate_();
