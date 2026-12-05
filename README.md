@@ -159,3 +159,9 @@ Apps Script 편집기에서 다음 함수를 한 번 실행해 권한을 승인�
 3. `ACCESS_CODES`에 그 사람의 접속 코드를 추가합니다.
 
 Apps Script를 실행하는 계정이 새 시트의 편집 권한을 가지고 있어야 합니다.
+
+## 공통 UI와 모바일 회귀 검사
+
+`ui-kit.js/css`는 서랍·패널의 키보드 초점, 배경 비활성화, 표의 키보드 접근, 편집 중 값 보존과 모바일 터치 크기를 공유합니다. `cal-kit.js/css`는 공통 달력이며 편집 가능한 날짜를 키보드로 이동할 수 있습니다. 모바일에서도 브라우저 확대를 허용합니다.
+
+검사: `node --test tests/*.test.cjs`, 각 JS의 `node --check`. Chromium과 Python Playwright, 별도 axe-core가 있는 환경에서 정적 서버를 3000번 포트에 띄운 뒤 `python3 tests/mobile-ui.py --axe /path/to/axe.min.js`를 실행합니다. 브라우저 검사는 합성 데이터로 외부 요청을 가로채므로 실제 시트에 쓰지 않습니다. 11개 화면의 접근성과 7개 화면 크기, 서랍·표 편집·비동기 재고 저장을 확인합니다. 실제 iPhone/Safari·스크린리더 및 실계정 저장 검증은 별도입니다.

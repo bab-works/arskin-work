@@ -251,7 +251,7 @@
   /* ---------- report ---------- */
   function sec(title, ...nodes) { const s = el(`<section class="sec"><h3>${esc(title)}</h3></section>`); nodes.forEach(n => s.append(n)); return s; }
   function textarea(cls, value, onSave, ph) {
-    const t = el(`<textarea class="${cls}" placeholder="${esc(ph || '')}"></textarea>`); t.value = value;
+    const t = el(`<textarea class="${cls}" aria-label="${esc(ph || '내용')}" placeholder="${esc(ph || '')}"></textarea>`); t.value = value;
     t.onchange = () => onSave(t.value); autosize(t); t.oninput = () => autosize(t); return t;
   }
   function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
@@ -272,7 +272,7 @@
   }
   // 제목 바로 고치기(내부 촬영 리스트와 같은 방식): 누르면 편집, Enter 저장, Esc 취소
   function editTitle(text, save, opts = {}) {
-    const tx = el('<div class="tx" contenteditable="plaintext-only"></div>'); tx.textContent = text;
+    const tx = el('<div class="tx" role="textbox" aria-label="업무 내용" contenteditable="plaintext-only"></div>'); tx.textContent = text;
     if (opts.selectAll) tx.onfocus = () => requestAnimationFrame(() => getSelection().selectAllChildren(tx));
     tx.onblur = () => { const v = tx.textContent.trim(); if (!v) { tx.textContent = text; return; } if (v !== text) { text = v; save(v); } };
     tx.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); tx.blur(); } if (e.key === 'Escape') { tx.textContent = text; tx.blur(); } };
@@ -322,7 +322,7 @@
     else if ((r.section === '공통업무' || r.section === '공통반복') && !isDirector()) { const h = el(`<button type="button" class="drag" aria-label="${esc(r.text)} 캘린더로 끌기" title="끌어서 캘린더 날짜에 놓으면 일정으로 등록">${icon('drag', 16)}</button>`); h.onpointerdown = e => startCalDrag(e, row, r); row.append(h); }
     if (!opts.noStatus) row.append(statusButton(r, code => setStatus(r, code)));
     // '분류) 내용' 은 칩으로 보여주기만 하고, 편집할 때는 원문 전체를 그대로 보여준다
-    const tx = el(`<div class="tx" contenteditable="plaintext-only"></div>`), chip = el('<span class="cat" hidden></span>');
+    const tx = el(`<div class="tx" role="textbox" aria-label="업무 내용" contenteditable="plaintext-only"></div>`), chip = el('<span class="cat" hidden></span>');
     const paint = () => paintCat(r, chip, tx);
     paint();
     tx.onfocus = () => { chip.hidden = true; tx.textContent = r.text; };
@@ -453,7 +453,7 @@
     const p = progressOf(r), open = state.expanded.has('p:' + r.id);
     const card = el(`<div class="project-card${open ? ' open' : ''}" data-id="${esc(r.id)}"></div>`);
     const line = el('<div class="pc-line"></div>'); line.append(dragHandle(r));
-    const title = el('<div class="project-title" contenteditable="plaintext-only"></div>'), chip = el('<span class="cat" hidden></span>');
+    const title = el('<div class="project-title" role="textbox" aria-label="프로젝트 제목" contenteditable="plaintext-only"></div>'), chip = el('<span class="cat" hidden></span>');
     paintCat(r, chip, title);
     title.onfocus = () => { chip.hidden = true; title.textContent = r.text; }; // 고칠 때는 '분류) 내용' 원문 그대로
     title.onblur = () => { const text = title.textContent.trim(); if (text && text !== r.text) { updateRow(r, { text }); render(); } else paintCat(r, chip, title); };
@@ -471,7 +471,7 @@
       const sub = el('<div class="subtask"></div>'); sub.dataset.id = child.id;
       const check = el('<input type="checkbox">'); check.checked = isDone(child); check.setAttribute('aria-label', child.text + ' 완료');
       check.onchange = () => { if (check.checked && !isDone(child)) shareDone(child); changeSubtask(r, child, { status: check.checked ? 'done' : 'todo', completed: check.checked ? todayKst() : '' }); };
-      const text = el(`<div class="subtask-text${check.checked ? ' done' : ''}" contenteditable="plaintext-only"></div>`); text.textContent = child.text;
+      const text = el(`<div class="subtask-text${check.checked ? ' done' : ''}" role="textbox" aria-label="하위 업무 내용" contenteditable="plaintext-only"></div>`); text.textContent = child.text;
       text.onblur = () => { const value = text.textContent.trim(); if (value && value !== child.text) changeSubtask(r, child, { text: value }); else if (!value) text.textContent = child.text; };
       text.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); text.blur(); } };
       const remove = el(`<button title="하위 업무 삭제" aria-label="하위 업무 삭제">${icon('x', 14)}</button>`); remove.onclick = () => changeSubtask(r, child, {}, true);
@@ -491,7 +491,7 @@
 
 
   function addInput(onAdd, ph = '+ 추가 (Enter)') {
-    const w = el(`<div class="add"><input placeholder="${ph}"></div>`); const i = w.firstChild;
+    const w = el(`<div class="add"><input aria-label="${esc(ph)}" placeholder="${esc(ph)}"></div>`); const i = w.firstChild;
     i.onkeydown = e => {
       if (e.isComposing) return;
       if (e.key === 'Escape') { i.value = ''; i.blur(); }
@@ -863,7 +863,10 @@
         g.append(gd);
         items[0].n.before(g); items.forEach(i => i.n.remove());
       });
-      node.querySelector('.sec-count').textContent = `${list.querySelectorAll(':scope > .row.done').length}/${list.querySelectorAll(':scope > .row').length}`; // 화면에 보이는 줄 기준(기획 미저장 항목 포함, 단계 묶음은 1줄)
+      const shown = list.querySelectorAll(':scope > .row').length;
+      let count = node.querySelector('.sec-count');
+      if (!count && shown) { count = el('<small class="sec-count"></small>'); node.querySelector('h3').append(count); }
+      if (count) count.textContent = `${list.querySelectorAll(':scope > .row.done').length}/${shown}`; // 화면에 보이는 줄 기준(기획 미저장 항목 포함, 단계 묶음은 1줄)
       const rest = [...list.querySelectorAll(':scope > [data-id]:not(.reel), :scope > .reel-group')];
       if (planRows.length && rest.length) { const h = el(`<h4 class="reel-head">직접 추가 · ${rest.length}</h4>`); add.before(h); rest.forEach(n => add.before(n)); }
     }
@@ -893,7 +896,7 @@
   }
   function memoBubble(anchor, r, ro = false, key = 'end') {
     document.querySelector('.memo-bubble')?.remove();
-    const b = anchor.getBoundingClientRect(), pop = el(`<div class="memo-bubble" role="dialog" aria-label="${esc(r.text)} 메모"><textarea rows="4" placeholder="이 항목 메모 (자동 저장)"></textarea><small>자동 저장 · Esc로 닫기</small></div>`);
+    const b = anchor.getBoundingClientRect(), pop = el(`<div class="memo-bubble" role="dialog" aria-label="${esc(r.text)} 메모"><textarea rows="4" aria-label="항목 메모" placeholder="이 항목 메모 (자동 저장)"></textarea><small>자동 저장 · Esc로 닫기</small></div>`);
     const ta = pop.querySelector('textarea'); ta.value = r[key] || ''; let t; if (ro) { ta.readOnly = true; pop.querySelector('small').textContent = '보기 전용 · 이 사람만 고칠 수 있어요'; }
     const flush = () => { clearTimeout(t); const v = ta.value.trim(); if (!ro && v !== (r[key] || '')) { updateRow(r, { [key]: v }); anchor.classList.toggle('has', !!v); anchor.title = v || '메모'; } };
     ta.oninput = () => { clearTimeout(t); t = setTimeout(flush, 700); };
@@ -905,7 +908,7 @@
     setTimeout(() => addEventListener('pointerdown', off, true), 0); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   }
   function openFollowMemo(d) {
-    const dlg = el(`<dialog class="code-dlg fu-memo-dlg" aria-labelledby="fuMemoT"><h2 id="fuMemoT">팔로업 메모</h2><textarea rows="10" placeholder="팔로업 진행 상황, 연락할 사람, 다음 액션 등을 적어 두세요. 자동 저장됩니다."></textarea><div class="tr-acts"><small class="muted">자동 저장 · 다음 근무일로 이어집니다</small><button type="button" class="primary">닫기</button></div></dialog>`);
+    const dlg = el(`<dialog class="code-dlg fu-memo-dlg" aria-labelledby="fuMemoT"><h2 id="fuMemoT">팔로업 메모</h2><textarea rows="10" aria-label="팔로업 메모" placeholder="팔로업 진행 상황, 연락할 사람, 다음 액션 등을 적어 두세요. 자동 저장됩니다."></textarea><div class="tr-acts"><small class="muted">자동 저장 · 다음 근무일로 이어집니다</small><button type="button" class="primary">닫기</button></div></dialog>`);
     const ta = dlg.querySelector('textarea'); ta.value = cellText(d, '팔로업메모', ''); let t;
     const flush = () => { clearTimeout(t); if (ta.value !== cellText(d, '팔로업메모', '')) setCellText(d, '팔로업메모', '', ta.value); };
     ta.oninput = () => { clearTimeout(t); t = setTimeout(flush, 800); };
@@ -1517,7 +1520,7 @@
   function leaveDirSheet() { state.person = state.prevPerson || C.DEFAULT_PERSON; state.rows = []; state.sel = null; state.sharedAnchor = null; load(); }
 
   async function pullRefresh() { // 당겨서 새로고침: 지금 화면 데이터를 서버에서 새로 받음(캐시는 그대로 먼저 보이고 뒤에서 교체)
-    const v = state.view, H = window, jobs = [api.get({ action: 'boot' }).then(j => { boot.at = Date.now(); applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); }).catch(() => {}), loadNotifs()];
+    const v = state.view, H = window, jobs = [api.get({ action: 'boot' }).then(j => { boot.at = Date.now(); applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); }), loadNotifs()];
     if (v === 'daily') jobs.push(load());
     else if (v === 'calendar') jobs.push(H.ContentHub?.refresh());
     else if (v === 'revenue') jobs.push(H.RevenueHub?.refresh());
@@ -1529,15 +1532,19 @@
     else if (v === 'director') jobs.push(loadDirector());
     else if (v === 'team') jobs.push(loadTeam(todayKst()).then(() => state.view === 'team' && renderTeam()));
     else if (v === 'home') { if (state.ext) state.ext.at = 0; jobs.push(loadExtMeets(), loadDirector()); }
-    await Promise.allSettled(jobs);
+    const results = await Promise.allSettled(jobs);
+    const failed = results.find(r => r.status === 'rejected');
+    if (failed) throw new Error('새로고침에 실패했습니다. 연결을 확인하고 다시 시도해 주세요');
     if (state.view === v && ['home', 'team', 'me', 'settings'].includes(v)) setView(v);
   }
   window.appRefresh = pullRefresh;
   function setView(v) {
+    const previousView = state.view;
     if (v === 'leaves') v = 'hospital'; // 연월차는 연월차 캘린더 안으로 합침
     if (state.revOnly && v !== 'revenue') v = 'revenue';
     if (v === 'inventory') v = 'stock'; // 재고조사표는 재고 관리 화면으로 합침
     state.view = v;
+    if (previousView !== v && matchMedia('(max-width:900px)').matches) window.scrollTo({ top: 0, behavior: 'instant' });
     const navV = v === 'daily' && isDirector() ? 'director' : v;
     document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === navV));
     $('menuBtn')?.classList.toggle('on', !['clinic', 'calendar', 'daily', 'director'].includes(navV)); // 서랍에만 있는 화면이면 메뉴 버튼 표시
@@ -1570,7 +1577,10 @@
 
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
     if (b.dataset.view === 'memo') return window.MemoHub.toggle(); // 메모는 지금 화면 위에 떠 있는 창
-    if (b.classList.contains('active') && b.dataset.view !== 'clinic') return setView('clinic'); // 같은 대메뉴를 다시 누르면 접고 홈으로
+    if (b.classList.contains('active') && b.dataset.view !== 'clinic') {
+      if (matchMedia('(max-width:900px)').matches) { window.scrollTo({ top: 0, behavior: 'instant' }); return; }
+      return setView('clinic'); // PC에서는 기존 대메뉴 접기 유지
+    }
     if (b.dataset.view === 'daily' && isDirector()) { leaveDirSheet(); return setView('daily'); } // 사람을 먼저 바꿔야 메뉴 표시가 맞는다
     const mineD = C.PEOPLE.find(p => p.name === state.dir.me && !p.director);
     if (b.dataset.view === 'daily' && mineD && state.person !== mineD.name) { state.person = mineD.name; state.rows = []; state.sel = null; setView('daily'); return load(); } // 일간보고서 = 내 보고서부터
@@ -1927,7 +1937,8 @@
     box.onclick = e => { const r = e.target.closest('.acct-row'); if (r) return acctPanel(r.dataset.name); if (e.target.closest('.acct-add')) acctPanel(''); };
   }
   function acctPanel(name) {
-    document.querySelector('.slide-panel')?.remove();
+    const panelOpener = document.activeElement;
+    const previousPanel = document.querySelector('.slide-panel'); previousPanel?._releaseFocus?.(false); previousPanel?.remove();
     const codes = (state.accounts || []).filter(a => name && a.name === name), gen = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
     const base = !!name && C.PEOPLE.some(p => p.name === name), canRemove = !!name && name !== DIRECTOR_WHO && !base, label = name === DIRECTOR_WHO ? '원장님' : (name ? staffOf(name).label : ''); // 기본 명단(마케터·관리자)은 config.js 사람이라 여기서 뺄 수 없음
     const wrap = el(`<div class="slide-panel" role="dialog" aria-modal="true" aria-label="직원 계정 설정"><div class="sp-dim"></div><aside class="sp-sheet">
@@ -1939,10 +1950,10 @@
       ${canRemove ? `<div class="sp-remove-box"><button type="button" class="sp-remove danger">직원·계정 삭제</button><p class="muted sp-note">접속 코드가 없거나 더 이상 쓰지 않는 직원을 직원 계정·조직도·메뉴 권한에서 지워요. 지난 연월차 기록은 남아요.</p></div>` : ''}
       ${base && name !== DIRECTOR_WHO ? '<p class="muted sp-note">기본 명단(마케터)에 있는 사람이라 명단에서는 빠지지 않아요. 접속만 막으려면 위에서 코드를 지우세요.</p>' : ''}</aside></div>`);
     document.body.append(wrap); requestAnimationFrame(() => wrap.classList.add('open'));
-    const close = () => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 280); };
-    const f = wrap.querySelector('.sp-form'); (wrap.querySelector('input[name=name]') || f.code).focus();
+    const close = () => { wrap._releaseFocus?.(); wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 280); };
+    const f = wrap.querySelector('.sp-form');
     wrap.querySelector('.sp-dim').onclick = wrap.querySelector('.sp-x').onclick = close;
-    wrap.onkeydown = e => { if (e.key === 'Escape') close(); };
+    wrap._releaseFocus = window.UiKit.focusScope(wrap, { onEscape: close, returnFocus: panelOpener, background: [document.querySelector('.app'), $('menuBtn'), $('meBtn'), $('bellBtn')] });
     wrap.querySelector('.sp-gen').onclick = () => { f.code.value = gen(); f.code.focus(); };
     const save = async body => { try { const j = await api.post({ action: 'accounts', ...body }); state.accounts = j.accounts; state.perms = j.perms || state.perms; state.staff = j.staff || state.staff; if (body.name && !state.members.includes(body.name)) state.members.push(body.name); toast('계정을 저장했습니다'); paintAccounts(); paintOrg(); close(); } catch (err) { toast(err.message); } };
     wrap.querySelector('.sp-codes').onclick = e => {
@@ -2541,12 +2552,13 @@
   // 아르스킨 전체: 오늘 한눈에 (공지 · 오늘 휴무 · 체험단 방문 · 팀별 바로가기). 볼 수 있는 것만
   // 퇴사 처리: 접속 코드 삭제 + 구글 로그인 차단 + 연월차 명단에서 빼기 (미스타전·원장님·차가영 실장·장혜린 팀장)
   async function offboardPanel() {
-    document.querySelector('.slide-panel')?.remove();
+    const panelOpener = document.activeElement;
+    const previousPanel = document.querySelector('.slide-panel'); previousPanel?._releaseFocus?.(false); previousPanel?.remove();
     const wrap = el(`<div class="slide-panel" role="dialog" aria-modal="true" aria-label="퇴사 처리"><div class="sp-dim"></div><aside class="sp-sheet"><header class="sp-head"><h2>퇴사 처리</h2><button type="button" class="sp-x" aria-label="닫기">${icon('x', 18)}</button></header>
       <p class="muted sp-note">퇴사 처리하면 접속 코드가 모두 지워지고, 연결된 구글 계정은 다시 로그인·가입 신청을 할 수 없어요. 연월차 명단에서도 빠지지만 지난 연월차 기록은 남아요.</p><div class="ob-body"><p class="muted">불러오는 중…</p></div></aside></div>`);
     document.body.append(wrap); requestAnimationFrame(() => wrap.classList.add('open'));
-    const close = () => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 280); };
-    wrap.querySelector('.sp-dim').onclick = wrap.querySelector('.sp-x').onclick = close; wrap.onkeydown = e => { if (e.key === 'Escape') close(); };
+    const close = () => { wrap._releaseFocus?.(); wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 280); };
+    wrap.querySelector('.sp-dim').onclick = wrap.querySelector('.sp-x').onclick = close; wrap._releaseFocus = window.UiKit.focusScope(wrap, { onEscape: close, returnFocus: panelOpener, background: [document.querySelector('.app'), $('menuBtn'), $('meBtn'), $('bellBtn')] });
     const body = wrap.querySelector('.ob-body');
     const paint = d => {
       body.innerHTML = `<ul class="ob-list">${d.members.map(m => `<li><div><b>${esc(m.alias || m.name)}</b>${m.alias ? ` <small>${esc(m.name)}</small>` : ''}<span>${esc(m.team || '팀 없음')}${m.emails.length ? ' · ' + esc(m.emails.join(', ')) : ' · 접속 코드만'}</span></div><button type="button" class="ob-rm" data-name="${esc(m.name)}">퇴사 처리</button></li>`).join('') || '<li class="muted">퇴사 처리할 수 있는 직원이 없어요</li>'}</ul>
@@ -2629,7 +2641,7 @@
   function hospAdd(anchor, date) { // 날짜의 +: 직원·종류를 골라 등록
     document.querySelector('.hosp-pop')?.remove();
     const ppl = state.offboard ? staffAll() : [staffOf(state.dir.me)], b = anchor.getBoundingClientRect();
-    const pop = el(`<form class="hosp-pop" role="dialog" aria-label="${date} 연월차 등록"><b>${+date.slice(5, 7)}/${+date.slice(8)} 연월차 등록</b><select name="who" aria-label="직원">${ppl.map(p => `<option value="${esc(p.name)}"${p.name === state.hospWho ? ' selected' : ''}>${esc(p.label)}${p.team ? ' · ' + esc(p.team) : ''}</option>`).join('')}</select><div class="hosp-kinds" role="radiogroup">${LEAVE_KINDS.map((k, i) => `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}>${k}</label>`).join('')}</div><input name="memo" placeholder="메모 (선택)" maxlength="60"><div class="hosp-acts"><button type="button" data-x>취소</button><button class="primary">등록</button></div></form>`);
+    const pop = el(`<form class="hosp-pop" role="dialog" aria-label="${date} 연월차 등록"><b>${+date.slice(5, 7)}/${+date.slice(8)} 연월차 등록</b><select name="who" aria-label="직원">${ppl.map(p => `<option value="${esc(p.name)}"${p.name === state.hospWho ? ' selected' : ''}>${esc(p.label)}${p.team ? ' · ' + esc(p.team) : ''}</option>`).join('')}</select><div class="hosp-kinds" role="radiogroup">${LEAVE_KINDS.map((k, i) => `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}>${k}</label>`).join('')}</div><input name="memo" aria-label="연월차 메모" placeholder="메모 (선택)" maxlength="60"><div class="hosp-acts"><button type="button" data-x>취소</button><button class="primary">등록</button></div></form>`);
     Object.assign(pop.style, { left: Math.min(innerWidth - 280, Math.max(8, b.left - 120)) + 'px', top: Math.min(innerHeight - 280, b.bottom + 4) + 'px' });
     document.body.append(pop); pop.querySelector('select').focus();
     pop.onsubmit = e => { e.preventDefault(); const f = e.target; pop.remove(); leaveEdit({ action: 'leaveAdd', who: f.who.value, date, kind: f.kind.value, memo: f.memo.value.trim() }); };

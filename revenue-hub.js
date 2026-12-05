@@ -79,7 +79,7 @@
     return new Promise(res => {
       const last = localStorage.rvStaff || '', opts = ['상담실장', '코디팀장', '데스크'];
       const d = document.createElement('dialog'); d.className = 'ask-dlg';
-      d.innerHTML = `<h2>누구의 일일마감인가요?</h2><p>담당자별로 따로 보관하고, 그 달 매출표는 모두를 합쳐서 만들어요.</p><div class="rv-staff-pick">${opts.map(o => `<button type="button" data-s="${o}" class="${o === last ? 'primary' : ''}">${o}</button>`).join('')}</div><input class="rv-staff-other" placeholder="다른 담당자 이름" maxlength="20" value="${opts.includes(last) ? '' : esc(last)}"><div class="ask-acts"><button type="button" data-v="0">취소</button><button type="button" data-v="1" class="primary">확인</button></div>`;
+      d.innerHTML = `<h2>누구의 일일마감인가요?</h2><p>담당자별로 따로 보관하고, 그 달 매출표는 모두를 합쳐서 만들어요.</p><div class="rv-staff-pick">${opts.map(o => `<button type="button" data-s="${o}" class="${o === last ? 'primary' : ''}">${o}</button>`).join('')}</div><input aria-label="다른 일일마감 담당자 이름" class="rv-staff-other" placeholder="다른 담당자 이름" maxlength="20" value="${opts.includes(last) ? '' : esc(last)}"><div class="ask-acts"><button type="button" data-v="0">취소</button><button type="button" data-v="1" class="primary">확인</button></div>`;
       let v = ''; d.onclick = e => { const b = e.target.closest('[data-s]'); if (b) { v = b.dataset.s; d.close(); return; } const a = e.target.closest('[data-v]'); if (a) { v = a.dataset.v === '1' ? (d.querySelector('.rv-staff-other').value.trim() || last) : ''; d.close(); } };
       d.onclose = () => { d.remove(); if (v) try { localStorage.rvStaff = v; } catch {} res(v); };
       document.body.append(d); d.showModal();

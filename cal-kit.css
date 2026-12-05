@@ -12,12 +12,12 @@
 .ck-wds span{text-align:center;font-size:12px;font-weight:600;color:#3c3c43}.ck-wds .sun{color:var(--ck-red)}.ck-wds .sat{color:var(--ck-blue)}
 .ck-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-height:104px;border-bottom:1px solid var(--ck-line);row-gap:2px;padding-bottom:4px}
 .ck-week:last-child{border-bottom:none}
-.ck-day{border-left:1px solid #f0f0f3;cursor:pointer;min-width:0;transition:background var(--dur-fast) var(--ease)}
+.ck-day{all:unset;box-sizing:border-box;display:block;border-left:1px solid #f0f0f3;cursor:pointer;min-width:0;transition:background var(--dur-fast) var(--ease)}
 .ck-day:first-child{border-left:none}
 .ck-day.sun,.ck-day.sat{background:#fafafc}
 .ck-day:hover{background:#f5f5f8}
 .ck-day.sel{background:#eef4ff}
-.ck-day.out{background:#fff}.ck-day.out .ck-dn{opacity:.4}
+.ck-day.out{background:#fff}.ck-day.out .ck-dn{opacity:1}.ck-day.out .ck-dn b{color:#62626a}
 .ck-dn{display:flex;align-items:center;gap:4px;padding:4px 6px 0;min-width:0}
 .ck-dn b{display:grid;place-items:center;min-width:26px;height:26px;padding:0 4px;border-radius:13px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;color:#111}
 .ck-day.sun .ck-dn b,.ck-day.hol .ck-dn b{color:var(--ck-red)}.ck-day.sat:not(.hol) .ck-dn b{color:var(--ck-blue)}
@@ -34,7 +34,7 @@
 .ck-it.done span{text-decoration:line-through;color:#8e8e93}
 .ck-holit{display:none}
 .ck-it .ck-sub{font-size:11px;font-weight:500;color:#6c6c70}
-.ck-more{all:unset;font-size:11px;font-weight:600;color:#8e8e93;padding:0 6px;cursor:pointer}
+.ck-more{all:unset;font-size:11px;font-weight:600;color:#62626a;padding:0 6px;cursor:pointer}
 .ck-bar{all:unset;box-sizing:border-box;min-width:0;height:20px;margin:0 2px;padding:0 6px;border-radius:5px;font-size:12px;font-weight:600;line-height:20px;background:var(--c);color:var(--f);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;z-index:1}
 .ck-bar.cl{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0}.ck-bar.cr{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
 .ck-day,.ck-its,.ck-bar{position:relative}

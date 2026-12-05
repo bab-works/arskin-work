@@ -95,6 +95,7 @@
     wireUpload(kind, host);
     const g = s.grid[s.tab]; if (!g || !s.d.canEdit) return;
     const wrap = host.querySelector('.xs-wrap'), opts = suggest(g); if (!wrap) return;
+    window.UiKit.editableCells(wrap, 'td.xs-e', td => cellLabel(g, +td.dataset.r, +td.dataset.c) || colName(+td.dataset.c) + (+td.dataset.r + 1));
     wrap.onclick = e => { const td = e.target.closest('td.xs-e'); if (!td || td.querySelector('input')) return; edit(kind, td, g, opts); };
   }
   // 저장 뒤 서버가 돌려준 값만 바꾼다(색·합친 칸·너비는 그대로). 예전 서버(grid 전체)도 받는다
@@ -105,9 +106,9 @@
     const id = 'xsdl-' + kind; let dl = document.getElementById(id); if (!dl) { dl = document.createElement('datalist'); dl.id = id; document.body.append(dl); } dl.innerHTML = opts.map(o => `<option value="${esc(o)}">`).join('');
     td.classList.add('xs-on'); td.innerHTML = `<input class="xs-in" value="${esc(was)}" list="${id}" maxlength="100" aria-label="${esc(cellLabel(g, r, c) || colName(c) + (r + 1))}">`;
     const inp = td.querySelector('input'); inp.focus(); inp.select(); let done = false;
-    const finish = async save => {
+    const finish = async (save, restoreFocus = false) => {
       if (done) return; done = true; const v = inp.value.trim();
-      if (!save || v === String(was).trim()) { td.classList.remove('xs-on'); td.textContent = was; return; }
+      if (!save || v === String(was).trim()) { td.classList.remove('xs-on'); td.textContent = was; window.UiKit.editableCells(td.parentElement, 'td.xs-e', cell => cellLabel(g, +cell.dataset.r, +cell.dataset.c) || colName(+cell.dataset.c) + (+cell.dataset.r + 1)); if (restoreFocus) td.querySelector('button')?.focus(); return; }
       td.classList.add('xs-saving'); td.textContent = v;
       try {
         const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was, label: cellLabel(g, r, c) });
@@ -115,9 +116,9 @@
         else { applySaved(s, tab, j); toast(`${cellLabel(g, r, c) || colName(c) + (r + 1)} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
       } catch (er) { toast(er.message); }
       if (s.logOpen) s.log = null;
-      paint(kind); if (s.logOpen) call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {});
+      paint(kind); if (restoreFocus) document.getElementById(KINDS[kind].host)?.querySelector(`td[data-r="${r}"][data-c="${c}"] button`)?.focus({ preventScroll: true }); if (s.logOpen) call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {});
     };
-    inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); };
+    inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finish(true, true); } else if (e.key === 'Escape') finish(false, true); };
     inp.onblur = () => finish(true);
   }
   function wireUpload(kind, host) {
@@ -203,7 +204,7 @@
   // 입력 팝업: 원래 칸(r,c)에 그대로 저장
   function popEdit(kind, anchor, fields, opts) {
     document.querySelector('.xn-pop')?.remove(); const s = S[kind], g = s.grid[s.tab];
-    const pop = document.createElement('form'); pop.className = 'xn-pop'; pop.setAttribute('role', 'dialog');
+    const pop = document.createElement('form'); pop.className = 'xn-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', fields[0].title);
     pop.innerHTML = `<b>${esc(fields[0].title)}</b>${fields.map((f, i) => `<label>${fields.length > 1 ? `<span>${esc(f.label)}</span>` : ''}<input name="f${i}" value="${esc(f.was)}" ${f.num ? 'inputmode="decimal"' : ''} maxlength="40" placeholder="${f.num ? '숫자' : '직접 입력'}" aria-label="${esc(f.label || f.title)}"></label>`).join('')}
       ${opts.length ? `<div class="xn-opts">${opts.map(o => `<button type="button" data-o="${esc(o)}" class="xn-chip ${chipCls(o)}">${esc(o)}</button>`).join('')}</div>` : ''}<div class="xn-acts"><button type="button" data-clear>지우기</button><span></span><button type="button" data-x>취소</button><button class="primary">저장</button></div>`;
     document.body.append(pop); const rc = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
@@ -231,6 +232,7 @@
     host.querySelectorAll('[data-blk]').forEach(b => b.onclick = () => { s.blk = +b.dataset.blk; s.blkTab = s.tab; s.anim = true; paint(kind); });
     const wrap = host.querySelector('.xn-body'); if (!wrap || !s.d.canEdit) return; const seen = {}; blocks(g).forEach(b => b.people.forEach(p => b.dc.forEach(c => { const v = String(g.v[p.r][c] || '').trim(); if (v && v.length <= 6 && !/^-?[\d.]+$/.test(v)) seen[v] = (seen[v] || 0) + 1; })));
     const opts = kind === 'offsheet' ? [...new Set(['OFF', '대휴', 'Half', '연차', ...Object.keys(seen).sort((a, b) => seen[b] - seen[a])])].slice(0, 10) : [];
+    window.UiKit.editableCells(wrap, 'td.xn-e,td.xn-e2', td => colName(+td.dataset.c) + (+(td.dataset.r ?? td.dataset.lr) + 1) + ' ' + (td.textContent.trim() || '빈칸'));
     wrap.onclick = e => {
       const td = e.target.closest('td.xn-e, td.xn-e2'); if (!td) return; const c = +td.dataset.c;
       if (td.classList.contains('xn-e')) { const r = +td.dataset.r, b = blocks(g).find(x => x.r === s.blk) || {}, day = (b.dc || []).indexOf(c) + 1, nm = (b.people || []).find(p => p.r === r)?.name || '';

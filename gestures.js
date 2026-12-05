@@ -5,21 +5,24 @@
   const isOpen = () => root.classList.contains('drawer-open');
   const W = () => side.getBoundingClientRect().width || 300;
 
-  // ── 확대 막기 ── iOS는 viewport 의 user-scalable=no 를 무시하고 두 손가락·손짓으로 확대하므로 직접 막는다
-  // (이미지 전체 화면 .iv-full만 사진을 보려고 두는 예외. 한 손가락 스크롤·서랍 스와이프·당겨서 새로고침은 그대로)
-  const zoomable = t => !!(t && t.closest && t.closest('.iv-full'));
-  addEventListener('gesturestart', e => { if (!zoomable(e.target)) e.preventDefault(); }, { passive: false });
-  addEventListener('gesturechange', e => { if (!zoomable(e.target)) e.preventDefault(); }, { passive: false });
-  document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable && !zoomable(e.target)) e.preventDefault(); }, { passive: false });
-
   // ── 서랍 ──
+  let releaseDrawer = null;
   const drawer = (on, kb) => {
+    on = !!on && mobile();
+    if (on === isOpen()) return;
     root.classList.toggle('drawer-open', on); btn?.setAttribute('aria-expanded', on);
-    if (on && kb) side.querySelector('.nav button.active, .nav button')?.focus({ preventScroll: true });
+    if (on) {
+      side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true');
+      releaseDrawer = window.UiKit.focusScope(side, { onEscape: () => drawer(false), returnFocus: btn, background: [document.querySelector('.main'), document.querySelector('.bottomnav'), document.getElementById('meBtn'), document.getElementById('bellBtn'), btn], initialFocus: side.querySelector('.nav button.active') });
+    } else {
+      side.removeAttribute('role'); side.removeAttribute('aria-modal');
+      releaseDrawer?.(); releaseDrawer = null;
+    }
   };
   window.drawer = drawer;
   btn?.addEventListener('click', e => drawer(!isOpen(), e.detail === 0));
   dim?.addEventListener('click', () => drawer(false));
+  side.querySelector('.drawer-close')?.addEventListener('click', () => drawer(false));
   side.addEventListener('click', e => { if (e.target.closest('[data-view],[data-help],.brand,[data-team],[data-dir],[data-content-view]')) drawer(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { drawer(false); btn?.focus(); } });
   addEventListener('resize', () => { if (!mobile() && isOpen()) drawer(false); });
@@ -29,12 +32,13 @@
   const paint = p => { side.style.transform = `translateX(${(p - 1) * 104}%)`; side.style.setProperty('--dimA', (p * .38).toFixed(3)); };
   const clear = () => { side.style.transform = ''; side.style.removeProperty('--dimA'); root.classList.remove('drawer-drag'); };
   document.addEventListener('touchstart', e => {
-    sw = null; if (!mobile() || e.touches.length !== 1 || document.querySelector('dialog[open],.slide-panel')) return;
+    sw = null; if (!mobile() || root.classList.contains('gated') || e.touches.length !== 1 || document.querySelector('dialog[open],.slide-panel')) return;
     const t = e.touches[0], open = isOpen();
     if (!open && t.clientX > 28) return;
     sw = { x0: t.clientX, y0: t.clientY, open, lock: null, dx: 0 };
   }, { passive: true });
   document.addEventListener('touchmove', e => {
+    if (e.touches.length !== 1) { sw = null; clear(); root.classList.remove('drawer-peek'); return; }
     if (!sw) return; const t = e.touches[0], dx = t.clientX - sw.x0, dy = t.clientY - sw.y0;
     if (!sw.lock) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 && (sw.open ? dx < 0 : dx > 0) ? 'x' : 'y'; if (sw.lock === 'x') root.classList.add('drawer-drag'); }
     if (sw.lock !== 'x') { sw = null; return; }
@@ -47,7 +51,7 @@
     const w = W(), on = sw.open ? sw.dx > -w * 0.3 : sw.dx > w * 0.3; sw = null;
     root.classList.remove('drawer-drag', 'drawer-peek'); requestAnimationFrame(() => { clear(); drawer(on); });
   };
-  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', () => { sw = null; clear(); root.classList.remove('drawer-peek'); });
 
   // ── 오른쪽 슬라이드 패널: 오른쪽으로 쓸어 밀어 닫기 ──
   let sp = null; // { sheet, x0, y0, dx, lock: null|'x'|'y' }
@@ -58,6 +62,7 @@
     const t = e.touches[0]; sp = { sheet, x0: t.clientX, y0: t.clientY, dx: 0, lock: null };
   }, { passive: true });
   document.addEventListener('touchmove', e => {
+    if (e.touches.length !== 1) { if (sp) sp.dx = 0; spEnd(); return; }
     if (!sp) return; const t = e.touches[0], dx = t.clientX - sp.x0, dy = t.clientY - sp.y0;
     if (!sp.lock) {
       if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
@@ -78,14 +83,15 @@
     if (dx > w * 0.3) { sheet.style.transform = 'translateX(100%)'; sheet.style.opacity = '0'; sheet.closest('.slide-panel')?.querySelector('.sp-x')?.click(); }
     else { sheet.style.transform = ''; sheet.style.opacity = ''; }
   };
-  document.addEventListener('touchend', spEnd); document.addEventListener('touchcancel', spEnd);
+  document.addEventListener('touchend', spEnd); document.addEventListener('touchcancel', () => { if (sp) sp.dx = 0; spEnd(); });
 
   // ── 가상 키보드가 올라오면 하단 탭을 비켜준다 (체크박스·라디오·슬라이더는 키보드가 아니므로 제외) ──
   const typable = el => !!(el && el.matches && el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]),textarea,select,[contenteditable]:not([contenteditable=false])'));
-  document.addEventListener('focusin', e => { if (mobile() && typable(e.target)) root.classList.add('kb-open'); });
+  const activeInput = () => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a; };
+  document.addEventListener('focusin', e => { if (mobile() && e.composedPath().some(typable)) root.classList.add('kb-open'); });
   document.addEventListener('focusout', e => {
-    if (!typable(e.target)) return;
-    setTimeout(() => { if (!typable(document.activeElement)) root.classList.remove('kb-open'); }, 0);
+    if (!e.composedPath().some(typable)) return;
+    setTimeout(() => { if (!typable(activeInput())) root.classList.remove('kb-open'); }, 0);
   });
   addEventListener('resize', () => { if (!mobile()) root.classList.remove('kb-open'); });
 
@@ -107,6 +113,7 @@
   };
   document.addEventListener('touchstart', e => { pl = null; if (sw || blocked(e)) return; pl = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, d: 0, on: false }; }, { passive: true });
   document.addEventListener('touchmove', e => {
+    if (e.touches.length !== 1) { pl = null; root.classList.remove('ptr-pull'); ind.style.transform = ''; ind.style.opacity = ''; return; }
     if (!pl || (sw && sw.lock === 'x')) return; const t = e.touches[0], dy = t.clientY - pl.y0, dx = t.clientX - pl.x0;
     if (!pl.on) { if (dy < 8) { if (dy < -4 || Math.abs(dx) > 10) pl = null; return; } if (Math.abs(dx) > dy || window.scrollY > 0) { pl = null; return; } pl.on = true; root.classList.add('ptr-pull'); }
     if (e.cancelable) e.preventDefault();
@@ -119,9 +126,10 @@
     if (!go) { ind.style.transform = ''; ind.style.opacity = ''; return; }
     busy = true; ind.classList.add('spin'); ind.style.transform = `translate(-50%, ${GO * 0.8}px)`; ind.style.opacity = 1; say('새로고침 중');
     const t0 = Date.now();
-    try { await Promise.race([window.appRefresh?.(), new Promise(r => setTimeout(r, 15000))]); } catch {}
+    let failure = '';
+    try { if (!window.appRefresh) throw new Error('새로고침을 준비하고 있습니다. 다시 시도해 주세요'); await Promise.race([window.appRefresh(), new Promise((_, reject) => setTimeout(() => reject(new Error('연결이 지연됩니다. 다시 시도해 주세요')), 15000))]); } catch (e) { failure = e.message || '연결을 확인하고 다시 시도해 주세요'; }
     await new Promise(r => setTimeout(r, Math.max(0, 500 - (Date.now() - t0)))); // 너무 빨리 사라지면 됐는지 모름
-    say('새로고침 완료'); ind.classList.remove('spin'); ind.style.transform = ''; ind.style.opacity = ''; busy = false;
+    say(failure || '새로고침 완료'); if (failure) window.toast?.err?.(failure); ind.classList.remove('spin'); ind.style.transform = ''; ind.style.opacity = ''; busy = false;
   };
   document.addEventListener('touchend', stop); document.addEventListener('touchcancel', stop);
 })();
