@@ -133,3 +133,11 @@ test('새 해 탭: 오프표 입력·주차·연도, 오버타임 분, 연차 �
   assert.ok(p.set.some(x => x[0] === 2 && x[1] === 5 && x[2] === 24)); // 이월 = 지난해 남은
   assert.ok(has(p.clear, 2, 6) && has(p.clear, 3, 7));
 });
+
+test('별칭 계정도 직원 명단 팀으로 판단(콜 DB: 상담팀 실장님)', () => {
+  const { ctx } = load({ PERMS: JSON.stringify({ 골져스차: ['calendar', 'daily', 'director', 'team', 'team:check'] }) });
+  ctx.staffList_ = () => [{ name: '차가영', alias: '골져스차', team: '상담' }];
+  const d = ctx.denyFor_('골져스차');
+  assert.ok(!d.includes('calls')); // 상담팀이라 콜 DB 열림
+  assert.ok(d.includes('daily') && d.includes('calendar') && d.includes('director') && d.includes('team')); // 마케팅 메뉴는 닫힘
+});
