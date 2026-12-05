@@ -36,15 +36,28 @@
       let cells = '';
       for (let i = 0; i < 7; i++) {
         const d = shift(ws, i), out = month && d.slice(0, 7) !== month, hol = holName(holidays[d]), list = items(d) || [];
-        cells += `<div class="ck-day${d === t ? ' today' : ''}${d === sel ? ' sel' : ''}${out ? ' out' : ''}${hol ? ' hol' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}" data-ck-date="${d}" role="gridcell" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${WD[i]}요일${hol ? ' ' + esc(hol) : ''}${list.length ? `, ${list.length}건` : ''}" style="grid-column:${i + 1};grid-row:1/span ${span}"><span class="ck-dn"><b>${+d.slice(8) === 1 && out ? +d.slice(5, 7) + '/' : ''}${+d.slice(8)}</b>${hol ? `<em>${esc(hol)}</em>` : ''}</span></div>`
+        cells += `<div class="ck-day${d === t ? ' today' : ''}${d === sel ? ' sel' : ''}${out ? ' out' : ''}${hol ? ' hol' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}" data-ck-date="${d}" role="group" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${WD[i]}요일${hol ? ' ' + esc(hol) : ''}${list.length ? `, ${list.length}건` : ''}" style="grid-column:${i + 1};grid-row:1/span ${span}"><span class="ck-dn"><b>${+d.slice(8) === 1 && out ? +d.slice(5, 7) + '/' : ''}${+d.slice(8)}</b>${hol ? `<em>${esc(hol)}</em>` : ''}</span></div>`
           + `<div class="ck-its" style="grid-column:${i + 1};grid-row:${L + 2}" data-ck-date="${d}">${hol ? `<span class="ck-holit">${esc(hol)}</span>` : ''}${list.slice(0, max).map(item).join('')}${list.length > max ? `<button type="button" class="ck-more" data-ck-more="${d}">+${list.length - max}개</button>` : ''}</div>`;
       }
       rows += `<div class="ck-week" style="grid-template-rows:var(--ck-dh)${' var(--ck-bh)'.repeat(L)} 1fr">${cells}${bars}</div>`;
     }
-    return `<div class="ck" role="grid" aria-label="${esc(label)}"><div class="ck-wds" aria-hidden="true">${WD.map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>${rows}</div>`;
+    return `<div class="ck" role="group" aria-label="${esc(label)}"><div class="ck-wds" aria-hidden="true">${WD.map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>${rows}</div>`;
   }
   // 클릭 연결: onNav(-1|0|1), onDay(date), onItem(id, el), onBar(id), onMore(date). 반환값 true 면 처리 끝
   function bind(host, h) {
+    if (h.onDay) host.querySelectorAll('.ck-day').forEach(day => {
+      if (day.tagName === 'BUTTON') return;
+      const button = document.createElement('button'); button.type = 'button';
+      for (const attr of day.attributes) if (attr.name !== 'role') button.setAttribute(attr.name, attr.value);
+      button.append(...day.childNodes); day.replaceWith(button);
+    });
+    host.onkeydown = e => {
+      const day = e.target.closest('.ck-day'); if (!day || day.tagName !== 'BUTTON') return;
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (step == null) return;
+      e.preventDefault(); e.stopPropagation();
+      const days = [...host.querySelectorAll('button.ck-day')]; days[days.indexOf(day) + step]?.focus();
+    };
     host.onclick = e => {
       const n = e.target.closest('[data-ck-nav]'); if (n) return h.onNav?.(+n.dataset.ckNav);
       const b = e.target.closest('[data-ck-bar]'); if (b) return h.onBar?.(b.dataset.ckBar, b);
@@ -72,8 +85,9 @@
   function bindStrip(el, { onPick, onSwipe }) {
     el.addEventListener('click', e => { const b = e.target.closest('[data-ck-strip]'); if (!b) return; el.querySelectorAll('.ck-sd.sel').forEach(x => { x.classList.remove('sel'); x.setAttribute('aria-selected', 'false'); }); b.classList.add('sel'); b.setAttribute('aria-selected', 'true'); onPick?.(b.dataset.ckStrip); });
     let x0 = null, y0 = 0;
-    el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-    el.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe?.(dx < 0 ? 1 : -1); }, { passive: true });
+    el.addEventListener('touchstart', e => { if (e.touches.length !== 1) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchcancel', () => { x0 = null; });
+    el.addEventListener('touchend', e => { if (x0 == null || e.touches.length || !e.changedTouches.length) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe?.(dx < 0 ? 1 : -1); }, { passive: true });
   }
   const narrow = () => matchMedia('(max-width:600px)').matches;
   // 선택 표시만 바꾸기(다시 그리지 않음)

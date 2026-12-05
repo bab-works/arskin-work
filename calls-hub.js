@@ -105,7 +105,7 @@
     const days = []; for (let i = 13; i >= 0; i--) { const x = new Date(Date.now() + 9 * 36e5 - i * 864e5).toISOString().slice(0, 10); days.push([x, ls.filter(l => atOf(l)?.d === x).length]); }
     const dmax = Math.max(1, ...days.map(d => d[1]));
     return `<h2 class="cd-ah">예약률 분석 <small>${esc(S.camp || '전체 캠페인')}</small></h2>
-      <div class="cd-kpis"><div><dt>DB</dt><dd>${n}</dd></div><div title="연락 시도한 사람 중 통화가 된 비율"><dt>연결률</dt><dd>${pct(conn, tried)}<small>%</small></dd></div><div title="DB 전체 중 예약까지 간 비율"><dt>예약률</dt><dd>${pct(resv, n)}<small>%</small></dd></div><div title="통화가 된 사람 중 예약한 비율"><dt>상담→예약</dt><dd>${pct(resv, conn)}<small>%</small></dd></div></div>
+      <dl class="cd-kpis"><div><dt>DB</dt><dd>${n}</dd></div><div title="연락 시도한 사람 중 통화가 된 비율"><dt>연결률</dt><dd>${pct(conn, tried)}<small>%</small></dd></div><div title="DB 전체 중 예약까지 간 비율"><dt>예약률</dt><dd>${pct(resv, n)}<small>%</small></dd></div><div title="통화가 된 사람 중 예약한 비율"><dt>상담→예약</dt><dd>${pct(resv, conn)}<small>%</small></dd></div></dl>
       ${todo ? `<p class="cd-alert">아직 연락 전 <b>${todo}명</b> · 빨리 연락할수록 연결률이 높아요</p>` : ''}
       <h3 class="cd-sh">전환 퍼널</h3><div class="cd-funnel">${funnel.map(([k, v], i) => bar(k, v, n, `${v}${i ? ` <small>${pct(v, funnel[i - 1][1])}%</small>` : ''}`, i ? `${funnel[i - 1][0]} → ${k}: ${pct(v, funnel[i - 1][1])}% (DB 대비 ${pct(v, n)}%)` : `${k} ${v}건`)).join('')}</div>
       ${camps.length > 1 ? `<h3 class="cd-sh">캠페인별 예약률</h3>${groupBars(camps)}` : ''}

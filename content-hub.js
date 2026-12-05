@@ -5,7 +5,7 @@
     const host = window.document.getElementById('contentHub');
     const response = await fetch('content-hub.html', { cache: 'no-cache' }); if (!response.ok) throw new Error('화면을 불러오지 못했습니다');
     const html = await response.text();
-    const root = host.shadowRoot || host.attachShadow({ mode: 'open' }); root.innerHTML = html;
+    const root = host.shadowRoot || host.attachShadow({ mode: 'open' }); root.innerHTML = html; window.UiKit?.enhance(root);
     const sheetURL = 'https://docs.google.com/spreadsheets/d/1onONNURdaBteNOeEP4VGANBYLQHlipe451M4rnKqBLo/edit';
     const safeURL = value => { try { const u = new URL(String(value).trim()); return ['https:', 'http:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
     let pending = false, saving = false, cache = null, signature = '';
@@ -195,18 +195,18 @@ function fromISO(s){ var p = String(s).split('-'); return p.length===3 ? p[0]+'.
 function opt(list, val){ if (val && list.indexOf(val)<0) list = list.concat([val]); return list.map(function(o){ return '<option'+(o===val?' selected':'')+' value="'+esc(o)+'">'+(o||'—')+'</option>'; }).join(''); }
 function urlCell(i, val){
   var v = String(val||'').trim(), m = v.match(/instagram\.com\/(?:p|reels?|tv)\/([\w-]+)/), hit = m && posts.filter(function(p){ return p.code===m[1]; })[0];
-  return '<div class="urlcell"><input class="url" data-k="'+i+'" value="'+esc(v)+'" placeholder="링크"'+(live?'':' disabled')+'>'+
+  return '<div class="urlcell"><input class="url" type="url" inputmode="url" aria-label="영상 기획 링크" data-k="'+i+'" value="'+esc(v)+'" placeholder="링크"'+(live?'':' disabled')+'>'+
     (/^https?:/.test(v) ? '<a href="'+esc(v)+'" target="_blank" rel="noopener" title="새 탭에서 열기">↗</a>' : '')+
     (hit ? '<a href="#" data-id="'+hit.id+'" title="캘린더에서 보기">▣</a>' : '')+'</div>';
 }
 function planRow(r){
   var v = r.v, dis = live ? '' : ' disabled', s = r.row ? pstat(v) : 'wait';
   return '<tr data-row="'+(r.row||'')+'"'+(r.row?'':' class="new"')+'><td><span class="st '+s+'">'+(r.row?PST[s]:'새 항목')+'</span></td>'+
-    '<td><select class="sm" data-k="0"'+dis+'>'+opt(['','국내','영어'], v[0].trim())+'</select></td>'+
-    '<td><select class="sm" data-k="1"'+dis+'>'+opt(['','숙제','내부촬영','기각'], v[1].trim())+'</select></td>'+
-    '<td><input class="idea" data-k="2" value="'+esc(v[2])+'" placeholder="영상 아이디어"'+dis+'></td>'+
-    '<td><select class="sm" data-k="3"'+dis+'>'+opt(['','⭕','기각'], v[3].trim())+'</select></td>'+
-    '<td><input class="dt" type="date" data-k="4" value="'+toISO(v[4])+'"'+dis+'></td>'+
+    '<td><select class="sm" aria-label="영상 타겟팅" data-k="0"'+dis+'>'+opt(['','국내','영어'], v[0].trim())+'</select></td>'+
+    '<td><select class="sm" aria-label="영상 기획 방식" data-k="1"'+dis+'>'+opt(['','숙제','내부촬영','기각'], v[1].trim())+'</select></td>'+
+    '<td><input class="idea" aria-label="영상 아이디어" data-k="2" value="'+esc(v[2])+'" placeholder="영상 아이디어"'+dis+'></td>'+
+    '<td><select class="sm" aria-label="촬영 상태" data-k="3"'+dis+'>'+opt(['','⭕','기각'], v[3].trim())+'</select></td>'+
+    '<td><input class="dt" aria-label="업로드일" type="date" data-k="4" value="'+toISO(v[4])+'"'+dis+'></td>'+
     '<td>'+urlCell(5, v[5])+'</td><td>'+urlCell(6, v[6])+'</td>'+
     '<td>'+(live ? '<button class="btn save" disabled>'+(r.row?'저장':'추가')+'</button>'+(r.row ? '<button class="row-del" data-del="'+r.row+'" title="삭제 (휴지통에 14일 보관)" aria-label="삭제">🗑</button>' : '') : '')+'</td></tr>';
 }
@@ -339,6 +339,12 @@ function init(data){
   lastData = data; posts = parse(data); plan = data.plan || []; $('updated').textContent = '· 업데이트 '+(data.updated||'');
   if (!cur) { var d = new Date(); cur = {y:d.getFullYear(), m:d.getMonth()}; }
   render();
+  if (!posts.length) {
+    $('panel').innerHTML = '<div class="empty"><p>아직 표시할 게시물이 없습니다.</p><button type="button" class="content-empty-reload">다시 불러오기</button></div>';
+    $('panel').querySelector('button').onclick = () => refresh(true);
+  } else if ($('panel').querySelector('.content-empty-reload')) {
+    $('panel').innerHTML = '<div class="empty">캘린더에서 게시물을 선택하면 내용이 표시됩니다.</div>';
+  }
 }
 async function refresh(force = false, background = false) {
   if (pending || saving) return;

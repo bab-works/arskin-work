@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="cal-kit.css?v=202612070100">
+<link rel="stylesheet" href="cal-kit.css?v=20261205-mobile">
 <style>
 .cal .dow{display:none}.cal #grid{display:block}.ck-it.sel{background:color-mix(in srgb,var(--c) 16%,#fff)}
 .quiet-foot{margin:32px 0 8px;text-align:center;font-size:12px}.quiet-foot a{color:var(--muted,#6b7684);text-decoration:none;display:inline-flex;align-items:center;min-height:44px;padding:0 12px}
@@ -225,7 +225,7 @@ header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap
       <b>여러 개 붙여넣기</b>
       <p class="note">한 줄에 영상 하나. 구글 시트에서 <b>타겟팅 · 방식 · 제목 · 촬영 · 업로드일 · 레퍼런스 · 업로드 영상</b> 순서 그대로 여러 칸을 복사해 붙여넣어도 됩니다. 제목만 쓰면 아래 기본값이 들어갑니다.</p>
       <div class="bulk-defaults"><select id="bkTarget" aria-label="기본 타겟팅"><option value="">타겟팅 —</option><option>국내</option><option>영어</option></select><select id="bkType" aria-label="기본 방식"><option value="">방식 —</option><option>숙제</option><option>내부촬영</option></select></div>
-      <textarea id="bkText" rows="6" placeholder="예)&#10;겨울 보습 루틴&#10;레이저 토닝 Q&amp;A&#10;국내	숙제	표정 연기"></textarea>
+      <textarea aria-label="여러 영상 기획 붙여넣기" id="bkText" rows="6" placeholder="예)&#10;겨울 보습 루틴&#10;레이저 토닝 Q&amp;A&#10;국내	숙제	표정 연기"></textarea>
       <div class="bulk-acts"><span id="bkCount" class="note"></span><button class="btn" id="bkCancel" type="button">취소</button><button class="btn primary" id="bkAdd" type="button">추가</button></div>
     </div>
     <p class="note" id="planNote"></p>
@@ -238,3 +238,5 @@ header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap
   <div class="toast" id="toast" role="status" hidden></div>
 </div>
 
+
+<link rel="stylesheet" href="ui-kit.css?v=20261205-mobile">
