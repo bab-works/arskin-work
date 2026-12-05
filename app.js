@@ -2047,13 +2047,39 @@
       <p class="ver-line">화면 버전 <b>${esc((document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [])[1] || '?')}</b> · 서버 버전 <b>${esc(state.sv || '예전 버전(재배포 필요)')}</b></p>
       <details class="sec fold" data-fold="tagtrash"><summary><h3>태그 휴지통 <small class="sec-count">${state.deletedTags.length}개</small></h3></summary><p class="muted">업무에 붙은 태그 칩을 누르면 이름·색을 고치거나 지울 수 있어요. 지운 태그는 여기서 복원해요.</p><ul class="hol-list tag-trash-set">${state.deletedTags.map(t => `<li><span>${esc(t.tag)})</span><b>${esc(t.label || t.tag)}</b><button type="button" data-restore="${esc(t.tag)}">복원</button></li>`).join('') || '<li class="muted">비어 있어요</li>'}</ul></details>
       <details class="sec fold" data-fold="menu"><summary><h3>메뉴</h3></summary><p class="muted">사이드바 아래 '메뉴 순서 편집'으로 대메뉴 순서를 바꿀 수 있습니다(브라우저마다 저장).</p></details>`;
-    box.querySelectorAll('details.fold').forEach(d => { d.open = pref('fold:' + d.dataset.fold, false); d.ontoggle = () => setPref('fold:' + d.dataset.fold, d.open); }); if (adm) { loadAccounts(); window.Signups?.settings(box); paintOrg(); } // 노션 토글처럼 접기, 열림 상태 기억
+    if (adm) { loadAccounts(); window.Signups?.settings(box); paintOrg(); }
+    settingsPanes(box);
     box.querySelector('.tag-trash-set').onclick = e => { const b = e.target.closest('[data-restore]'); if (b) tagTrash('tagRestore', b.dataset.restore).then(() => renderSettings()); };
     const pmBox = box.querySelector('.pm-box'); if (pmBox) permMatrix(pmBox);
     const edit = async body => { try { setHolidays((await api.post(body)).holidays); state.dates = workDates(C.DAYS); renderSettings(); render(); } catch (e) { toast(e.message); } };
     const f = box.querySelector('.hol-add'); if (f) f.onsubmit = e => { e.preventDefault(); const [d, n] = f.querySelectorAll('input'); edit({ action: 'holidayAdd', date: d.value, name: n.value }); };
     box.querySelector('.hol-list').onclick = e => { const b = e.target.closest('[data-date]'); if (b) edit({ action: 'holidayDelete', date: b.dataset.date }); };
   }
+  // 설정 화면 틀: PC는 왼쪽 목록에서 고르면 오른쪽에 하위 설정이 밀려 들어오고(맥 Finder처럼), 900px 이하는 목록 → 상세 화면. 덜 쓰는 항목은 아래 '기타'로
+  const SET_ORDER = ['acct', 'perm', 'org', 'glogin', 'hol', 'tagtrash', 'menu'], SET_LOW = ['hol', 'tagtrash', 'menu'], setMobile = () => matchMedia('(max-width:900px)').matches;
+  function settingsPanes(box) {
+    const ds = [...box.querySelectorAll('details.fold')].sort((a, b) => SET_ORDER.indexOf(a.dataset.fold) - SET_ORDER.indexOf(b.dataset.fold));
+    const hub = el('<div class="set-hub"><nav class="set-nav" aria-label="설정 항목"></nav><div class="set-body"></div></div>'), nav = hub.firstChild, body = hub.lastChild;
+    ds.forEach((d, i) => {
+      const k = d.dataset.fold, h = d.querySelector('summary h3'), name = h.firstChild.textContent.trim(), cnt = h.querySelector('small');
+      if (SET_LOW.includes(k) && !SET_LOW.includes(ds[i - 1]?.dataset.fold)) nav.append(el('<p class="set-cat">기타</p>'));
+      const b = el(`<button type="button" class="set-item" data-k="${k}" aria-controls="set-${k}"><span>${esc(name)}</span><i aria-hidden="true">›</i></button>`); if (cnt) b.querySelector('span').after(cnt); nav.append(b);
+      const pane = el(`<section class="${d.className.replace('fold', 'set-pane')}" id="set-${k}" aria-label="${esc(name)}" hidden><div class="set-ph"><button type="button" class="set-back" aria-label="설정 목록으로"><i aria-hidden="true">‹</i>설정</button><h2>${esc(name)}</h2></div></section>`);
+      d.querySelector('summary').remove(); pane.append(...d.childNodes); body.append(pane); d.remove();
+    });
+    nav.append(box.querySelector('.ver-line')); box.append(hub);
+    const show = (k, anim) => {
+      if (!box.querySelector('#set-' + k)) k = SET_ORDER.find(x => box.querySelector('#set-' + x));
+      state.setPane = k; setPref('set:pane', k);
+      nav.querySelectorAll('.set-item').forEach(b => b.setAttribute('aria-current', String(b.dataset.k === k)));
+      body.querySelectorAll('.set-pane').forEach(p => { p.hidden = p.id !== 'set-' + k; if (anim && !p.hidden) { p.classList.remove('set-in'); void p.offsetWidth; p.classList.add('set-in'); } });
+    };
+    const open = on => box.classList.toggle('set-detail', on);
+    nav.onclick = e => { const b = e.target.closest('.set-item'); if (!b) return; show(b.dataset.k, true); if (setMobile()) { open(true); history.pushState({ v: 'settings', set: b.dataset.k }, ''); scrollTo({ top: 0, behavior: 'instant' }); } };
+    body.onclick = e => { if (e.target.closest('.set-back')) history.state?.set ? history.back() : open(false); };
+    show(state.setPane || pref('set:pane', SET_ORDER[0])); open(setMobile() && !!history.state?.set);
+  }
+  addEventListener('popstate', e => { if (state.view === 'settings' && !e.state?.set) $('settingsHub').classList.remove('set-detail'); });
   // 조직도(관리자): 팀별로 사람을 보여 주고, 누르면 본명·부서·직책·입사일을 직접 지정
   const ORG = [['마케팅팀', ['마케팅']], ['고객케어팀', ['상담', '코디']], ['간호·피부팀', ['간호', '피부']]], POSITIONS = ['대표원장', '원장', '실장', '팀장', '주임', '직원'];
   function paintOrg() {

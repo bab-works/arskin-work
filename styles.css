@@ -1303,6 +1303,7 @@ dialog::backdrop{background:rgba(25,31,40,.36);-webkit-backdrop-filter:blur(2px)
   .nav>button .nav-badge{position:absolute;top:4px;right:2px;font-size:12px;margin:0}
   .nav .subnav,.nav-grip{display:none!important}
   .sidefoot{padding:0;align-items:center}.sidefoot a,.sidefoot .nav-edit{display:none}
+  .sidefoot .help-link{gap:0;justify-content:center;width:52px;min-height:44px;padding:0;position:relative}.sidefoot .help-link>span{display:none}.sidefoot .help-link .help-dot{position:absolute;top:10px;right:12px} /* 아이패드 가로: 글자가 한 자씩 세로로 쌓이던 것 → 아이콘만 */
   .sidefoot-row{justify-content:center}
 }
 .readonly .subtask input[type=checkbox]{pointer-events:none}.readonly .subtask button:not(.drag){display:none}
@@ -2413,3 +2414,34 @@ thead .pm-who{z-index:3}
 .org-g{display:inline-flex;align-items:center}.org-g.off{font-size:10px;font-weight:600;color:#b0b8c1;border:1px solid var(--grey100);border-radius:99px;padding:0 5px;line-height:15px}
 .org-clean{margin-top:12px;min-height:44px;padding:0 14px;border-radius:10px;font:inherit;font-size:13px}
 .oc-row{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:10px;background:var(--grey50);font-size:14px}.oc-row input{width:18px;height:18px;margin:0}.oc-row small{color:var(--text-2)}
+
+/* 아이패드 세로(601~900px): 하단 탭이 화면 끝까지 늘어나지 않게 가운데 알약으로 */
+@media(min-width:601px) and (max-width:900px){.bottomnav{left:50%;right:auto;width:min(560px,calc(100% - 28px));transform:translateX(-50%)}html.kb-open .bottomnav{transform:translate(-50%,calc(100% + 24px))}}
+
+/* 설정: PC는 왼쪽 목록 → 오른쪽 상세(맥 Finder처럼 밀려 들어옴), 900px 이하는 목록 → 상세 화면 */
+.set-hub{display:grid;grid-template-columns:264px minmax(0,1fr);gap:16px;align-items:start}
+.set-nav{position:sticky;top:16px;display:flex;flex-direction:column;gap:2px;padding:8px;background:var(--card);border-radius:var(--r-lg)}
+.set-item{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 10px 0 14px;border-radius:var(--r-md);background:none;color:var(--text-1);font:inherit;font-size:15px;font-weight:600;text-align:left;transition:background var(--dur-fast) var(--ease)}
+.set-item span{flex:1;min-width:0}.set-item .sec-count{font-weight:500}.set-item i{font-style:normal;color:var(--text-3);font-size:18px;line-height:1}
+.set-item:hover{background:var(--grey50)}
+.set-item[aria-current=true]{background:var(--blue-weak);color:var(--blue-dark)}.set-item[aria-current=true] i{color:var(--blue-dark)}
+.set-cat{margin:14px 14px 4px;font-size:12px;font-weight:600;color:var(--text-2)}
+.set-nav .ver-line{margin:12px 14px 6px}
+.set-body{min-width:0}
+.set-ph{display:flex;align-items:center;gap:8px;margin-bottom:10px}.set-ph h2{margin:0;font-size:18px}
+.set-back{display:none}
+.set-in{animation:setIn 260ms var(--ease-out)}
+@keyframes setIn{from{opacity:0;transform:translateX(28px)}}
+@media(min-width:901px) and (max-width:1279px){.set-hub{grid-template-columns:220px minmax(0,1fr)}}
+@media(max-width:900px){
+  .set-hub{display:block}
+  .set-nav{position:static;padding:6px}
+  .set-item{min-height:52px}
+  .set-item[aria-current=true]{background:none;color:var(--text-1)}.set-item[aria-current=true] i{color:var(--text-3)}
+  #settingsHub:not(.set-detail) .set-body,#settingsHub.set-detail .set-nav,#settingsHub.set-detail .dir-head p{display:none}
+  .set-back{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin-left:-8px;padding:0 10px 0 6px;background:none;color:var(--blue-dark);font:inherit;font-weight:600}.set-back i{font-style:normal;font-size:24px;line-height:1}
+  .set-ph{flex-wrap:wrap}.set-ph h2{flex-basis:100%;font-size:20px}
+  .set-in{animation-name:setPush}
+}
+@keyframes setPush{from{opacity:.4;transform:translateX(60%)}}
+@media(prefers-reduced-motion:reduce){.set-in{animation:none}}
