@@ -157,3 +157,13 @@ test('수가표: 병합 빈칸 이어받기, 가격 없는 행은 분류 메모,
   assert.equal(c[0].rows[2].note, '울쎄라 100샷 추가 시 +30M');
   assert.equal(c[1].rows[1].note, '*이마거상 4줄 40M'); assert.equal(c[1].rows[2].note, '수입필러 변경 +20M');
 });
+
+test('메모 → 볼트 경로: 폴더는 하위 폴더, 같은 제목은 (2), 금지 문자·사진 링크 정리', () => {
+  const { ctx } = load();
+  const f = ctx.memoVaultFiles_({ folders: [{ id: 'f1', name: '회의/기록' }], notes: [
+    { id: 'a', title: '주간 회의', folder: 'f1', text: '![도면](memo:abc)', created: '1' },
+    { id: 'b', title: '주간 회의', folder: 'f1', text: 'x', created: '2' },
+    { id: 'c', title: '', folder: 'zz', text: 'y', created: '3' }] });
+  assert.deepEqual(Object.keys(f).sort(), ['대시보드 메모/제목 없음.md', '대시보드 메모/회의 기록/주간 회의 (2).md', '대시보드 메모/회의 기록/주간 회의.md']);
+  assert.ok(f['대시보드 메모/회의 기록/주간 회의.md'].includes('(사진 도면: 대시보드 메모장에서 보기)'));
+});
