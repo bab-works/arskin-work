@@ -1,0 +1,93 @@
+// 서버(Code.gs) 규칙 테스트: 메뉴 권한(보기·편집) 쓰기 검사, 보고서 이월 규칙, 자동화 계획 함수, 한 요청 안 id 위치표.
+// Code.gs 를 vm 으로 읽고 Google 서비스(시트·속성·잠금)는 가짜로 바꿔 실행한다.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
+function load(props = {}) {
+  const store = { ...props };
+  const ctx = {
+    console,
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in store ? store[k] : null), setProperty: (k, v) => { store[k] = v; }, deleteProperty: k => { delete store[k]; }, getProperties: () => ({ ...store }) }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Utilities: { formatDate: (d, tz, f) => new Date(d.getTime() + 9 * 36e5).toISOString().slice(0, 10) },
+  };
+  vm.createContext(ctx); vm.runInContext(src, ctx);
+  ctx.staffList_ = () => []; ctx.stockEligible_ = () => false; ctx.isMarketingTeam_ = () => false; ctx.holidays_ = () => [];
+  return { ctx, store };
+}
+
+test('보기 전용이면 그 메뉴 쓰기를 막고, 편집이면 통과', () => {
+  const { ctx } = load({ PERMS: JSON.stringify({ 간호: ['daily', 'director', 'calendar'], 써니: [] }), PERMS_RO: JSON.stringify({ 써니: ['director'] }) });
+  const ok = (b, me) => ctx.writeAllowed_(b, me);
+  assert.equal(ok({ action: 'upsert', who: '공통' }, '간호'), false); // 일간보고서 없음 → 공용 캘린더 못 고침
+  assert.equal(ok({ action: 'delete', who: '원장님' }, '간호'), false);
+  assert.equal(ok({ action: 'reelsDelete' }, '간호'), false);
+  assert.equal(ok({ action: 'upsert', who: '공통' }, '써니'), true);
+  assert.equal(ok({ action: 'upsert', who: '원장님' }, '써니'), false); // 원장님 워크시트 보기 전용
+  assert.equal(ok({ action: 'reelsStep' }, '써니'), true); // 릴스는 콘텐츠·원장님·일간보고서 중 하나만 편집이면 됨
+  assert.equal(ok({ action: 'upsert', who: '간호' }, '간호'), true); // 자기 시트는 따로 막지 않음
+  assert.equal(ok({ action: 'generate', who: '써니' }, '간호'), false); // 남의 보고서 강제 생성은 관리자만
+  assert.equal(ok({ action: 'notify' }, '간호'), true); // 업무 요청은 누구나
+  assert.equal(ok({ action: 'upsert', who: '원장님' }, ctx.ADMIN), true);
+});
+
+test('권한 저장: 숨긴 메뉴는 보기 전용 목록에서 빠지고, ro 를 안 보내면 기존 보기 전용 유지', () => {
+  const { ctx, store } = load({ ACCESS_CODES: JSON.stringify({ a: '써니', b: '간호' }), PERMS_RO: JSON.stringify({ 간호: ['trial'] }) });
+  ctx.permsSave_({ 써니: ['stock'], 간호: [] }, { 써니: ['stock', 'director'], 간호: [] });
+  const saved = JSON.parse(store.PERMS_RO); assert.deepEqual(saved.써니, ['director']); assert.deepEqual(saved.간호, []);
+  ctx.permsSave_({ 써니: [], 간호: [] });
+  assert.deepEqual(JSON.parse(store.PERMS_RO).써니, ['director']);
+});
+
+test('보고서 이월: 데일리·반복 카드는 다시 시작 전, 끝난 업무는 안 넘김, 새 주엔 주간고정 하위 업무를 비움', () => {
+  const { ctx, store } = load();
+  const prev = [
+    { id: 'd1', date: '2026-12-04', section: '데일리고정', col: '', status: 'done', text: '데일리' },
+    { id: 'w1', date: '2026-12-04', section: '주간고정', col: '', status: 'done', text: '주간', completed: '2026-12-04' },
+    { id: 'w1s', date: '2026-12-04', section: '하위업무', col: 'w1', status: 'done', text: '주간 하위' },
+    { id: 't1', date: '2026-12-04', section: '변동업무', col: '', status: 'done', text: '끝난 일' },
+    { id: 't2', date: '2026-12-04', section: '변동업무', col: '', status: 'doing', text: '하던 일' },
+    { id: 'c1', date: '2026-12-04', section: '카드:x', col: 'rep:d', status: 'done', text: '매일 반복' },
+    { id: 'c2', date: '2026-12-04', section: '카드:x', col: '', status: 'done', text: '한 번만' },
+  ];
+  let written = [];
+  ctx.listRows = (who, from, to) => from === to ? [] : prev;
+  ctx.monthSheet = () => ({ getLastRow: () => 1, getRange: () => ({ setValues: v => { written = v; } }) });
+  const out = ctx.generateDay_('박선희', '2026-12-07', false); // 금 → 다음 주 월
+  const byText = Object.fromEntries(out.rows.map(r => [r.text, r]));
+  assert.equal(byText['데일리'].status, 'todo');
+  assert.equal(byText['주간'].status, 'todo');
+  assert.ok(!byText['주간 하위'], '새 주에는 주간고정 하위 업무를 넘기지 않음');
+  assert.ok(!byText['끝난 일']);
+  assert.equal(byText['하던 일'].status, 'doing');
+  assert.equal(byText['매일 반복'].status, 'todo');
+  assert.ok(!byText['한 번만']);
+  assert.equal(written.length, out.rows.length);
+  assert.ok(JSON.parse(store.GEN_MARKS)['박선희_2026-12-07']);
+  assert.equal(ctx.generateDay_('박선희', '2026-12-07', false).skipped, true); // 같은 날 두 번 만들지 않음
+});
+
+test('자동화: 하위 업무 계획(중복 건너뛰기·교체)과 레퍼런스 계획(같은 링크 건너뛰기)', () => {
+  const { ctx } = load();
+  const rows = [{ id: 'p1', section: '주간고정', text: '블로그) 주제 선정 3건' }, { id: 'k1', section: '하위업무', col: 'p1', text: '써마지', status: 'done', order: '1' }, { id: 'k2', section: '하위업무', col: 'p1', text: '브이빔', status: 'todo', order: '2' }];
+  let r = ctx.subtaskPlan_(rows, { date: 'd', items: ['써마지 ', '울쎄라', '울쎄라'] });
+  assert.deepEqual([...r.add], ['울쎄라']); assert.equal(r.startOrder, 3);
+  r = ctx.subtaskPlan_(rows, { date: 'd', items: ['A'], replace: true }); assert.deepEqual([...r.remove.map(x => x.id)], ['k2']);
+  assert.throws(() => ctx.subtaskPlan_(rows, { date: 'd', parent: '없음', items: ['a'] }), /찾지 못했/);
+  const plan = [{ row: 5, v: ['국내', '내부촬영', '기존', '', '', 'https://www.instagram.com/reel/ABC/?igsh=x', ''] }];
+  const p = ctx.reelsRefPlan_(plan, ['https://instagram.com/reel/ABC', 'https://www.instagram.com/p/NEW/', { link: 'https://instagram.com/p/NEW#x' }, '메시지'], '2026-12-05');
+  assert.deepEqual([...p.skipped.map(x => x.row)], [5, 0]); assert.deepEqual([...p.invalid], ['메시지']); assert.equal(p.add.length, 1); assert.equal(p.add[0][1], '미배치');
+});
+
+test('id 위치표: 한 번 읽고, 줄을 지우면 아래 줄 위치를 당긴다', () => {
+  const { ctx } = load();
+  let reads = 0; const ids = ['a', 'b', 'c'];
+  const sh = { getParent: () => ({ getId: () => 'S' }), getSheetId: () => 1, getLastRow: () => ids.length + 1, getRange: () => ({ getDisplayValues: () => { reads++; return ids.map(x => [x]); } }) };
+  assert.equal(ctx.findRow(sh, 'c'), 4); assert.equal(ctx.findRow(sh, 'a'), 2); assert.equal(reads, 1);
+  const pos = ctx.idPos_(sh); delete pos.a; Object.keys(pos).forEach(k => { if (pos[k] > 2) pos[k]--; });
+  assert.equal(ctx.findRow(sh, 'c'), 3);
+});
