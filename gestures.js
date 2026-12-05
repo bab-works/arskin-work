@@ -88,12 +88,29 @@
   // ── 가상 키보드가 올라오면 하단 탭을 비켜준다 (체크박스·라디오·슬라이더는 키보드가 아니므로 제외) ──
   const typable = el => !!(el && el.matches && el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=reset]),textarea,select,[contenteditable]:not([contenteditable=false])'));
   const activeInput = () => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a; };
-  document.addEventListener('focusin', e => { if (mobile() && e.composedPath().some(typable)) root.classList.add('kb-open'); });
+  // 화면 키보드가 실제로 올라와 보이는 영역이 줄었을 때만 숨김: 아이패드에 블루투스 키보드를 쓰면 화면 키보드가 없으니 탭을 그대로 둔다
+  const vv = window.visualViewport, kbUp = () => !vv || vv.height < innerHeight * 0.8;
+  const kbCheck = () => root.classList.toggle('kb-open', mobile() && typable(activeInput()) && kbUp());
+  document.addEventListener('focusin', e => { if (mobile() && e.composedPath().some(typable)) setTimeout(kbCheck, 350); });
   document.addEventListener('focusout', e => {
     if (!e.composedPath().some(typable)) return;
     setTimeout(() => { if (!typable(activeInput())) root.classList.remove('kb-open'); }, 0);
   });
   addEventListener('resize', () => { if (!mobile()) root.classList.remove('kb-open'); });
+  vv?.addEventListener('resize', kbCheck);
+
+  // ── 아이패드·아이폰 더블탭 확대 막기: iPadOS Safari는 touch-action:manipulation 이 있어도 빠른 두 번째 탭에 확대하는 경우가 있다.
+  // 두 번째 탭의 기본 동작(확대)만 막고 클릭은 그대로 보낸다. 입력칸(단어 선택)·사진 보기(두 번 눌러 확대)·두 손가락 확대는 그대로
+  const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let lastTap = 0, t0 = null;
+  if (iOS) document.addEventListener('touchstart', e => { t0 = e.touches.length === 1 ? e.touches[0] : null; t0 &&= { x: t0.clientX, y: t0.clientY }; }, { passive: true });
+  if (iOS) document.addEventListener('touchend', e => {
+    const c = e.changedTouches[0];
+    if (e.touches.length || !t0 || Math.hypot(c.clientX - t0.x, c.clientY - t0.y) > 10) { lastTap = 0; return; } // 스크롤·여러 손가락은 탭이 아님
+    const t = e.target, quick = e.timeStamp - lastTap < 350; lastTap = e.timeStamp;
+    if (!quick || !e.cancelable || !(t instanceof Element) || t.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),.iv')) return;
+    e.preventDefault(); t.click();
+  }, { passive: false });
 
   // ── 당겨서 새로고침 ──
   const ind = document.createElement('div'); ind.className = 'ptr'; ind.setAttribute('role', 'status'); ind.setAttribute('aria-live', 'polite');
