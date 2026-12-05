@@ -252,7 +252,7 @@
       if (e.target.closest('button') || innerWidth < 760) return; e.preventDefault();
       const r = { left: parseFloat(w.style.left), top: parseFloat(w.style.top), width: w.offsetWidth }, dx = e.clientX - r.left, dy = e.clientY - r.top; bar.setPointerCapture(e.pointerId); w.classList.add('dragging');
       bar.onpointermove = m => { w.style.left = Math.min(Math.max(8 - r.width + 120, m.clientX - dx), innerWidth - 120) + 'px'; w.style.top = Math.min(Math.max(8, m.clientY - dy), innerHeight - 48) + 'px'; };
-      bar.onpointerup = () => { bar.onpointermove = bar.onpointerup = null; w.classList.remove('dragging'); remember(); };
+      bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = bar.onpointerup = bar.onpointercancel = null; w.classList.remove('dragging'); remember(); };
     };
     new ResizeObserver(() => { if (!w.hidden && w.classList.contains('show')) { clearTimeout(w.rt); w.rt = setTimeout(remember, 300); } }).observe(w);
     addEventListener('resize', () => { if (!w.hidden) place(); });
@@ -272,7 +272,7 @@
           if (d.includes('n')) { hh = Math.max(minH, Math.min(H - dy, T + H - 4)); t = T + H - hh; }
           Object.assign(w.style, { left: l + 'px', top: t + 'px', width: ww + 'px', height: hh + 'px' });
         };
-        h.onpointerup = () => { h.onpointermove = h.onpointerup = null; w.classList.remove('resizing'); onEnd && onEnd(); };
+        h.onpointerup = h.onpointercancel = () => { h.onpointermove = h.onpointerup = h.onpointercancel = null; w.classList.remove('resizing'); onEnd && onEnd(); };
       };
     });
   }
