@@ -1894,7 +1894,7 @@
   const setHolidays = list => { state.holidays = {}; (list || []).forEach(h => { state.holidays[h.date] = h; }); };
   // 설정: 휴일 관리(관리자=미스타전 코드만 추가·삭제, 나머지는 보기)
   // 메뉴 권한 (관리자가 설정에서 사람별로 끔). 관리자는 항상 전부.
-  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단'], ['calls', '광고 콜 DB'], ['stock', '간호·피부 재고 관리'], ['overtime', '오버타임'], ['offsheet', '오프표 · 연차']];
+  const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단'], ['calls', '광고 콜 DB'], ['stock', '간호·피부 재고 관리'], ['overtime', '오버타임'], ['overtime:dl', '└ 오버타임 엑셀·히스토리'], ['offsheet', '오프표 · 연차'], ['offsheet:dl', '└ 오프표 엑셀·히스토리']];
   const can = k => !(state.deny || []).includes(k);
   const canEdit = k => state.admin || (can(k) && !(state.ro || []).includes(k)); // 보기 전용 메뉴는 화면도 읽기만
   // 메모·회의록: 마케터·고객케어팀(상담·코디)·원장님·관리자는 기본으로 보이고, 나머지는 '메뉴 순서 편집'에서 직접 켠다
@@ -1970,7 +1970,7 @@
   const lvSeg = (n, k) => { const v = lvOf(n, k); return `<span class="lv-seg" role="group" aria-label="${esc(k)}" data-k="${k}" data-v="${v}">${Object.entries(LV).map(([x, [t]]) => `<button type="button" data-v="${x}" aria-pressed="${x === v}">${t}</button>`).join('')}</span>`; };
   const ROLE_PRESETS = {
     '마케터': { calendar: 'edit', daily: 'edit', director: 'edit', team: 'edit', 'team:check': 'edit', hospital: 'edit', revenue: 'edit', trial: 'edit', calls: 'edit', stock: 'none', overtime: 'none', offsheet: 'view' },
-    '원장님': { calendar: 'view', daily: 'view', director: 'edit', team: 'view', 'team:check': 'none', hospital: 'edit', revenue: 'edit', trial: 'view', calls: 'view', stock: 'view', overtime: 'view', offsheet: 'view' },
+    '원장님': { calendar: 'view', daily: 'view', director: 'edit', team: 'view', 'team:check': 'none', hospital: 'edit', revenue: 'edit', trial: 'view', calls: 'view', stock: 'view', overtime: 'view', 'overtime:dl': 'view', offsheet: 'view', 'offsheet:dl': 'view' },
     '고객케어(상담·코디)': { hospital: 'edit', trial: 'edit', calls: 'edit', offsheet: 'view' },
     '간호·피부': { hospital: 'edit', stock: 'edit', offsheet: 'view' },
     '일반 직원': { hospital: 'edit', offsheet: 'view' },
@@ -1978,7 +1978,7 @@
   };
   async function savePerms(perms, ro) { const j = await api.post({ action: 'permsSave', perms, ro }); state.perms = j.perms || perms; state.permsRo = j.permsRo || ro; return j; }
   function permMatrix(box) {
-    const keys = PERMS.map(([k]) => k), short = { calendar: '콘텐츠', daily: '일간보고서', director: '원장님', team: '마케팅 공용', 'team:check': '업무 체크', hospital: '연월차', revenue: '매출표', trial: '체험단', calls: '콜 DB', stock: '재고', overtime: '오버타임', offsheet: '오프표' };
+    const keys = PERMS.map(([k]) => k), short = { calendar: '콘텐츠', daily: '일간보고서', director: '원장님', team: '마케팅 공용', 'team:check': '업무 체크', hospital: '연월차', revenue: '매출표', trial: '체험단', calls: '콜 DB', stock: '재고', overtime: '오버타임', 'overtime:dl': '오버타임 엑셀', offsheet: '오프표', 'offsheet:dl': '오프표 엑셀' };
     const draft = {}; (state.members || []).forEach(n => { draft[n] = Object.fromEntries(keys.map(k => [k, lvOf(n, k)])); });
     const orig = JSON.parse(JSON.stringify(draft)); let q = '', paint = null;
     const teamOf = n => n === DIRECTOR_WHO ? '원장님' : C.PEOPLE.some(p => p.name === n && !p.director) ? '마케팅' : (staffOf(n).team || '미지정');

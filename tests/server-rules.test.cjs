@@ -91,3 +91,45 @@ test('id 위치표: 한 번 읽고, 줄을 지우면 아래 줄 위치를 당긴
   const pos = ctx.idPos_(sh); delete pos.a; Object.keys(pos).forEach(k => { if (pos[k] > 2) pos[k]--; });
   assert.equal(ctx.findRow(sh, 'c'), 3);
 });
+
+test('오버타임·오프표 권한: 골져스차 = 차가영, 처음 한 번 예전 규칙으로 옮김, 엑셀·히스토리는 켠 사람만', () => {
+  const { ctx, store } = load({ ACCESS_CODES: JSON.stringify({ a: '골져스차', b: '정지은', c: '원장님' }) });
+  ctx.staffList_ = () => [{ name: '차가영', alias: '골져스차', team: '상담' }, { name: '정지은', alias: '', team: '간호' }];
+  ctx.xsPermMigrate_();
+  assert.equal(ctx.revenueOnly_('골져스차'), false);
+  const acc = (k, me) => ctx.xsAccess_(k, me, false);
+  assert.deepEqual({ ...acc('overtime', '골져스차') }, { read: true, edit: true, mgr: true, up: true });
+  assert.deepEqual({ ...acc('overtime', '정지은') }, { read: true, edit: false, mgr: false, up: false }); // 예전처럼 보기만
+  assert.equal(acc('offsheet', '정지은').edit, true);
+  assert.equal(acc('offsheet', '원장님').mgr, true);
+  assert.equal(ctx.leaveAdmin_('골져스차'), true); // 관리자급 이름 목록도 본명으로
+  assert.ok(store.XS_PERM_MIG);
+  // 권한표로 정지은에게 오버타임 편집 + 엑셀 보기만 주기
+  ctx.permsSave_({ 골져스차: [], 정지은: [], 원장님: [] }, { 정지은: ['overtime:dl'] });
+  assert.deepEqual({ ...acc('overtime', '정지은') }, { read: true, edit: true, mgr: true, up: false });
+  ctx.permsSave_({ 골져스차: [], 정지은: ['overtime:dl'], 원장님: [] }, {});
+  assert.equal(acc('overtime', '정지은').mgr, false);
+});
+
+test('새 해 탭: 오프표 입력·주차·연도, 오버타임 분, 연차 이월', () => {
+  const { ctx } = load();
+  const row = (lab, n) => ['', lab, ...Array.from({ length: n }, (_, i) => String(i + 1))];
+  const off = [['', '', '', '', '', '1'], row('2026.2월', 28), ['', '김', 'OFF', '', '대휴'], ['', '비고: 메모'], []];
+  const f = off.map(r => r.map(() => ''));
+  let p = ctx.xsResetPlan_('offsheet', off, f, 2027);
+  const has = (arr, r, c) => arr.some(x => x[0] === r && x[1] === c);
+  assert.ok(has(p.clear, 2, 2) && has(p.clear, 2, 4)); // OFF·대휴 비움
+  assert.ok(p.set.some(x => x[0] === 1 && x[2] === '2027.2월'));
+  assert.ok(p.set.some(x => x[0] === 0 && x[1] === 8 && x[2] === 1)); // 2027-02-07(일) → 1주차
+  assert.ok(p.set.some(x => x[0] === 3 && x[2] === '비고:'));
+  const ot = [['', '', ...Array.from({ length: 31 }, (_, i) => '1/' + (i + 1)), '합계'], ['', '이수진', '', '58', ...Array(29).fill(''), '58']];
+  const of = ot.map(r => r.map(() => '')); of[1][33] = '=SUM(C2:AG2)';
+  p = ctx.xsResetPlan_('overtime', ot, of, 2027);
+  assert.ok(has(p.clear, 1, 3)); assert.ok(!has(p.clear, 1, 33)); // 합계 수식은 그대로
+  const lv = [['', '2026년 연차'], ['', '', '이름', '입사', '', '이월', '1월', '2월', '남은 연차', '누적 사용'], ['', '1', '차가영', '2025', '', '26', '1', '', '24', '2'], ['', '', '', '', '', '', '', '1']];
+  const lf = lv.map(r => r.map(() => '')); lf[2][8] = '=x'; lf[2][9] = '=y';
+  p = ctx.xsResetPlan_('leave', lv, lf, 2027);
+  assert.ok(p.set.some(x => x[0] === 0 && x[2] === '2027년 연차'));
+  assert.ok(p.set.some(x => x[0] === 2 && x[1] === 5 && x[2] === 24)); // 이월 = 지난해 남은
+  assert.ok(has(p.clear, 2, 6) && has(p.clear, 3, 7));
+});

@@ -6,8 +6,8 @@
   const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'xsheet', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
   const colName = c => { let s = ''; c++; while (c) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = (c - m - 1) / 26; } return s; };
   const KINDS = {
-    overtime: { title: '오버타임', host: 'overtimeHub', sub: '월별 초과 근무(분) · 수정은 차가영 실장님만', ro: '보기 전용이에요. 수정은 차가영 실장님만 할 수 있어요.' },
-    offsheet: { title: '오프표 · 연차', host: 'offsheetHub', sub: '월별 휴무 · 누구나 칸을 눌러 입력해요', ro: '' },
+    overtime: { title: '오버타임', host: 'overtimeHub', sub: '월별 초과 근무(분)', ro: '보기 전용이에요. 수정 권한은 관리자가 설정 → 메뉴 권한에서 줄 수 있어요.' },
+    offsheet: { title: '오프표 · 연차', host: 'offsheetHub', sub: '월별 휴무 · 칸을 눌러 입력해요', ro: '보기 전용이에요. 수정 권한은 관리자가 설정 → 메뉴 권한에서 줄 수 있어요.' },
   };
   const S = {}; Object.keys(KINDS).forEach(k => { S[k] = { d: null, grid: {}, tab: '', err: '', busy: false, log: null, logOpen: false, at: 0 }; });
 
@@ -26,11 +26,11 @@
     const d = s.d, head = `<header class="lv-head"><div><h1>${K.title}</h1><p>${K.sub}</p></div>`;
     if (!d) { host.innerHTML = head + '</header>' + (s.err ? `<p class="muted">${esc(s.err)}</p>` : window.SKEL(8)); return; }
     if (!d.ready) {
-      host.innerHTML = head + `</header><section class="lv-panel xs-empty">${d.mgr ? `<h2>처음 한 번, 원래 엑셀 파일을 올려 주세요</h2><p class="muted">올린 파일이 구글 시트로 바뀌어 저장되고, 이 화면에 같은 모양으로 보여요. 직원 정보가 있어 서버(구글 시트)에만 두고 공개 저장소에는 남기지 않아요.</p><label class="primary xs-up">엑셀 파일 고르기<input type="file" accept=".xlsx,.xls" hidden></label>` : '<p class="muted">관리자가 양식을 올리면 여기서 볼 수 있어요.</p>'}</section>`;
+      host.innerHTML = head + `</header><section class="lv-panel xs-empty">${d.up ? `<h2>처음 한 번, 원래 엑셀 파일을 올려 주세요</h2><p class="muted">올린 파일이 구글 시트로 바뀌어 저장되고, 이 화면에 같은 모양으로 보여요. 직원 정보가 있어 서버(구글 시트)에만 두고 공개 저장소에는 남기지 않아요.</p><label class="primary xs-up">엑셀 파일 고르기<input type="file" accept=".xlsx,.xls" hidden></label>` : '<p class="muted">관리자가 양식을 올리면 여기서 볼 수 있어요.</p>'}</section>`;
       wireUpload(kind, host); return;
     }
     const g = s.grid[s.tab], nice = g && !s.raw ? niceHtml(kind, s, g, d.canEdit) : '', ow = host.querySelector('.xs-wrap'), keep = ow && ow.dataset.tab === s.tab ? [ow.scrollTop, ow.scrollLeft] : null;
-    host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">히스토리</button>' : ''}${d.mgr ? '<button type="button" class="tc-refresh xs-dl"><i class="xs-spin" aria-hidden="true"></i><span>엑셀 내려받기</span></button>' : ''}<details class="xs-more"><summary class="tc-refresh" aria-label="더 보기">⋯</summary><div class="xs-menu"><button type="button" class="xs-reload">${s.loading ? '불러오는 중…' : '새로고침'}</button>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}${d.mgr ? '<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label>' : ''}</div></details></span></header>
+    host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">히스토리</button>' : ''}${d.mgr ? '<button type="button" class="tc-refresh xs-dl"><i class="xs-spin" aria-hidden="true"></i><span>엑셀 내려받기</span></button>' : ''}<details class="xs-more"><summary class="tc-refresh" aria-label="더 보기">⋯</summary><div class="xs-menu"><button type="button" class="xs-reload">${s.loading ? '불러오는 중…' : '새로고침'}</button>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}${d.up ? '<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label>' : ''}</div></details></span></header>
       ${s.logOpen ? `<section class="lv-panel lv-log xs-log"><h2>히스토리 <small>누가 언제 입력·수정했는지 · 최근 300건 · 관리자만</small></h2><div class="xs-log-body">${logHtml(s.log)}</div></section>` : ''}
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
         <button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
@@ -97,6 +97,9 @@
     const wrap = host.querySelector('.xs-wrap'), opts = suggest(g); if (!wrap) return;
     wrap.onclick = e => { const td = e.target.closest('td.xs-e'); if (!td || td.querySelector('input')) return; edit(kind, td, g, opts); };
   }
+  // 저장 뒤 서버가 돌려준 값만 바꾼다(색·합친 칸·너비는 그대로). 예전 서버(grid 전체)도 받는다
+  function applySaved(s, tab, j) { const g = s.grid[tab]; if (j.grid) { s.grid[tab] = j.grid; return; } if (!g || !j.v) return; g.v = j.v; g.rows = Math.max(g.rows, j.v.length); delete g._b; delete g._l; }
+  const patchV = (g, r, c, val) => { const v = g.v.map(x => x.slice()); if (v[r]) v[r][c] = val; return v; };
   function edit(kind, td, g, opts) {
     const s = S[kind], r = +td.dataset.r, c = +td.dataset.c, was = g.v[r][c], tab = s.tab;
     const id = 'xsdl-' + kind; let dl = document.getElementById(id); if (!dl) { dl = document.createElement('datalist'); dl.id = id; document.body.append(dl); } dl.innerHTML = opts.map(o => `<option value="${esc(o)}">`).join('');
@@ -109,7 +112,7 @@
       try {
         const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was, label: cellLabel(g, r, c) });
         if (j.conflict) { toast(j.msg); g.v[r][c] = j.was; }
-        else { if (j.grid) s.grid[tab] = j.grid; toast(`${cellLabel(g, r, c) || colName(c) + (r + 1)} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
+        else { applySaved(s, tab, j); toast(`${cellLabel(g, r, c) || colName(c) + (r + 1)} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
       } catch (er) { toast(er.message); }
       if (s.logOpen) s.log = null;
       paint(kind); if (s.logOpen) call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {});
@@ -211,7 +214,7 @@
     const save = async vals => { close(); const ch = fields.filter((f, i) => vals[i].trim() !== String(f.was).trim()); if (!ch.length) return;
       anchor.classList.add('xn-saving'); if (fields.length === 1 && anchor.classList.contains('xn-e')) { const v = vals[0].trim(); anchor.innerHTML = v ? kind === 'overtime' ? `<span class="xn-n">${esc(v)}</span>` : `<span class="xn-chip ${chipCls(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''; } const bz = window.toast.busy ? window.toast.busy('저장하는 중…') : null; let ok = 0, bad = '';
       for (let i = 0; i < fields.length; i++) { const f = fields[i], v = vals[i].trim(); if (v === String(f.was).trim()) continue; if (f.num && v && !isFinite(+v)) { bad = '숫자로 넣어 주세요'; continue; }
-        try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.grid) s.grid[s.tab] = j.grid; if (j.conflict) bad = j.msg; else ok++; } catch (er) { bad = er.message; } }
+        try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.conflict) { bad = j.msg; applySaved(s, s.tab, { v: patchV(s.grid[s.tab], f.r, f.c, j.was) }); } else { applySaved(s, s.tab, j); ok++; } } catch (er) { bad = er.message; } }
       if (ok && kind === 'offsheet') window.dispatchEvent(new Event('offchange'));
       if (bad) bz ? bz.fail(bad) : toast(bad); else bz ? bz.done(`${fields[0].title} 저장했어요`) : toast('저장했어요');
       if (s.logOpen) { s.log = null; call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {}); }
