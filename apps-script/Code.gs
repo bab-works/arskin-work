@@ -1403,7 +1403,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-05.08'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-05.30'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2241,6 +2241,16 @@ function xsAccess_(kind, me, audit) {
   var read = me === ADMIN || denyFor_(me).indexOf(kind) < 0, mgr = read && !audit && (me === ADMIN || denyFor_(me).indexOf(kind + ':dl') < 0);
   return { read: read, edit: read && !audit && canEdit_(me, kind), mgr: mgr, up: mgr && canEdit_(me, kind + ':dl') };
 }
+// OT 1.5배 급여 대상: 관리자가 저장한 명단, 없으면 오프표 연차 탭에서 「1.5배」가 적힌 줄의 이름(예: 대휴x / 1.5배 급여)
+function xsPay15_() {
+  var v = PropertiesService.getScriptProperties().getProperty('XS_PAY15'); if (v) return JSON.parse(v);
+  var id = xsId_('offsheet'), out = []; if (!id) return out;
+  var ss = SpreadsheetApp.openById(id), y = todayKst_().slice(0, 4), tabs = ss.getSheets().filter(function (sh) { return /연차/.test(sh.getName()); }).sort(function (a, b) { return (b.getName().indexOf(y) >= 0) - (a.getName().indexOf(y) >= 0); });
+  if (!tabs.length) return out;
+  var sh = tabs[0], vals = sh.getRange(1, 1, Math.min(sh.getLastRow(), 200), Math.min(sh.getLastColumn(), 60)).getDisplayValues();
+  vals.forEach(function (row) { if (!row.some(function (x) { return /1\.5\s*배/.test(x); })) return; var n = row.map(function (x) { return String(x).trim(); }).filter(function (x) { return /^[가-힣]{2,4}$/.test(x) && !/이름|연차|대휴|이월|급여/.test(x); })[0]; if (n && out.indexOf(n) < 0) out.push(n); });
+  return out;
+}
 function xsId_(kind) { return PropertiesService.getScriptProperties().getProperty(XSHEETS[kind].prop) || ''; }
 function xsLogSheet_() {
   var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('xsLog');
@@ -2296,7 +2306,13 @@ function xsheet_(b, me, audit) {
     var tab = ss.getSheetByName(String(b.tab || '')) ? String(b.tab) : xsDefaultTab_(ss);
     base.tabs = ss.getSheets().map(function (s) { return s.getName(); }); base.grid = xsGrid_(ss.getSheetByName(tab));
     if (acc.mgr) base.url = ss.getUrl();
+    if (acc.mgr && kind === 'overtime') try { base.pay15 = xsPay15_(); } catch (e) { base.pay15 = []; }
     return base;
+  }
+  if (op === 'pay15') { // 관리자: OT 1.5배 급여(대휴 대신) 대상 명단 저장
+    if (!acc.mgr || kind !== 'overtime') throw new Error('관리자만 바꿀 수 있어요');
+    var names = (b.names || []).map(function (n) { return String(n).trim().slice(0, 20); }).filter(String).filter(function (n, i, a) { return a.indexOf(n) === i; }).slice(0, 100);
+    PropertiesService.getScriptProperties().setProperty('XS_PAY15', JSON.stringify(names)); return { pay15: names };
   }
   if (op === 'download') {
     if (!acc.mgr) throw new Error('엑셀 내려받기 권한이 없어요. 관리자에게 「엑셀·히스토리」 권한을 요청하세요');

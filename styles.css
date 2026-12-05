@@ -2366,3 +2366,17 @@ thead .pm-who{z-index:3}
 .lv-seg button[aria-pressed=true][data-v=view]{background:#1b64da;color:#fff}.lv-seg button[aria-pressed=true][data-v=edit]{background:#0a7a4a;color:#fff}
 .org-dlg .org-perm{display:block}
 .pm-c span{white-space:nowrap}.pm-c{width:68px;padding:0 4px}
+/* 오버타임 관리자 분석 */
+.ot-stats{margin-top:12px}.ot-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}.ot-h h2{margin:0 0 2px}.ot-h p{margin:0;font-size:12.5px}
+.ot-wage{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}.ot-wage input{width:120px;height:34px;border:1px solid #e5e8eb;border-radius:9px;padding:0 10px;font:inherit;text-align:right}.ot-wage input:focus{outline:none;border-color:#3182f6}
+.ot-kpis{grid-template-columns:repeat(6,1fr)}.ot-kpis dd{font-size:17px;font-weight:700;margin:2px 0 0;letter-spacing:-.02em}.ot-kpis dt{font-size:12px;color:var(--text-2)}.ot-kpis small{display:block;font-size:11px;color:var(--text-2);margin-top:2px}.ot-kpis .ot-k15{background:#fff4e5}
+.ot-sub{font-size:13.5px;margin:18px 0 8px}.ot-sub small{font-weight:400;font-size:12px;margin-left:4px}
+.ot-bars{display:flex;align-items:flex-end;gap:8px;height:150px;padding:0 2px}.ot-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.ot-bar i{display:flex;flex-direction:column;justify-content:flex-end;width:min(36px,100%);background:#c9dcfb;border-radius:6px 6px 2px 2px;min-height:2px;overflow:hidden;animation:barUp .5s var(--ease)}.ot-bar i b{display:block;background:#f59f00}
+.ot-bar em{font-style:normal;font-size:11px;white-space:nowrap;color:var(--text-2);margin-top:4px}.ot-bv{font-size:10.5px;color:var(--text-2);margin-bottom:3px;white-space:nowrap}
+@keyframes barUp{from{transform:scaleY(0);transform-origin:bottom}to{transform:none}}
+.ot-legend{display:flex;gap:14px;font-size:11.5px;color:var(--text-2);margin-top:6px}.ot-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:#c9dcfb;margin-right:5px;vertical-align:-1px}.ot-legend i.a{background:#f59f00}
+.ot-tbl td{font-size:11.5px;white-space:nowrap;padding:0 6px}.ot-heat{background:rgba(49,130,246,var(--a))}.ot-heat.neg{color:#e5484d}.ot-tbl .neg{color:#e5484d}.ot-sum{font-weight:700}
+.ot-chk input{width:16px;height:16px;accent-color:#f59f00;cursor:pointer}
+@media (max-width:900px){.ot-kpis{grid-template-columns:repeat(2,1fr)}}
+@media(prefers-reduced-motion:reduce){.ot-bar i{animation:none}}
