@@ -1404,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-05.32'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-05.33'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2059,7 +2059,7 @@ function price_(b, me) {
 function accounts_(b, me, audit) {
   if (me !== ADMIN || audit) throw new Error('직원 계정은 관리자(미스타전)만 관리할 수 있습니다');
   var P = PropertiesService.getScriptProperties(), map = {}; try { map = JSON.parse(P.getProperty('ACCESS_CODES') || '{}'); } catch (e) {}
-  var list = function () { return Object.keys(map).map(function (c) { return { code: c, name: String(map[c]) }; }); };
+  var list = function () { var gn = {}, ga = gAccounts_(); Object.keys(ga).forEach(function (e) { if (ga[e]) gn[String(ga[e].name)] = 1; }); return Object.keys(map).map(function (c) { return { code: c, name: String(map[c]), g: !!gn[String(map[c])] }; }); }; // g: 구글 로그인 연결된 사람
   if ((b.op || 'list') === 'list') return { accounts: list() };
   var rem = ''; // removePerson 에서 지울 이름
   var lk = LockService.getScriptLock(); lk.waitLock(10000);
