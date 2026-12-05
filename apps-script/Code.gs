@@ -1404,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-05.31'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-05.32'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -1623,10 +1623,52 @@ function memo_(b, me) {
   try {
     var m = memoLoad_(me), res = memoApply_(m.data, b, new Date().toISOString());
     if (b.op !== 'load') m.file.setContent(JSON.stringify(m.data));
+    if (b.op !== 'load' && me === ADMIN) { var PP = PropertiesService.getScriptProperties(); if (PP.getProperty('GITHUB_VAULT_TOKEN') && !PP.getProperty('MEMO_VAULT_TRIG')) try { installMemoVaultSync(); } catch (e) {} }
     return res;
   } finally { lock.releaseLock(); }
 }
 function str_(v, n) { return String(v == null ? '' : v).slice(0, n); }
+
+/* ---------- 메모 → 옵시디언 볼트: 미스타전(ADMIN) 메모를 볼트 「대시보드 메모/폴더/제목.md」로 한 방향 복사(10분마다)
+ * 스크립트 속성 GITHUB_VAULT_TOKEN(볼트 저장소 Contents 읽기·쓰기 토큰)이 있으면 켜진다. 이 폴더는 대시보드 것: 대시보드에 없는 파일은 지운다 ---------- */
+var VAULT_REPO = 'bab-works/obsidian-vault', VAULT_DIR = '대시보드 메모';
+function memoVaultFiles_(data) { // 순수: 메모 → { 경로: 내용 }
+  var clean = function (s) { return String(s || '').replace(/[\\/:*?"<>|#^\[\]\r\n\t]/g, ' ').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 80); };
+  var fname = {}, out = {}; (data.folders || []).forEach(function (f) { fname[f.id] = clean(f.name); });
+  (data.notes || []).slice().sort(function (a, b) { return String(a.created).localeCompare(String(b.created)) || String(a.id).localeCompare(String(b.id)); }).forEach(function (n) {
+    var dir = VAULT_DIR + (fname[n.folder] ? '/' + fname[n.folder] : ''), base = clean(n.title) || '제목 없음', p = dir + '/' + base + '.md', k = 2;
+    while (out[p] != null) p = dir + '/' + base + ' (' + k++ + ').md';
+    out[p] = '---\nsource: 대시보드 메모\ncreated: ' + (n.created || '') + '\nupdated: ' + (n.updated || '') + '\n---\n' + String(n.text || '').replace(/!\[([^\]]*)\]\(memo:[^)]+\)/g, '(사진 $1: 대시보드 메모장에서 보기)') + '\n';
+  });
+  return out;
+}
+function gitSha_(text) { // git 이 파일 내용으로 매기는 id(blob sha1)
+  var b = Utilities.newBlob(text).getBytes(), h = Utilities.newBlob('blob ' + b.length + '\u0000').getBytes();
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_1, h.concat(b)).map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join('');
+}
+function memoVaultSync() {
+  var P = PropertiesService.getScriptProperties(), tok = P.getProperty('GITHUB_VAULT_TOKEN'); if (!tok) return 'GITHUB_VAULT_TOKEN 없음';
+  var data = memoPeek_(ADMIN), files = memoVaultFiles_(data), mark = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(files), Utilities.Charset.UTF_8));
+  if (P.getProperty('MEMO_VAULT_MARK') === mark) return '변경 없음';
+  var gh = function (m, path, body) {
+    var r = UrlFetchApp.fetch('https://api.github.com/repos/' + VAULT_REPO + path, { method: m, contentType: 'application/json', headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' }, payload: body ? JSON.stringify(body) : null, muteHttpExceptions: true });
+    if (r.getResponseCode() >= 300) throw new Error('GitHub ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200)); return JSON.parse(r.getContentText());
+  };
+  var ref = gh('get', '/git/ref/heads/main'), head = gh('get', '/git/commits/' + ref.object.sha), have = {}, tree = [];
+  gh('get', '/git/trees/' + head.tree.sha + '?recursive=1').tree.forEach(function (e) { if (e.type === 'blob' && e.path.indexOf(VAULT_DIR + '/') === 0) have[e.path] = e.sha; });
+  Object.keys(files).forEach(function (p) { if (have[p] !== gitSha_(files[p])) tree.push({ path: p, mode: '100644', type: 'blob', content: files[p] }); });
+  Object.keys(have).forEach(function (p) { if (files[p] == null) tree.push({ path: p, mode: '100644', type: 'blob', sha: null }); });
+  if (tree.length) {
+    var t = gh('post', '/git/trees', { base_tree: head.tree.sha, tree: tree }), c = gh('post', '/git/commits', { message: '대시보드 메모 자동 저장 (' + tree.length + '개)', tree: t.sha, parents: [ref.object.sha] });
+    gh('patch', '/git/refs/heads/main', { sha: c.sha }); // force 아님: 그사이 누가 올렸으면 실패 → 다음 차례에 다시
+  }
+  P.setProperty('MEMO_VAULT_MARK', mark); return tree.length + '개 반영';
+}
+// 토큰이 있으면 미스타전이 메모를 처음 저장할 때 10분 트리거를 한 번 설치(편집기에서 직접 실행해도 됨)
+function installMemoVaultSync() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'memoVaultSync') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('memoVaultSync').timeBased().everyMinutes(10).create(); PropertiesService.getScriptProperties().setProperty('MEMO_VAULT_TRIG', '1');
+}
 
 /* ---------- 건의·제보: 공통 시트 'feedback' 탭. 누구나 보내고 자기 것만 본다. 관리자(ADMIN)는 전부 보고 상태·답변을 단다 ---------- */
 var FB_KINDS = ['건의', '오류 제보', '질문'], FB_STATUS = ['접수', '확인 중', '처리됨'];
