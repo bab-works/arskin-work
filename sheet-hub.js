@@ -35,9 +35,9 @@
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
         <button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
         ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
-        <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요. 원래 엑셀 칸에 그대로 저장돼요.' : '칸을 누르면 바로 입력돼요. 회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>`;
+        <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요. 원래 엑셀 칸에 그대로 저장돼요.' : '칸을 누르면 바로 입력돼요. 회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
     s.anim = false; host.querySelector('.xs-panel')?.classList.toggle('is-loading', !!s.loading);
-    wire(kind, host); wireNice(kind, host);
+    wire(kind, host); wireNice(kind, host); wireStats(kind, host);
     if (nice) { const mc = host.querySelector('.xn-months'), on = mc?.querySelector('[aria-selected=true]'); if (on) mc.scrollLeft = on.offsetLeft - mc.clientWidth / 2 + on.offsetWidth / 2;
       const w = host.querySelector('.xn-wrap'), td = w?.querySelector('thead th.tdy'); if (td && w.scrollWidth > w.clientWidth) w.scrollLeft = Math.max(0, td.offsetLeft - 120); }
     const rb = host.querySelector('.xn-raw'); if (rb) rb.onclick = () => { s.raw = !s.raw; s.jump = true; paint(kind); };
@@ -243,6 +243,46 @@
   }
 
   addEventListener('leavechange', () => { S.offsheet.at = 0; S.offsheet.grid = {}; }); // 연월차 캘린더에서 바꾸면 오프표도 다시 불러오기
+  // ---------- 오버타임 관리자 분석: 연간·월별·인원별 통계, 1.5배 급여 대상 환산 ----------
+  const hm = n => mins(Math.round(n)) || '0분';
+  function otAgg(g) {
+    const ppl = {}, mon = {};
+    blocks(g).forEach(b => { mon[b.mo] = mon[b.mo] || { plus: 0, minus: 0 };
+      b.people.forEach(p => { const x = ppl[p.name] = ppl[p.name] || { name: p.name, m: {}, plus: 0, minus: 0, days: 0 };
+        b.dc.forEach(c => { const n = +String(g.v[p.r][c] ?? '').replace(/,/g, ''); if (!String(g.v[p.r][c] ?? '').trim() || !isFinite(n) || !n) return;
+          x.m[b.mo] = (x.m[b.mo] || 0) + n; if (n > 0) { x.plus += n; x.days++; mon[b.mo].plus += n; } else { x.minus += n; mon[b.mo].minus += n; } }); }); });
+    return { ppl: Object.values(ppl), mon, months: blocks(g).map(b => b.mo).filter((m, i, a) => a.indexOf(m) === i) };
+  }
+  function otStatsHtml(s, g) {
+    const A = otAgg(g); if (!A.months.length) return '';
+    const p15 = new Set(s.d.pay15 || []), wage = +(localStorage.otWage || 0) || 0, yr = (g.name.match(/20\d\d/) || [''])[0];
+    const ppl = A.ppl.filter(p => p.plus || p.minus).sort((a, b) => b.plus - a.plus), tot = ppl.reduce((a, p) => a + p.plus, 0), net = ppl.reduce((a, p) => a + p.plus + p.minus, 0);
+    const act = A.months.filter(m => A.mon[m].plus), p15m = ppl.filter(p => p15.has(p.name)).reduce((a, p) => a + p.plus, 0);
+    const maxM = Math.max(1, ...A.months.map(m => A.mon[m].plus)), maxC = Math.max(1, ...ppl.flatMap(p => Object.values(p.m).map(Math.abs)));
+    const p15By = m => ppl.filter(p => p15.has(p.name)).reduce((a, p) => a + Math.max(0, p.m[m] || 0), 0);
+    const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
+    return `<section class="lv-panel ot-stats" aria-label="오버타임 분석"><div class="ot-h"><div><h2>오버타임 분석 <small>${esc(yr)}년 · 관리자만</small></h2><p class="muted">숫자는 분 단위 기록을 합친 값이에요. 마이너스(조퇴·지각 차감)는 따로 모아요.</p></div>
+      <label class="ot-wage">시급 <input type="number" min="0" step="10" inputmode="numeric" value="${wage || ''}" placeholder="입력 시 비용 계산" aria-label="시급(원)"><span>원</span></label></div>
+      <div class="cd-kpis ot-kpis"><div><dt>총 오버타임</dt><dd>${hm(tot)}</dd></div><div><dt>차감 반영 순 시간</dt><dd>${hm(net)}</dd></div><div><dt>월평균</dt><dd>${hm(act.length ? tot / act.length : 0)}</dd></div><div><dt>1인 평균</dt><dd>${hm(ppl.length ? tot / ppl.length : 0)}</dd></div>
+        <div class="ot-k15"><dt>1.5배 대상 OT</dt><dd>${hm(p15m)}</dd><small>지급 환산 ${hm(p15m * 1.5)}${wage ? ` · 약 ${won(p15m / 60 * 1.5 * wage)}` : ''}</small></div><div><dt>대휴 대상 OT</dt><dd>${hm(tot - p15m)}</dd><small>8시간=1일 · 약 ${((tot - p15m) / 480).toFixed(1)}일</small></div></div>
+      <h3 class="ot-sub">월별 합계</h3><div class="ot-bars" role="img" aria-label="월별 오버타임">${A.months.map(m => { const v = A.mon[m].plus, a = p15By(m); return `<div class="ot-bar" title="${m}월 ${hm(v)} (1.5배 대상 ${hm(a)})"><span class="ot-bv">${v ? Math.round(v / 60) + 'h' : ''}</span><i style="height:${(v / maxM) * 100}%"><b style="height:${v ? (a / v) * 100 : 0}%"></b></i><em>${m}월</em></div>`; }).join('')}</div>
+      <div class="ot-legend"><span><i class="a"></i>1.5배 대상</span><span><i></i>대휴 대상</span></div>
+      <h3 class="ot-sub">인원별 <small class="muted">1.5배 칸을 체크하면 대상에 넣어요</small></h3>
+      <div class="xn-wrap"><table class="xn-tbl ot-tbl"><thead><tr><th scope="col" class="xn-name">이름</th><th scope="col">1.5배</th>${A.months.map(m => `<th scope="col"><b>${m}월</b></th>`).join('')}<th scope="col" class="xn-side">합계</th><th scope="col">월평균</th><th scope="col">일수</th><th scope="col">차감</th><th scope="col">${wage ? '예상 비용' : '환산'}</th></tr></thead><tbody>
+      ${ppl.map(p => { const on = p15.has(p.name), mcount = Object.keys(p.m).filter(k => p.m[k] > 0).length; return `<tr><th scope="row"><span>${esc(window.staffLabel?.(p.name) || p.name)}</span></th><td><label class="ot-chk"><input type="checkbox" data-p15="${esc(p.name)}"${on ? ' checked' : ''} aria-label="${esc(p.name)} 1.5배 급여 대상"></label></td>
+        ${A.months.map(m => { const v = p.m[m] || 0; return `<td class="ot-heat${v < 0 ? ' neg' : ''}" style="--a:${v > 0 ? (0.08 + 0.6 * v / maxC).toFixed(2) : 0}" title="${m}월 ${hm(v)}">${v ? (Math.abs(v) >= 60 ? (v / 60).toFixed(1).replace(/\.0$/, '') + 'h' : v + '분') : ''}</td>`; }).join('')}
+        <td class="xn-side ot-sum">${hm(p.plus)}</td><td>${hm(mcount ? p.plus / mcount : 0)}</td><td>${p.days}</td><td class="${p.minus ? 'neg' : 'muted'}">${p.minus ? hm(p.minus) : '-'}</td><td>${on ? (wage ? won(p.plus / 60 * 1.5 * wage) : hm(p.plus * 1.5)) : `<span class="muted">대휴 ${(p.plus / 480).toFixed(1)}일</span>`}</td></tr>`; }).join('') || `<tr><td colspan="${A.months.length + 7}" class="muted">기록이 아직 없어요</td></tr>`}</tbody></table></div></section>`;
+  }
+  function wireStats(kind, host) {
+    const s = S[kind], box = host.querySelector('.ot-stats'); if (!box) return;
+    const w = box.querySelector('.ot-wage input'); w.onchange = () => { try { localStorage.otWage = w.value.trim(); } catch {} paint(kind); };
+    box.querySelectorAll('[data-p15]').forEach(c => c.onchange = async () => {
+      const set = new Set(s.d.pay15 || []); c.checked ? set.add(c.dataset.p15) : set.delete(c.dataset.p15); const was = s.d.pay15; s.d.pay15 = [...set]; paint(kind);
+      const bz = window.toast.busy ? window.toast.busy('저장하는 중…') : null;
+      try { s.d.pay15 = (await call({ kind, op: 'pay15', names: s.d.pay15 })).pay15; bz?.done(`${c.dataset.p15}님을 1.5배 대상${c.checked ? '에 넣었어요' : '에서 뺐어요'}`); }
+      catch (er) { s.d.pay15 = was; bz ? bz.fail(er.message) : toast(er.message); } paint(kind); });
+  }
+
   window.SheetHub = {
     reload(kind) { const s = S[kind]; return load(kind, s.tab, true); },
     open(kind) { paint(kind); const s = S[kind]; if (!s.d || Date.now() - s.at > 6e4) load(kind, s.tab); else s.jump = false; },

@@ -141,3 +141,19 @@ test('별칭 계정도 직원 명단 팀으로 판단(콜 DB: 상담팀 실장�
   assert.ok(!d.includes('calls')); // 상담팀이라 콜 DB 열림
   assert.ok(d.includes('daily') && d.includes('calendar') && d.includes('director') && d.includes('team')); // 마케팅 메뉴는 닫힘
 });
+
+test('수가표: 병합 빈칸 이어받기, 가격 없는 행은 분류 메모, 오른쪽 블록도 읽음', () => {
+  const { ctx } = load();
+  const row = (l, r = []) => { const a = Array(20).fill(''); l.forEach((v, i) => { a[i] = v; }); r.forEach((v, i) => { a[11 + i] = v; }); return a; };
+  const ko = [row(['', '', '', '정가']),
+    row(['티타늄', '페이스', '40kj', '86', '94.6', '', '44', '48.4', 'LED'], ['실리프팅', '민트실', '1줄', '15', '16.5', '', '7.9', '8.69', 'LED 20']),
+    row(['', '', '60kj', '118', '129.8', '', '60', '66'], ['', '*이마거상 4줄 40M']),
+    row(['', '울쎄라 100샷 추가 시 +30M'], ['', '', '', '수입필러 변경 +20M'])];
+  const zh = ko.map(r => r.slice()); zh[1][1] = '面部';
+  const c = ctx.priceParse_(ko, zh);
+  assert.deepEqual([...c.map(x => x.name)], ['티타늄', '실리프팅']);
+  assert.equal(c[0].rows[1].item, '페이스'); assert.equal(c[0].rows[1].care, 'LED'); assert.deepEqual([...c[0].rows[1].sale], ['60', '66']);
+  assert.equal(c[0].rows[0].zh.item, '面部');
+  assert.equal(c[0].rows[2].note, '울쎄라 100샷 추가 시 +30M');
+  assert.equal(c[1].rows[1].note, '*이마거상 4줄 40M'); assert.equal(c[1].rows[2].note, '수입필러 변경 +20M');
+});
