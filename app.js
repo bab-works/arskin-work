@@ -2771,7 +2771,7 @@
   }
   function renderHospital() {
     // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
-    const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>연월차 캘린더</h1></div><button type="button" class="lv-form-open">양식 작성</button></header>`;
+    const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>연월차 캘린더</h1></div><button type="button" class="lv-form-open">${icon('print', 18)} 양식 작성</button></header>`;
     const box = hb, today = todayKst(), anchor = state.hospAnchor || today, month = anchor.slice(0, 7);
     const mgr = !!state.offboard, me = lvWho(state.dir.me), first = month + '-01', start = sunStart(first), ppl = mgr ? staffAll() : [staffOf(me)], who = mgr ? state.hospWho || '' : me; // 관리자 외에는 본인 것만
     const lastDay = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
