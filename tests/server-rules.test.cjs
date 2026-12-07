@@ -187,3 +187,13 @@ test('오프표·오버타임 수식 입력: = 수식은 받고, 바깥 주소 �
   assert.equal(ctx.xsFormulaOk_('=IMPORTXML("https://x","//a")'), false);
   assert.equal(ctx.xsFormulaOk_('=image("https://x")'), false);
 });
+
+test('이번 달 먼저 불러오기: 오프표 YYYY.M월 · 오버타임 M/1 블록 줄 범위', () => {
+  const { ctx } = load();
+  const off = [['', '', '1'], ['', '2026.11월', '1'], ['', '김', 'OFF'], [], ['', '', '1'], ['', '2026.12월', '1'], ['', '김', ''], ['', '비고: x'], [], ['', '2027.1월']];
+  assert.equal(JSON.stringify(ctx.xsMonthRows_(off, 12)), '[4,7]');
+  const ot = [[], ['', '', '11/1'], ['', '차', '5'], [], ['', '', '12/1'], ['', '차', ''], ['', '장', '3']];
+  assert.equal(JSON.stringify(ctx.xsMonthRows_(ot, 12)), '[3,6]');
+  assert.equal(ctx.xsMonthRows_(ot, 1), null);
+  assert.equal(JSON.stringify(ctx.xsMonthRows_([['', '2026.1월'], ['', '김']], 1)), '[0,1]'); // 2026.11월 과 헷갈리지 않음
+});
