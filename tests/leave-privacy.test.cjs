@@ -51,3 +51,12 @@ test('연동 메모는 보존하되 오프표 삭제·종류 수정 후 옛 일�
  c.offLeaves_=()=>[{id:'X1',date:'2026-12-10',who:'직원A',kind:'연차',src:'off',memo:'오프표'}];
  assert.equal(c.leaveList_()[0].kind,'연차');assert.equal(c.leaveList_()[0].memo,'오프표');
 });
+
+test('성명·짧은 이름은 유일할 때만 같은 직원으로 조회',()=>{
+ const c=load();c.staffList_=()=>[{name:'다솜'},{name:'민수'},{name:'김민수'}];
+ assert.equal(c.leaveWho_('문다솜'),'다솜');
+ assert.equal(c.leaveWho_('김민수'),'김민수');
+ assert.equal(c.leaveWho_('박민수'),'민수');
+ c.staffList_=()=>[{name:'민수'},{name:'박민수'}];c.CANON_=null;
+ assert.equal(c.leaveWho_('박민수'),'박민수');
+});

@@ -1189,16 +1189,25 @@ function leaveList_() {
   var seen = {}; own.forEach(function (l) { seen[l.who + '|' + l.date] = 1; });
   var off = []; try { off = offLeaves_(); } catch (e) {}
   off.forEach(function (l) {
-    var meta = linked.filter(function (m) { return m.date === l.date && canon_(m.who) === canon_(l.who) && m.kind === l.kind; }).pop();
+    var meta = linked.filter(function (m) { return m.date === l.date && leaveWho_(m.who) === leaveWho_(l.who) && m.kind === l.kind; }).pop();
     if (meta) { l.memo = meta.memo || l.memo; l.by = meta.by; }
   });
   return own.concat(off.filter(function (l) { return !seen[l.who + '|' + l.date]; })); // 같은 날 직접 등록한 게 있으면 그걸 우선
+}
+// 오프표 성명과 명단의 짧은 이름은 기존 화면과 같은 유일한 뒤쪽 이름 일치만 허용한다.
+function leaveWho_(who) {
+  var raw = String(who || '').trim(), exact = canon_(raw), staff = staffList_();
+  if (exact !== raw || staff.some(function (p) { return p.name === raw; })) return exact;
+  var hits = staff.filter(function (p) { return [p.name, p.alias].filter(Boolean).some(function (n) {
+    n = String(n).trim(); return n.length >= 2 && (raw.slice(-n.length) === n || n.slice(-raw.length) === raw);
+  }); });
+  return hits.length === 1 ? hits[0].name : raw;
 }
 function leaveVisible_(me) {
   var list = leaveList_();
   if (leaveAdmin_(me)) return list;
   var names = namesOf_(me);
-  return list.filter(function (l) { return names.indexOf(l.who) >= 0 || canon_(l.who) === canon_(me); })
+  return list.filter(function (l) { return names.indexOf(l.who) >= 0 || leaveWho_(l.who) === canon_(me); })
     .map(function (l) { return { id: l.id, date: l.date, who: canon_(me), kind: l.kind, memo: l.memo, src: l.src }; });
 }
 function offCalendarKind_(val) { return /^(off|오프|휴무)$/i.test(String(val || '').trim()) ? '오프' : offKind_(val); }
@@ -1244,7 +1253,7 @@ function offWrite_(who, date, kind, me, ssOpt) {
   var id = xsId_('offsheet'); if (!id) return 'nosheet';
   var ss = ssOpt || SpreadsheetApp.openById(id), sh = ss.getSheetByName(date.slice(0, 4)); if (!sh) return 'norow';
   var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80), v = sh.getRange(1, 1, lr, lc).getDisplayValues(), hit = null;
-  var names = namesOf_(who); offScan_(v, +date.slice(0, 4), function (x) { if (!hit && x.date === date && names.indexOf(x.name) >= 0) hit = x; }); // 본명·별칭 모두
+  var names = namesOf_(who); offScan_(v, +date.slice(0, 4), function (x) { if (!hit && x.date === date && (names.indexOf(x.name) >= 0 || names.indexOf(leaveWho_(x.name)) >= 0)) hit = x; }); // 본명·별칭 모두
   if (!hit) return 'norow';
   var target = kind ? (kind === '오프' ? 'OFF' : /반차/.test(kind) ? kind : '연차') : '';
   if (kind ? offCalendarKind_(hit.val) === kind || (kind === '반차' && /반차/.test(offKind_(hit.val))) : !hit.val) return 'same';
@@ -1259,7 +1268,7 @@ function offWrite_(who, date, kind, me, ssOpt) {
 }
 // 오프표 월 칸(연차 1·Half 0.5)을 세어 「YYYY연차」 탭의 그 사람 사용 줄(이름 줄 바로 아래 ━ 줄) M월 칸에 적는다. 캘린더 연동으로 바뀐 사람·달만
 function offUsed_(v, names, date) {
-  var n = 0; offScan_(v, +date.slice(0, 4), function (x) { if (x.date.slice(0, 7) === date.slice(0, 7) && names.indexOf(x.name) >= 0) { var k = offKind_(x.val); n += k === '연차' ? 1 : k ? 0.5 : 0; } });
+  var n = 0; offScan_(v, +date.slice(0, 4), function (x) { if (x.date.slice(0, 7) === date.slice(0, 7) && (names.indexOf(x.name) >= 0 || names.indexOf(leaveWho_(x.name)) >= 0)) { var k = offKind_(x.val); n += k === '연차' ? 1 : k ? 0.5 : 0; } });
   return n;
 }
 // 순수 계산: 연차 탭 값 lv 에서 쓸 [r, c](0부터). 왼쪽 「연차」 표만(첫 「이름」 머리 ~ 둘째 「이름」 앞)
