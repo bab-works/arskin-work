@@ -157,6 +157,7 @@
     async post(body) { // text/plain body → CORS preflight 없이 Apps Script 로 전달. 진행 중·마지막 저장 시각은 상단 저장 표시에
       const owner = body.who || state.person, code = accessCode();
       const namespaces = /^(upsert|delete|generate|trashRestore|moveDone|trialSync)$/.test(body.action) ? ['rows:' + owner, 'multi'] : [];
+      if (body.action === 'planRename') namespaces.push('rows:' + DIRECTOR_WHO, 'rows:' + C.REELS_OWNER, 'multi');
       if (body.action === 'notify') namespaces.push(...(body.to || []).map(who => 'rows:' + who));
       if (/^(plan|reels|contentPlan)/.test(body.action)) namespaces.push('reelsPlan', 'content', 'calendar');
       if (/^leave/.test(body.action) || body.action === 'xsheet') namespaces.push('leaves');
@@ -245,12 +246,54 @@
     }
     return r; // _who='공통' 이면 공통 시트
   }
-  function updateRow(r, patch) { const prev = Object.fromEntries(Object.keys(patch).map(k => [k, r[k]])); record('수정', () => { Object.assign(r, prev); save([r], r._who); planRename(r); }); Object.assign(r, patch); save([r], r._who); if ('text' in patch || 'section' in patch) trialTimeline(r); if ('text' in patch && prev.text !== r.text) planRename(r); }
-  // 영상 기획(plan:행)과 연결된 행의 제목을 바꾸면 → 영상 기획 시트(콘텐츠 스튜디오) + 원장님 워크시트·릴스 담당자 보고서의 같은 영상 제목도 함께
-  function planRename(r) {
-    const plan = (['col', 'start', 'end'].map(k => String(r[k] || '').match(/^plan:(\d+)$/)).find(Boolean) || [])[1]; if (!plan || !String(r.text).trim()) return;
-    const title = String(r.text).trim(), p = (state.reelPlan || []).find(x => String(x.row) === plan); if (p) p.title = title;
-    api.post({ action: 'planRename', row: plan, title, owner: C.REELS_OWNER || '' }).then(() => { if (window.ContentHub?.invalidate) window.ContentHub.invalidate(); toast('콘텐츠 스튜디오·연결된 보고서의 영상 제목도 바꿨어요'); }).catch(e => toast('영상 기획 제목 반영 실패: ' + e.message));
+  // 연결은 제목 유사도가 아니라 영상 기획 행 번호와 업무 유형으로만 판단한다.
+  const planRef = r => {
+    const field = r.section === '릴스업무' ? 'col' : r.section === '원장님숙제' ? 'end' : r.section === '원장님리스트' && r.col === '릴스촬영' ? 'start' : '';
+    return field ? (String(r[field] || '').match(/^plan:(\d+)$/) || [])[1] || '' : '';
+  };
+  const reelRenames = new Map();
+  const reelTitle = (r, plan = planRef(r)) => reelRenames.get(plan)?.title || state.reelPlan.find(p => String(p.row) === plan)?.title || r.text;
+  function updateRow(r, patch) {
+    const prev = Object.fromEntries(Object.keys(patch).map(k => [k, r[k]]));
+    const plan = 'text' in patch ? planRef(r) : '';
+    if (plan && Object.keys(patch).length === 1) {
+      const oldTitle = reelTitle(r);
+      if (patch.text !== oldTitle) {
+        record('수정', () => renameReelPlan(plan, oldTitle));
+        renameReelPlan(plan, patch.text);
+      }
+      return;
+    }
+    record('수정', () => { Object.assign(r, prev); save([r], r._who); });
+    Object.assign(r, patch); save([r], r._who);
+    if ('text' in patch || 'section' in patch) trialTimeline(r);
+  }
+  // 기획 제목과 연결된 보고서 행의 변경은 기존 서버 동작 한 번으로 처리한다.
+  function renameReelPlan(plan, value) {
+    const title = String(value || '').trim().slice(0, 200);
+    if (!/^\d+$/.test(String(plan)) || !title || readOnly() || !accessCode()) return Promise.resolve(false);
+    plan = String(plan);
+    const owner = accessCode(), previous = reelRenames.get(plan), entry = { title, owner, job: null };
+    const repaint = () => whenIdle('reel-titles', () => { if (accessCode() === owner && state.view === 'daily') { renderReport(); renderDone(); } });
+    reelRenames.set(plan, entry); repaint();
+    entry.job = Promise.resolve(previous?.job).then(async () => {
+      if (accessCode() !== owner || reelRenames.get(plan) !== entry) return false;
+      try {
+        await api.post({ action: 'planRename', row: plan, title, owner: C.REELS_OWNER || '' });
+        if (accessCode() !== owner) return false;
+        const p = state.reelPlan.find(x => String(x.row) === plan);
+        if (p) p.title = title;
+        for (const r of [...state.rows, ...(state.doneRows || []), ...Object.values(state.dirHw || {})]) if (planRef(r) === plan) r.text = title;
+        cacheSet('reelsPlan', state.reelPlan);
+        window.ContentHub?.invalidate?.();
+        if (reelRenames.get(plan) === entry) toast('연결된 릴스 제목을 저장했어요');
+        return true;
+      } catch (e) {
+        if (accessCode() === owner && reelRenames.get(plan) === entry && !quietReadError(e)) toast('릴스 제목을 저장하지 못했어요: ' + e.message);
+        return false;
+      }
+    }).finally(() => { if (reelRenames.get(plan) === entry) { reelRenames.delete(plan); repaint(); } });
+    return entry.job;
   }
   const deleteRow = r => deleteRows([r]);
   // 완료일을 앞 날짜로 고치면 그날 보고서로 옮긴다: 그날 같은 업무(원본id)가 있으면 그 행을 완료로, 이후 날짜로 이어진 사본은 지움(서버 휴지통 14일)
@@ -340,10 +383,10 @@
   function hwRow(r) {
     const plan = String(r.end).startsWith('plan:') ? String(r.end).slice(5) : '', p = state.reelPlan.find(x => String(x.row) === plan);
     if (!r.start && /^https?:/.test(p?.ref || '')) r.start = p.ref; // 기획 시트 레퍼런스를 링크로(고치면 이 행에 저장)
-    const setSt = code => { const was = isDone(r); setStatus(r, code); if (was !== (code === 'done')) plan ? homeworkShot({ row: plan, title: r.text, ref: p?.ref || r.start || '' }, code === 'done') : reelShotSync(r, code === 'done'); };
+    const setSt = code => { const was = isDone(r); setStatus(r, code); if (was !== (code === 'done')) plan ? homeworkShot({ row: plan, title: reelTitle(r), ref: p?.ref || r.start || '' }, code === 'done') : reelShotSync(r, code === 'done'); };
     const row = el(`<div class="row hw-row${isDone(r) ? ' done' : ''}" data-id="${esc(r.id)}"></div>`);
     row.append(dragHandle(r), statusButton(r, setSt));
-    row.append(editTitle(r.text, v => updateRow(r, { text: v })), linkBtn(r, 'start'));
+    row.append(editTitle(reelTitle(r), v => updateRow(r, { text: v })), linkBtn(r, 'start'));
     if (isDone(r)) row.append(doneDate(r));
     const del = el(`<button class="del" title="메뉴" aria-label="업무 메뉴: 상태 변경, 삭제" aria-haspopup="menu">${icon('more', 18)}</button>`);
     del.onclick = () => statusMenu(del, statusCode(r.status), setSt, () => { deleteRow(r); render(); }); row.append(del);
@@ -402,14 +445,15 @@
     if (!opts.noStatus) row.append(statusButton(r, code => setStatus(r, code)));
     // '분류) 내용' 은 칩으로 보여주기만 하고, 편집할 때는 원문 전체를 그대로 보여준다
     const tx = el(`<div class="tx" role="textbox" aria-label="업무 내용" contenteditable="plaintext-only"></div>`), chip = el('<span class="cat" hidden></span>');
-    const paint = () => paintCat(r, chip, tx);
+    const paint = () => paintCat({ ...r, text: reelTitle(r) }, chip, tx);
+    let editStart = '';
     paint();
-    tx.onfocus = () => { chip.hidden = true; tx.textContent = r.text; };
-    tx.onblur = () => { const v = tx.textContent.trim(); if (!v) { deleteRow(r); render(); return; } if (v !== r.text) updateRow(r, { text: v }); paint(); };
+    tx.onfocus = () => { chip.hidden = true; editStart = reelTitle(r); tx.textContent = editStart; };
+    tx.onblur = () => { const v = tx.textContent.trim(); if (!v) { if (planRef(r)) return paint(); deleteRow(r); render(); return; } if (v !== editStart) updateRow(r, { text: v }); paint(); };
     tx.onkeydown = e => {
       if (e.isComposing) return; // 한글 조합 중 Enter·Esc 는 무시
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); tx.blur(); }
-      if (e.key === 'Escape') { tx.textContent = r.text; tx.blur(); } // 편집 취소
+      if (e.key === 'Escape') { tx.textContent = editStart; tx.blur(); } // 편집 취소
     };
     const del = opts.noStatus ? el(`<button class="del" title="삭제" aria-label="삭제">${icon('x', 14)}</button>`) : el(`<button class="del" title="메뉴" aria-label="업무 메뉴: 상태 변경, 삭제" aria-haspopup="menu">${icon('more', 18)}</button>`);
     del.onclick = () => opts.noStatus ? (deleteRow(r), render()) : statusMenu(del, statusCode(r.status), code => setStatus(r, code), () => { deleteRow(r); render(); }, r.section === '공통업무' ? [{ label: '↻ 반복 업무로 옮기기', run: () => { updateRow(r, { section: '공통반복' }); toast('반복 업무로 옮겼습니다'); render(); } }] : r.section === '공통반복' ? [{ label: '→ 변동 업무로 옮기기', run: () => { updateRow(r, { section: '공통업무' }); toast('변동 업무로 옮겼습니다'); render(); } }] : String(r.section).startsWith('카드:') ? repeatMenu(r) : []);
@@ -785,7 +829,7 @@
     const hw = (state.dirHw || {})[r.col]; // 원장님 영상 숙제와 같은 기획 행
     row.append(virtual ? el('<span class="drag-spacer" aria-hidden="true"></span>') : dragHandle(r));
     row.append(el(`<span class="pst">${statusIcon(statusCode(r.status))}</span>`));
-    const a = el(`<a class="tx reel-title" target="_blank" rel="noopener" title="영상 기획 열기"></a>`); a.href = reelLink(r); a.textContent = r.text; row.append(a);
+    const a = el(`<a class="tx reel-title" target="_blank" rel="noopener" title="영상 기획 열기"></a>`); a.href = reelLink(r); a.textContent = reelTitle(r); row.append(a);
     if (hw) row.append(el(`<span class="reel-hw${isDone(hw) ? ' ok' : ''}" title="원장님 워크시트 숙제">${isDone(hw) ? '원장님 촬영 완료' : '원장님 숙제'}</span>`));
     row.append(el(`<small class="reel-print">${steps.size ? REEL_STEPS.filter(x => steps.has(x)).join('·') + ' 완료' : ''}</small>`)); // 인쇄용 짧은 표시
     // 힉의 법칙: 줄마다 눌러야 할 것은 '다음 단계' 하나만 파랗게. 끝낸 단계는 초록(눌러서 되돌리기), 그 뒤 단계는 잠김. 기각은 ⋯ 안에
@@ -810,7 +854,7 @@
       };
       box.append(b);
     });
-    const more = el('<button type="button" class="reel-more" aria-label="더 보기: 기각" aria-expanded="false" title="기각">⋯</button>');
+    const more = el('<button type="button" class="reel-more" aria-label="릴스 업무 메뉴" aria-expanded="false" title="릴스 업무 메뉴">⋯</button>');
     more.onclick = () => { const on = row.classList.toggle('show-rej'); more.setAttribute('aria-expanded', on); };
     const rejB = el('<button type="button" class="reel-rej" title="기각: 내 목록에서 빼고 영상 기획에 기각 표시">기각</button>');
     const rej = rejB.onclick = async () => {
@@ -828,6 +872,11 @@
       api.post({ action: 'reelsDelete', row: planRow_ }).catch(e => toast('영상 기획 삭제 실패: ' + e.message));
     };
     row.append(box, rejB, more, del);
+    if (!readOnly()) {
+      const rename = el('<button type="button" class="reel-rename">제목 수정</button>');
+      rename.onclick = () => { const title = prompt('릴스 업무 제목', reelTitle(r)); if (title?.trim()) renameReelPlan(planRef(r), title); };
+      row.insertBefore(rename, rejB);
+    }
     // 릴스 줄은 × 대신 '기각'으로 뺀다(모든 줄 폭을 같게). 지우기는 줄 선택 후 Delete 키로도 가능
     return row;
   }
@@ -910,7 +959,7 @@
     }
     if (s.key === '릴스업무') { // 영상 기획에서 아직 촬영 안 한 항목: 오늘 행이 없으면 가상 행으로 보여주고 처음 누를 때 저장
       const have = new Set(all.map(r => r.col)), list = node.querySelector('.task-list'), add = list.querySelector(':scope > .add');
-      const tkey = t => String(t).normalize('NFKC').replace(CAT_RE, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(), seenT = new Set(all.map(r => tkey(r.text)));
+      const tkey = t => String(t).normalize('NFKC').replace(CAT_RE, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(), seenT = new Set(all.map(r => tkey(reelTitle(r))));
       state.reelPlan.filter(p => !p.shot && !HIDE_REEL.has(p.type) && !have.has('plan:' + p.row) && !seenT.has(tkey(p.title)) && seenT.add(tkey(p.title))).forEach(p => add.before(reelRow({ id: '', date: d, section: '릴스업무', col: 'plan:' + p.row, text: p.title, start: '', end: p.ref, status: 'todo' }, true)));
       // 정리: 영상 기획 연동 항목(단계 버튼) 묶음 → 직접 추가한 릴스 업무 묶음
       const planRows = [...list.querySelectorAll(':scope > .row.reel')], manual = [...list.querySelectorAll(':scope > [data-id]:not(.reel)')];
@@ -1051,8 +1100,7 @@
   function planRow(p, extra = '', o = {}) {
     const it = el(`<div class="row hw-item plan-row"${o.select ? '' : ' draggable="true"'}>${o.select ? '' : `<span class="drag" aria-hidden="true">${icon('drag', 16)}</span>`}</div>`);
     if (o.select) { const t = el('<div class="tx"></div>'); t.textContent = p.title; it.append(t); }
-    else it.append(editTitle(p.title, async v => { const prev = p.title; p.title = v;
-      try { await api.post({ action: 'reelsTitle', row: p.row, title: v }); cacheSet('reelsPlan', state.reelPlan); toast('이름을 바꿨습니다'); } catch (e) { p.title = prev; renderReport(); toast('저장하지 못했어요: ' + e.message); } }, { selectAll: true }));
+    else it.append(editTitle(p.title, v => renameReelPlan(p.row, v), { selectAll: true }));
     const link = /^https?:/.test(p.ref || '') ? p.ref : planLink(p.row, '');
     it.append(el(`<span class="row-link"><a class="rl-open" href="${esc(link)}" target="_blank" rel="noopener" title="${esc(link)}" aria-label="${esc(p.title)} 링크 열기">${LINK_SVG}</a></span>`));
     it.insertAdjacentHTML('beforeend', `<small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small>${extra}`);
@@ -1089,7 +1137,7 @@
     plan = (String(r[key] || '').match(/^plan:(\d+)/) || [])[1]; let release; r._syncing = new Promise(f => release = f);
     try {
       if (!plan) { if (!on) return; const j = await api.post({ action: 'reelsAdd', title: r.text, kind: r.col === '영어' ? '영어' : '국내', type: '내부촬영' }); if (!j.row) return; plan = String(j.row); updateRow(r, { [key]: 'plan:' + plan }); }
-      await homeworkShot({ row: plan, title: r.text, ref: /^https?:/.test(link || '') ? link : '' }, on);
+      await homeworkShot({ row: plan, title: reelTitle(r, plan), ref: /^https?:/.test(link || '') ? link : '' }, on);
     } catch (e) { toast('미스타전 릴스 업무 연동 실패: ' + e.message); }
     finally { r._syncing = null; release(); }
   }
@@ -1247,8 +1295,8 @@
     days.forEach(d => {
       const g = el(`<section class="sec done-day"><h3>${fmtDate(d)} <small class="sec-count">${byDay[d].length}건</small></h3></section>`);
       byDay[d].forEach(r0 => { const pr = r0.section === '하위업무' && parentOf(r0), r = pr ? { ...r0, text: `${pr.text} -> ${r0.text}` } : r0; // 하위 업무: '상위 항목 -> 하위 항목'
-        const m = r.text.match(CAT_RE), rest = m && r.text.slice(m[0].length);
-        g.append(el(`<div class="row done"><span class="pst">${statusIcon('done')}</span><div class="tx">${rest ? `<span class="cat" data-tag="${esc(m[1])}" style="${tagStyle(m[1])}">${esc(tagLabel(m[1]))}</span> ` : ''}${esc(rest || r.text)}</div><small class="done-sec">${esc(r.section === '하위업무' ? (TASK_SECTIONS.find(x => x.key === pr?.section)?.L || '하위 업무') + ' · 하위' : TASK_SECTIONS.find(x => x.key === r.section)?.L || r.section)}</small></div>`)); });
+        const label = reelTitle(r), m = label.match(CAT_RE), rest = m && label.slice(m[0].length);
+        g.append(el(`<div class="row done"><span class="pst">${statusIcon('done')}</span><div class="tx">${rest ? `<span class="cat" data-tag="${esc(m[1])}" style="${tagStyle(m[1])}">${esc(tagLabel(m[1]))}</span> ` : ''}${esc(rest || label)}</div><small class="done-sec">${esc(r.section === '하위업무' ? (TASK_SECTIONS.find(x => x.key === pr?.section)?.L || '하위 업무') + ' · 하위' : TASK_SECTIONS.find(x => x.key === r.section)?.L || r.section)}</small></div>`)); });
       box.append(g);
     });
   }
@@ -2407,11 +2455,27 @@
     api.get({ action: 'calendar' }).then(j => { if (!j.grid) throw new Error(j.error || '빈 응답'); const data = parseCalendar(j.grid); loadCalendar.changed = !!loadCalendar.err || !sameData(data, state.calendar); state.calendar = data; cacheSet('calendar', j.grid); loadCalendar.err = ''; loadCalendar.at = Date.now(); })
       .catch(e => { loadCalendar.err = e.message || '알 수 없는 오류'; }).finally(() => { loadCalendar.busy = false; if (loadCalendar.changed || loadCalendar.err) whenIdle('report', renderReport); loadCalendar.changed = false; });
   }
+  function refreshReelTitles(force = false) {
+    const code = accessCode(), person = state.person;
+    if (!code || !state.dir.ok || state.view !== 'daily') return;
+    if (force && Date.now() - (refreshReelTitles.at || 0) < 8000) return;
+    refreshReelTitles.at = Date.now();
+    return api.get({ action: 'reelsPlan' }, 0, { force }).then(j => {
+      if (code !== accessCode() || person !== state.person || !Array.isArray(j.items) || reelRenames.size) return;
+      const changed = !sameData(state.reelPlan, j.items);
+      state.reelPlan = j.items; cacheSet('reelsPlan', j.items);
+      if (changed) whenIdle('reel-titles', () => { if (code === accessCode() && person === state.person && state.view === 'daily') { renderReport(); renderDone(); } });
+    }).catch(() => {});
+  }
+  // 다른 기기에서 이름을 바꾼 경우: 보고서에 돌아올 때와 열어 두고 있는 동안만 최신화.
+  addEventListener('focus', () => refreshReelTitles(true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshReelTitles(true); });
+  setInterval(() => { if (!document.hidden && (state.person === C.REELS_OWNER || isDirector())) refreshReelTitles(true); }, 45000);
   function afterLoad(asked) {
     const today = todayKst(); // 00:05 트리거가 못 돌았을 때 보완 생성 (서버가 멱등 처리)
     if (!state.dayAnchor && isWorkday(today) && !state.rows.some(r => r.date === today)) api.post({ action: 'generate', date: today }).then(j => { if (j.rows?.length && asked === state.person) { state.rows.push(...j.rows); render(); } }).catch(() => {});
     const rp = cacheGet('reelsPlan'); if (rp && !state.reelPlan.length) { state.reelPlan = rp; renderReport(); }
-    api.get({ action: 'reelsPlan' }).then(j => { const v = j.items || [], changed = !sameData(state.reelPlan, v); state.reelPlan = v; cacheSet('reelsPlan', v); if (changed && asked === state.person) whenIdle('report', renderReport); }).catch(() => {});
+    refreshReelTitles();
     if (state.person === C.REELS_OWNER && !isDirector()) api.get({ who: DIRECTOR_WHO, from: today, to: today }).then(j => { // 원장님 영상 숙제 ↔ 릴스 업무
       state.dirHw = Object.fromEntries((j.rows || []).filter(r => r.section === '원장님숙제' && String(r.end).startsWith('plan:')).map(r => [r.end, r])); if (asked === state.person) whenIdle('report', renderReport); }).catch(() => {});
     if (asked === DIRECTOR_WHO) return; // 발행 콘텐츠/캘린더는 마케터 보고서 전용
@@ -2656,7 +2720,7 @@
   function logout() {
     if (!confirm('로그아웃할까요? 다시 쓰려면 접속 코드를 입력해야 해요.')) return;
     window.MemoHub?.leave?.();
-    reads.clear(); reportAbort?.abort(); clearPrivateStorage(); window.SheetHub?.clear();
+    reads.clear(); reelRenames.clear(); reportAbort?.abort(); clearPrivateStorage(); window.SheetHub?.clear();
     document.documentElement.classList.add('gated');
     try { localStorage.removeItem('accessCode'); } catch {} // 화면 설정은 계정별 보관(profile.js)이라 지우지 않음
     location.reload();
