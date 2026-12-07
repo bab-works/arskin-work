@@ -1471,7 +1471,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.45'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.46'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2009,7 +2009,7 @@ function trial_(b, me, audit) {
   if (denyFor_(me).indexOf('trial') >= 0 && me !== ADMIN) throw new Error('체험단 권한이 없습니다');
   var list = trialSheets_(), op = b.op || 'list';
   if (op === 'list') return { sheets: list, admin: me === ADMIN && !audit };
-  if (op === 'events') return { events: trialEvents_(list, b.fresh) };
+  if (op === 'events') return trialFeed_(list, b.fresh);
   if (audit) throw new Error('검수용 코드는 읽기 전용입니다');
   if (op === 'sheetAdd' || op === 'sheetRemove') {
     if (me !== ADMIN) throw new Error('시트 추가·삭제는 관리자(미스타전)만 할 수 있습니다');
@@ -2033,7 +2033,7 @@ function trial_(b, me, audit) {
       var cell = sh.getRange(r, c); if (cell.getFormula()) throw new Error('자동 계산 칸이라 시트에서만 고칠 수 있어요');
       cell.setValue(String(x.v == null ? '' : x.v).slice(0, 2000)); out.push(cell);
     });
-    SpreadsheetApp.flush(); CacheService.getScriptCache().remove('trialEv');
+    SpreadsheetApp.flush(); CacheService.getScriptCache().remove('trialEv'); CacheService.getScriptCache().remove('trialFeed');
     return { ok: true, v: out[0].getDisplayValue(), vs: out.map(function (c) { return c.getDisplayValue(); }) };
   }
   var lr = sh.getLastRow(), lc = Math.min(sh.getLastColumn(), 40), rows = lr && lc ? sh.getRange(1, 1, Math.min(lr, 1500), lc).getDisplayValues() : [];
@@ -2181,7 +2181,7 @@ function accounts_(b, me, audit) {
 }
 
 /* 체험단 일정 모으기: 시트·탭마다 머리글에서 날짜·이름·시술 칸을 찾아 방문 일정으로 (공용 캘린더·체험단 캘린더·카드 목록이 같이 씀) */
-var TRIAL_COLS = { date: /예약\s*일|방문\s*일|진료\s*일|预约日期|일자|날짜/, time: /시간|时间/, name: /이름|성함|姓名/, proc: /시술|항목|项目|프로그램/, status: /상태|업로드|여부/, contact: /연락처|전화/, sns: /sns|인스타|플랫폼|채널|昵称|링크/i, memo: /비고|메모/, kind: /^체험단$|구분|身份/ };
+var TRIAL_COLS = { date: /예약\s*(?:예정)?\s*일|방문\s*(?:예정)?\s*일|진료\s*일|预约日期|일자|날짜/, time: /시간|时间/, name: /이름|성함|성명|신청자|참여자|姓名/, proc: /시술|항목|项目|프로그램/, status: /상태|업로드|여부/, contact: /연락처|전화/, sns: /sns|인스타|플랫폼|채널|昵称|링크/i, memo: /비고|메모/, kind: /^체험단$|구분|身份/ };
 function trialCols_(head) {
   var m = {}; head.forEach(function (h, i) { h = String(h); Object.keys(TRIAL_COLS).forEach(function (k) { if (m[k] == null && TRIAL_COLS[k].test(h) && !(k === 'proc' && /금액|수수료|총액/.test(h))) m[k] = i; }); });
   return m;
@@ -2192,26 +2192,42 @@ function trialDate_(s, y) {
   return m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31 ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
 }
 function trialTime_(s) { s = String(s || ''); var m = s.match(/(\d{1,2}):(\d{2})/) || s.match(/^\s*(\d{1,2})(\d{2})\s*$/); return m && +m[1] < 24 ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
-function trialEvents_(list, fresh) {
-  var cache = CacheService.getScriptCache(), hit = !fresh && cache.get('trialEv'); if (hit) return JSON.parse(hit);
-  var out = [], thisY = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy');
+function trialHeader_(rows) {
+  var h = -1, best = -1;
+  rows.slice(0, 12).forEach(function (r, i) { var col = trialCols_(r), score = Object.keys(col).length;
+    if (col.name != null && score > best) { h = i; best = score; }
+  });
+  return h;
+}
+function trialEvents_(list, fresh) { return trialFeed_(list, fresh).events; }
+function trialFeed_(list, fresh) {
+  var cache = CacheService.getScriptCache(), hit = !fresh && cache.get('trialFeed'); if (hit) return JSON.parse(hit);
+  var out = { events: [], intake: [], sources: [] }, thisY = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy');
   list.forEach(function (x) {
+    var source = { agency: x.agency, sheet: x.id, title: x.title, status: 'empty', scheduled: 0, pending: 0 };
+    out.sources.push(source);
     try {
+      var recognized = false;
       SpreadsheetApp.openById(x.id).getSheets().forEach(function (sh) {
         if (sh.isSheetHidden() || sh.getLastRow() < 2) return;
-        var v = sh.getRange(1, 1, Math.min(sh.getLastRow(), 1500), Math.min(sh.getLastColumn(), 40)).getDisplayValues(), h = 0, best = -1;
-        v.slice(0, 8).forEach(function (r, i) { var c = r.filter(String).length; if (c > best) { best = c; h = i; } });
-        var col = trialCols_(v[h]); if (col.date == null || col.name == null) return;
-        var y = (sh.getName().match(/20\d\d/) || [thisY])[0], cols = {}; Object.keys(col).forEach(function (k) { cols[k] = col[k] + 1; });
+        var v = sh.getRange(1, 1, Math.min(sh.getLastRow(), 1500), Math.min(sh.getLastColumn(), 40)).getDisplayValues(), h = trialHeader_(v);
+        if (h < 0) return;
+        recognized = true;
+        var col = trialCols_(v[h]), y = (sh.getName().match(/20\d\d/) || [thisY])[0], cols = {};
+        Object.keys(col).forEach(function (k) { cols[k] = col[k] + 1; });
         for (var i = h + 1; i < v.length; i++) {
-          var r = v[i], d = trialDate_(r[col.date], y), g = function (k) { return col[k] == null ? '' : String(r[col[k]] || '').trim(); };
-          if (!d || !g('name')) continue;
-          out.push({ agency: x.agency, sheet: x.id, tab: sh.getName(), r: i + 1, date: d, rawDate: r[col.date], time: trialTime_(g('time')), rawTime: g('time'), name: g('name'), proc: g('proc'), status: g('status'), contact: g('contact'), sns: g('sns'), memo: g('memo'), kind: g('kind'), cols: cols });
+          var r = v[i], g = function (k) { return col[k] == null ? '' : String(r[col[k]] || '').trim(); };
+          if (!g('name') || /^(이름|성함|姓名|합계|총계)$/.test(g('name'))) continue;
+          var d = trialDate_(g('date'), y), item = { agency: x.agency, sheet: x.id, tab: sh.getName(), r: i + 1, date: d,
+            rawDate: g('date'), time: trialTime_(g('time')), rawTime: g('time'), name: g('name'), proc: g('proc'),
+            status: g('status'), contact: g('contact'), sns: g('sns'), memo: g('memo'), kind: g('kind'), cols: cols };
+          if (d) { out.events.push(item); source.scheduled++; } else { out.intake.push(item); source.pending++; }
         }
       });
-    } catch (e) { console.error('trialEvents', x.id, e); }
+      source.status = recognized ? 'ready' : 'format';
+    } catch (e) { source.status = 'unavailable'; } // 권한·파일 문제를 빈 일정처럼 숨기지 않는다. 상세 오류·계정 정보는 응답하지 않는다.
   });
-  try { cache.put('trialEv', JSON.stringify(out), 600); } catch (e) {} // 100KB 넘으면 캐시 없이
+  try { cache.put('trialFeed', JSON.stringify(out), 120); } catch (e) {}
   return out;
 }
 

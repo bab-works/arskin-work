@@ -82,8 +82,8 @@
   const agColor = a => { const i = agencies().indexOf(a); return PAL[(i < 0 ? [...String(a)].reduce((h, c) => h + c.charCodeAt(0), 0) : i) % PAL.length]; };
   const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
   const TE = {
-    list: mem('ev'), at: 0, p: null, subs: new Set(),
-    load(fresh) { if (this.p && !fresh) return this.p; this.p = call({ op: 'events', fresh: !!fresh }).then(j => { this.list = j.events || []; this.at = Date.now(); mem('ev', this.list); this.subs.forEach(f => f()); return this.list; }).catch(e => { this.p = null; throw e; }); return this.p; },
+    list: mem('ev'), intake: [], sources: [], at: 0, p: null, subs: new Set(),
+    load(fresh) { if (this.p && !fresh) return this.p; this.p = call({ op: 'events', fresh: !!fresh }).then(j => { this.list = j.events || []; this.intake = j.intake || []; this.sources = j.sources || []; this.at = Date.now(); mem('ev', this.list); this.subs.forEach(f => f()); return this.list; }).catch(e => { this.p = null; throw e; }); return this.p; },
     get(maxAge = 3e5) { if (this.list && Date.now() - this.at < maxAge) return Promise.resolve(this.list); return this.load(false); },
     dirty() { this.at = 0; this.p = null; }
   };
@@ -102,10 +102,19 @@
     const hit = e => !q || [e.name, e.proc, e.sns, e.memo, e.status, e.agency, e.date].join(' ').toLowerCase().includes(q), found = all.filter(hit);
     const when = S.when, rows = found.filter(e => when === 'all' || (when === 'soon' ? e.date >= t : e.date < t)).sort((a, b) => { const k = (a.date + a.time).localeCompare(b.date + b.time); return when === 'past' ? -k : k; });
     const cnt = w => found.filter(e => w === 'all' || (w === 'soon' ? e.date >= t : e.date < t)).length;
-    body.innerHTML = `<div class="tc-calbox"></div>
-      <div class="tr-tools tc-listtools"><div class="tr-tabs" role="tablist" aria-label="기간">${[['soon', '다가오는'], ['past', '지난'], ['all', '전체']].map(([k, l]) => `<button type="button" role="tab" data-when="${k}" aria-selected="${when === k}">${l} <small>${cnt(k)}</small></button>`).join('')}</div>
-      <input type="search" class="tr-q" placeholder="이름·시술·SNS 검색" value="${esc(S.q)}" aria-label="검색"><button type="button" class="tc-refresh" aria-label="시트에서 다시 불러오기">새로고침</button></div>
-      <ul class="tc-list">${rows.map(card).join('') || `<li class="muted tc-empty">${when === 'soon' ? '잡힌 방문 일정이 없어요' : '일정이 없어요'}</li>`}</ul>`;
+    const pending = (TE.intake || []).filter(e => (!S.agency || e.agency === S.agency) && hit(e)), recent = all.filter(hit).sort((a,b) => b.r-a.r).slice(0,6);
+    const sourceRows = (TE.sources || []).filter(x => !S.agency || x.agency === S.agency);
+    const labels = { ready: '읽기 연결됨', unavailable: '읽기 실패 · 공유 권한 또는 파일 확인 필요', format: '이름 머리글을 찾지 못함', empty: '읽을 데이터 없음' };
+    const intakeCard = (e,i,type) => `<li><button type="button" class="tc-intake-card" data-${type}="${i}"><b>${esc(e.name)}</b><span>${esc([e.agency,e.proc,e.status].filter(Boolean).join(' · '))}</span><small>${esc(e.date || e.rawDate || '날짜 미정')} · ${esc(e.tab)} ${e.r}행</small><em>${e.cols?.date ? (e.date ? '확인·수정' : '일정 잡기') : '정보 확인'}</em></button></li>`;
+    body.innerHTML = `<div class="tr-tools tc-listtools"><input type="search" class="tr-q" placeholder="이름·시술·SNS 검색" value="${esc(S.q)}" aria-label="검색"><button type="button" class="tc-refresh" aria-label="시트에서 다시 불러오기">새로고침</button></div>
+      <div class="tc-intake-grid"><section><h2>일정 잡기 <small>${pending.length}</small></h2><p class="muted">방문일이 비어 있거나 날짜 확인이 필요한 원본 행이에요.</p><ul>${pending.slice(0,S.pendingAll ? pending.length : 6).map((e,i)=>intakeCard(e,i,'pending')).join('') || '<li class="muted">일정 미정인 항목이 없어요.</li>'}</ul>${pending.length>6 ? `<button type="button" class="tc-pending-more">${S.pendingAll?'접기':'전체 '+pending.length+'건 보기'}</button>` : ''}</section>
+      <section><h2>원본 표 하단 항목</h2><p class="muted">원본 행 번호가 큰 항목부터 표시해요. 등록 시각 순서는 아니에요.</p><ul>${recent.map((e,i)=>intakeCard(e,i,'recent')).join('') || '<li class="muted">표시할 정보가 없어요.</li>'}</ul></section></div>
+      <details class="tc-sources" ${sourceRows.some(x=>x.status!=='ready')?'open':''}><summary>시트 연결 상태</summary><ul>${sourceRows.map(x=>`<li><b>${esc(x.agency)}</b> · ${esc(labels[x.status]||x.status)} <a href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(x.sheet)}/edit" target="_blank" rel="noopener">원본 열기</a></li>`).join('')}</ul><p class="muted">읽기 실패는 서버 실행 계정의 공유 권한·파일 주소를 확인해 주세요. 메디힌트는 기존 수동 이관 시트이며, 포털의 새 정보가 자동으로 들어오는 연결은 아직 없어요.</p></details>
+      <div class="tc-workspace"><div class="tc-calbox"></div><section class="tc-scheduled"><div class="tr-tabs" role="group" aria-label="기간">${[['soon','다가오는'],['past','지난'],['all','전체']].map(([k,l])=>`<button type="button" data-when="${k}" aria-pressed="${when===k}">${l} <small>${cnt(k)}</small></button>`).join('')}</div>
+      <ul class="tc-list">${rows.map(card).join('') || '<li class="muted tc-empty">잡힌 방문 일정이 없어요</li>'}</ul></section></div>`;
+    body.querySelector('.tc-pending-more')?.addEventListener('click',()=>{S.pendingAll=!S.pendingAll;paintEv();});
+    body.querySelectorAll('[data-pending]').forEach(b=>b.onclick=()=>window.TrialEditor(pending[+b.dataset.pending],paintEv));
+    body.querySelectorAll('[data-recent]').forEach(b=>b.onclick=()=>window.TrialEditor(recent[+b.dataset.recent],paintEv));
     body.querySelectorAll('[data-when]').forEach(b => b.onclick = () => { S.when = b.dataset.when; paintEv(); });
     paintCal(body.querySelector('.tc-calbox'), found);
     const qi = body.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; paintEv(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(pos, pos); };
@@ -165,7 +174,7 @@
     const cells = ch.map(([k, v]) => ({ r: ev.r, c: ev.cols[k], v: k === 'date' ? fmtDate(v, ev.rawDate) : k === 'time' && v ? fmtTime(v, ev.rawTime) : v }));
     btn.disabled = true; btn.textContent = '저장 중…';
     try { await call({ op: 'cell', id: ev.sheet, tab: ev.tab, cells }); ch.forEach(([k, v]) => { ev[k] = v; }); cells.forEach((c, i) => { if (ch[i][0] === 'date') ev.rawDate = c.v; if (ch[i][0] === 'time') ev.rawTime = c.v; });
-      mem('ev', TE.list); TE.subs.forEach(fn => fn()); toast('시트에 저장했어요'); close(); onSaved?.(); }
+      TE.dirty(); toast('시트에 저장했어요'); close(); TE.load(true).then(()=>onSaved?.()).catch(()=>{toast('저장은 완료됐지만 다시 읽지 못했어요. 새로고침해 주세요.');onSaved?.();}); }
     catch (err) { toast(err.message); btn.disabled = false; btn.textContent = '저장'; }
   }
   // 마케팅 공용 캘린더: 일반 일정과 같은 팝오버 편집창(이름 → 방문일·시간 → 나머지 칸 → 취소/저장)
