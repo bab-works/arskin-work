@@ -100,13 +100,13 @@
   };
   const checkAuth = j => {
     if (j.error !== 'unauthorized') return;
-    clearPrivateStorage();
+    clearPrivateStorage(); window.SheetHub?.clear();
     document.documentElement.classList.add('gated');
     askCode(accessCode() ? '코드가 맞지 않습니다. 다시 입력해 주세요.' : '팀에서 받은 접속 코드를 입력해 주세요.');
   };
   addEventListener('storage', e => {
     if (e.key === 'accessCode' && e.oldValue !== e.newValue) {
-      reads.clear();
+      reads.clear(); window.SheetHub?.clear();
       document.documentElement.classList.add('gated');
       location.reload();
     }
@@ -1680,6 +1680,19 @@
     if (b.dataset.view === 'director') return openDirSheet(); // 숙제 목록 페이지는 숨김(코드는 보관)
     setView(b.dataset.view);
   });
+  // 마우스 오버·키보드 초점은 사용자 의도일 때만. 클릭 전에 캐시 나이와 권한을 공유한다.
+  const prefetchNetwork = () => !document.hidden && !navigator.connection?.saveData && !/(^|-)2g$/.test(navigator.connection?.effectiveType || '');
+  function prepareDirector() {
+    if (!state.dir.ok || !accessCode() || state.revOnly || !can('director') || !prefetchNetwork() || !C.PEOPLE.some(p => p.name === DIRECTOR_WHO && p.sheet)) return;
+    // 과거 날짜를 보고 있는 경우 실제 열 때의 범위와 달라지므로 미리 읽지 않는다.
+    if (state.dayAnchor) return;
+    const days = workDates(C.DAYS);
+    if (days.length) api.get({ who: DIRECTOR_WHO, from: days[0], to: days.at(-1) }).catch(() => {});
+  }
+  document.querySelectorAll('[data-view="director"]').forEach(b => {
+    b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') prepareDirector(); });
+    b.addEventListener('focus', () => { if (b.matches(':focus-visible')) prepareDirector(); });
+  });
   const ROUTES = new Set(['clinic', 'home', 'daily', 'calendar', 'director', 'hospital', 'notice', 'trial', 'calls', 'stock', 'revenue', 'team', 'overtime', 'offsheet', 'settings', 'me']);
   function openHash() {
     const r = location.hash.slice(1), v = ROUTES.has(r) && can(r) && (r !== 'settings' || state.admin) ? r : 'clinic';
@@ -1707,6 +1720,7 @@
       button.classList.toggle('active', on);
       button.setAttribute('aria-pressed', String(on));
     });
+    if (isDirector() && pane === 'shared') loadShared();
   }
   document.querySelectorAll('.daily-panes [data-pane]').forEach(button => button.onclick = () => setDailyPane(button.dataset.pane));
   document.querySelectorAll('[data-content-view]').forEach(button => button.onclick = () => {
@@ -2035,6 +2049,7 @@
     ['calendar', 'daily', 'director', 'team', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'offsheet'].forEach(k => document.querySelectorAll(`[data-view="${k}"]:not(.gear)`).forEach(b => b.classList.toggle('perm-off', !can(k))));
     document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('perm-off', !can('team:' + b.dataset.team))); navCats();
     const goKey = { sheet: 'director' }; document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('perm-off', !can(goKey[b.dataset.go] || b.dataset.go)));
+    for (const k of ['offsheet', 'overtime']) if (state.revOnly || !can(k)) window.SheetHub?.clear(k);
     if (state.revOnly) { if (state.view !== 'revenue') setView('revenue'); return; } // 매출표 전용 계정
     const mkt = ['calendar', 'daily', 'team'].some(k => can(k)); document.querySelectorAll('[data-view="home"]').forEach(b => b.classList.toggle('perm-off', !mkt)); navCats();
     if (state.view === 'home' && !mkt) return setView('clinic');
@@ -2288,6 +2303,7 @@
     } catch {}
   };
   function applyBoot(j) {
+    if (state.dir.ok && state.dir.me !== (j.me || '')) window.SheetHub?.clear();
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
     document.querySelectorAll('[data-team="check"]').forEach(b => { b.hidden = j.me === DIRECTOR_WHO; });
     state.dir = { tasks: j.tasks || [], me: j.me || '', ok: true }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.inventory = j.inventory || { read: false, edit: false }; state.admin = !!j.admin; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.ro = j.ro || []; state.perms = j.perms || {}; state.permsRo = j.permsRo || state.permsRo || {}; state.staff = j.staff || []; normalizeLeaves(); state.marketer = !!j.marketer; state.offboard = !!j.offboard; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); if (can('stock')) window.StockHub?.refresh(); document.querySelector('.gear').hidden = !state.admin; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
@@ -2336,7 +2352,10 @@
     if (!state.holidays) { state.holidays = {}; if (!cacheGet('boot')) $('report').innerHTML = '<div class="empty-note">서버에 연결하는 중… <small>(배포 직후에는 잠깐 느릴 수 있어요)</small></div>'; await boot(); }
     if (!state.dir.ok || state.revOnly || !can(isDirector() ? 'director' : 'daily')) return; // 권한 확인 전/차단된 계정은 데이터 조회 안 함
     state.dates = workDates(C.DAYS); state.sel = state.sel || state.dates[state.dates.length - 1];
-    renderPeople(); loadShared(force);
+    const director = isDirector();
+    const sharedNow = !director || document.querySelector('#viewDaily .daily').dataset.dailyPane === 'shared';
+    renderPeople();
+    if (sharedNow) loadShared(force);
     $('sheetLink').href = `https://docs.google.com/spreadsheets/d/${personInfo().sheet}/edit`;
     if (false) { // 옛 서버(v1) 확인은 더 이상 필요 없음
       state.rows = []; renderDatestrip(); $('timeline').innerHTML = '';
@@ -2355,7 +2374,14 @@
     load.key = ck;
     if (cached && !state.rows.length) { state.rows = cached; render(); }
     else if (!state.rows.length) $('report').innerHTML = SKEL(6);
-    const current = () => my === reportRun && asked === state.person && !!accessCode();
+    const current = () => my === reportRun && asked === state.person && !!accessCode() && can(director ? 'director' : 'daily');
+    const desktopCalendar = director && !sharedNow && matchMedia('(min-width:901px)').matches;
+    const loadDesktopCalendar = () => {
+      if (desktopCalendar) requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (current() && state.view === 'daily') loadShared(force);
+      }));
+    };
+    if (cached) loadDesktopCalendar();
     const changingDate = previousKey && previousKey !== ck;
     const controller = changingDate ? (reportAbort = new AbortController()) : null;
     try {
@@ -2366,6 +2392,7 @@
       const changed = !sameData(state.rows, rows) || !$('report').querySelector('.titlebar,.empty-note');
       state.rows = rows;
       if (changed) whenIdle('report-rows', () => { if (current()) render(); });
+      if (!cached) loadDesktopCalendar();
       afterLoad(asked);
     } catch (e) {
       if (!current() || quietReadError(e)) return;
@@ -2387,6 +2414,7 @@
     api.get({ action: 'reelsPlan' }).then(j => { const v = j.items || [], changed = !sameData(state.reelPlan, v); state.reelPlan = v; cacheSet('reelsPlan', v); if (changed && asked === state.person) whenIdle('report', renderReport); }).catch(() => {});
     if (state.person === C.REELS_OWNER && !isDirector()) api.get({ who: DIRECTOR_WHO, from: today, to: today }).then(j => { // 원장님 영상 숙제 ↔ 릴스 업무
       state.dirHw = Object.fromEntries((j.rows || []).filter(r => r.section === '원장님숙제' && String(r.end).startsWith('plan:')).map(r => [r.end, r])); if (asked === state.person) whenIdle('report', renderReport); }).catch(() => {});
+    if (asked === DIRECTOR_WHO) return; // 발행 콘텐츠/캘린더는 마케터 보고서 전용
     loadContentLinks();
     loadCalendar();
     // 체험단·리얼모델 예약 → 오늘 변동업무(진행 중). 밤 00:05 자동 생성이 못 돌았을 때를 위해 하루 한 번 확인
@@ -2628,7 +2656,7 @@
   function logout() {
     if (!confirm('로그아웃할까요? 다시 쓰려면 접속 코드를 입력해야 해요.')) return;
     window.MemoHub?.leave?.();
-    reads.clear(); reportAbort?.abort(); clearPrivateStorage();
+    reads.clear(); reportAbort?.abort(); clearPrivateStorage(); window.SheetHub?.clear();
     document.documentElement.classList.add('gated');
     try { localStorage.removeItem('accessCode'); } catch {} // 화면 설정은 계정별 보관(profile.js)이라 지우지 않음
     location.reload();
@@ -3025,7 +3053,7 @@
     if (own.size) state.leaves = (state.leaves || []).filter(l => !l.src || !own.has(l.who + '|' + l.date));
   }
   // 발생 연차(근로기준법 기본): 1년 미만 = 다 채운 달마다 1일(최대 11) / 1년 이상 = 15일, 3년차부터 2년마다 +1(최대 25). 기간은 입사 기념일 기준
-  window.XsApp = { staff: n => { const a = staffAll(), m = lvWho(n, a); return a.find(p => p.name === m) || null; }, staffN: () => staffAll().length, holidays: () => state.holidays || {} }; // 오버타임·오프표(sheet-hub)용: 명단 이름 맞추기·공휴일
+  window.XsApp = { authError: checkAuth, canRead: k => state.dir.ok && !!accessCode() && !document.documentElement.classList.contains('gated') && !state.revOnly && can(k), staff: n => { const a = staffAll(), m = lvWho(n, a); return a.find(p => p.name === m) || null; }, staffN: () => staffAll().length, holidays: () => state.holidays || {} }; // 오버타임·오프표(sheet-hub)용: 명단 이름 맞추기·공휴일
   function entitle(hired, today) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(hired || '')) return null;
     const h = new Date(hired + 'T00:00:00'), t = new Date(today + 'T00:00:00'); if (t < h) return null;
@@ -3422,10 +3450,16 @@
     // 첫 화면과 경쟁하지 않게 한 가지 메뉴만 준비한다. 저속/데이터 절약에서는 건너뛴다.
     await initialNotice;
     const prepare = () => {
-      const me = state.dir.me, conn = navigator.connection;
-      if (document.hidden || !['clinic','home'].includes(state.view) || state.revOnly || !can('daily') || conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType || '') || !C.PEOPLE.some(p => p.name === me && !p.director && p.sheet)) return;
+      const me = state.dir.me;
+      if (!prefetchNetwork() || !accessCode() || !['clinic','home'].includes(state.view) || state.revOnly) return;
+      if (me === DIRECTOR_WHO && can('director')) return prepareDirector();
+      if (can('offsheet')) {
+        const stillIdle = () => ['clinic','home'].includes(state.view) && prefetchNetwork();
+        return hub('SheetHub').then(h => stillIdle() && h?.prepare('offsheet', stillIdle));
+      }
+      if (!can('daily') || !C.PEOPLE.some(p => p.name === me && !p.director && p.sheet)) return;
       const days = workDates(C.DAYS);
-      api.get({ who: me, from: days[0], to: days.at(-1) }).catch(() => {});
+      if (days.length) api.get({ who: me, from: days[0], to: days.at(-1) }).catch(() => {});
     };
     if ('requestIdleCallback' in window) setTimeout(() => requestIdleCallback(prepare, { timeout: 1100 }), 900);
     else setTimeout(prepare, 1300);
