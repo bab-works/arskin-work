@@ -1238,9 +1238,36 @@ function offWrite_(who, date, kind, me, ssOpt) {
   if (!kind && !OFF_LEAVE_RE.test(hit.val)) return 'busy:' + hit.val;
   var cell = sh.getRange(hit.rr + 1, hit.c + 1); if (cell.getFormula()) return 'busy:수식';
   cell.setValue(target);
+  try { v[hit.rr][hit.c] = target; offTally_(ss, names, date, v); } catch (e) {}
   try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), 'offsheet', sh.getName(), cell.getA1Notation(), '캘린더 연동 · ' + +date.slice(5, 7) + '/' + +date.slice(8) + ' ' + who, hit.val, target, me]); } catch (e) {}
   try { CacheService.getScriptCache().remove('offLeaves'); } catch (e) {}
   return 'ok';
+}
+// 오프표 월 칸(연차 1·Half 0.5)을 세어 「YYYY연차」 탭의 그 사람 사용 줄(이름 줄 바로 아래 ━ 줄) M월 칸에 적는다. 캘린더 연동으로 바뀐 사람·달만
+function offUsed_(v, names, date) {
+  var n = 0; offScan_(v, +date.slice(0, 4), function (x) { if (x.date.slice(0, 7) === date.slice(0, 7) && names.indexOf(x.name) >= 0) { var k = offKind_(x.val); n += k === '연차' ? 1 : k ? 0.5 : 0; } });
+  return n;
+}
+// 순수 계산: 연차 탭 값 lv 에서 쓸 [r, c](0부터). 왼쪽 「연차」 표만(첫 「이름」 머리 ~ 둘째 「이름」 앞)
+function offTallyCell_(lv, names, mo) {
+  for (var r = 0; r < lv.length; r++) {
+    var row = lv[r].map(function (x) { return String(x).trim(); }), nc = row.indexOf('이름'); if (nc < 0) continue;
+    var end = row.indexOf('이름', nc + 1); if (end < 0) end = row.length;
+    var mc = row.indexOf(mo + '월', nc); if (mc < 0 || mc >= end) continue;
+    for (var rr = r + 1; rr + 1 < lv.length; rr++) if (names.indexOf(String(lv[rr][nc]).trim()) >= 0 && !String(lv[rr + 1][nc]).trim()) return [rr + 1, mc];
+    return null;
+  }
+  return null;
+}
+function offTally_(ss, names, date, v) {
+  var sh = ss.getSheetByName(date.slice(0, 4) + '연차'); if (!sh) return;
+  var lr = Math.min(sh.getLastRow(), 300), lc = Math.min(sh.getLastColumn(), 60); if (lr < 3) return;
+  var at = offTallyCell_(sh.getRange(1, 1, lr, lc).getDisplayValues(), names, +date.slice(5, 7)); if (!at) return;
+  var cell = sh.getRange(at[0] + 1, at[1] + 1); if (cell.getFormula()) return;
+  var n = offUsed_(v, names, date), was = cell.getDisplayValue();
+  if (String(n || '') === String(was).trim() || (!n && !String(was).trim())) return;
+  cell.setValue(n || '');
+  try { CacheService.getScriptCache().remove(xsStyleKey_(sh)); } catch (e) {}
 }
 var LEAVE_NOTE_ = '';
 function offNote_(res, who, date) { var md = +date.slice(5, 7) + '/' + +date.slice(8); return res === 'norow' ? '오프표에 ' + who + '님 ' + md + ' 칸이 없어 캘린더에만 저장했어요' : /^busy:/.test(res) ? '오프표 ' + md + ' 칸에 「' + res.slice(5) + '」가 있어 오프표는 그대로 뒀어요' : ''; }
@@ -1248,10 +1275,13 @@ function offNote_(res, who, date) { var md = +date.slice(5, 7) + '/' + +date.sli
 function leaveSync_(me) {
   if (!leaveAdmin_(me)) throw new Error('관리자만 할 수 있어요');
   var id = xsId_('offsheet'); if (!id) throw new Error('오프표 양식을 먼저 올려 주세요');
-  var ss = SpreadsheetApp.openById(id), y = +todayKst_().slice(0, 4), sh = leaveSheet_(), res = { ok: 0, same: 0, miss: [] };
+  var ss = SpreadsheetApp.openById(id), y = +todayKst_().slice(0, 4), sh = leaveSheet_(), res = { ok: 0, same: 0, miss: [] }, tal = {}, yv = {};
   var own = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 4).getDisplayValues().filter(function (r) { return r[0] && +r[1].slice(0, 4) >= y - 1; });
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try { own.forEach(function (r) { var x = offWrite_(r[2], r[1], r[3], me, ss); if (x === 'ok') res.ok++; else if (x === 'same') res.same++; else res.miss.push({ who: r[2], date: r[1], kind: r[3], why: x === 'norow' ? '오프표에 그 사람·그 달 칸이 없음' : x === 'nosheet' ? '오프표 없음' : '오프표 칸에 「' + x.slice(5) + '」' }); }); }
+  try { own.forEach(function (r) { var x = offWrite_(r[2], r[1], r[3], me, ss); if (x === 'ok') res.ok++; else if (x === 'same') { res.same++; tal[r[2] + '|' + r[1].slice(0, 7)] = r[1]; } else res.miss.push({ who: r[2], date: r[1], kind: r[3], why: x === 'norow' ? '오프표에 그 사람·그 달 칸이 없음' : x === 'nosheet' ? '오프표 없음' : '오프표 칸에 「' + x.slice(5) + '」' }); });
+    Object.keys(tal).forEach(function (key) { // 이미 오프표에 있던 연차도 연차 탭 사용 칸을 맞춘다
+      var d = tal[key], y4 = d.slice(0, 4); try { if (!yv[y4]) { var o = ss.getSheetByName(y4); yv[y4] = o.getRange(1, 1, Math.min(o.getLastRow(), 800), Math.min(o.getLastColumn(), 80)).getDisplayValues(); } offTally_(ss, namesOf_(key.split('|')[0]), d, yv[y4]); } catch (e) {}
+    }); }
   finally { lock.releaseLock(); }
   return res;
 }
@@ -1404,7 +1434,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.43'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.44'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
