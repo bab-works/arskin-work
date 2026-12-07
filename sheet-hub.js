@@ -33,9 +33,9 @@
     host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">히스토리</button>' : ''}${d.mgr ? '<button type="button" class="tc-refresh xs-dl"><i class="xs-spin" aria-hidden="true"></i><span>엑셀 내려받기</span></button>' : ''}<details class="xs-more"><summary class="tc-refresh" aria-label="더 보기">⋯</summary><div class="xs-menu"><button type="button" class="xs-reload">${s.loading ? '불러오는 중…' : '새로고침'}</button>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}${d.up ? '<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label>' : ''}</div></details></span></header>
       ${s.logOpen ? `<section class="lv-panel lv-log xs-log"><h2>히스토리 <small>누가 언제 입력·수정했는지 · 최근 300건 · 관리자만</small></h2><div class="xs-log-body">${logHtml(s.log)}</div></section>` : ''}
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
-        ${d.canEdit && (s.raw || !nice) ? '<span class="xs-fills" role="group" aria-label="칸 색"><button type="button" data-fill="g" class="xs-fill g">초록</button><button type="button" data-fill="r" class="xs-fill r">빨강</button><button type="button" data-fill="" class="xs-fill">색 지우기</button></span>' : ''}<button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
+        ${d.canEdit && (s.raw || !nice) ? '<span class="xs-fills" role="group" aria-label="칸 색"><button type="button" data-fill="g" class="xs-fill g">초록</button><button type="button" data-fill="r" class="xs-fill r">빨강</button><button type="button" data-fill="" class="xs-fill">색 지우기</button><button type="button" data-merge="1" class="xs-fill">셀 합치기</button><button type="button" data-merge="0" class="xs-fill">합치기 풀기</button></span>' : ''}<button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
         ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
-        <p class="muted xs-note">${d.canEdit && kind === 'overtime' ? '<b>입력</b>: 칸을 누르면 바로 입력 · 분(예: 30) 또는 퇴근 시각 4자리(2130 → 21:30, 기준 퇴근과의 차이를 분으로 계산) · <b>더블클릭</b> = 출근 시각(늦으면 지각 빨강, 일찍이면 초록, 비고 칸에 자동 기록) · ' + (nice ? '오른쪽 클릭 = 색 · ' : '오른쪽 클릭 = 메모 · ') + '기준: 마케팅팀 09:00~19:00(토요일 미출근), 그 외 10:15~20:30, 토요일 16:30 퇴근. ' : ''}${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · F2 고치기 · 방향키·Tab·Enter 이동 · Shift+방향키·끌기로 여러 칸 · Ctrl+C/V 복사·붙여넣기 · Delete 지우기 · 더블클릭 메모 · 머리글 끝을 끌어 칸 너비. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
+        <p class="muted xs-note">${d.canEdit && kind === 'overtime' ? '<b>입력</b>: 칸을 누르면 바로 입력 · 분(예: 30) 또는 퇴근 시각 4자리(2130 → 21:30, 기준 퇴근과의 차이를 분으로 계산) · <b>더블클릭</b> = 출근 시각(늦으면 지각 빨강, 일찍이면 초록, 비고 칸에 자동 기록) · ' + (nice ? '오른쪽 클릭 = 색 · ' : '오른쪽 클릭 = 메모 · ') + '기준: 마케팅팀 09:00~19:00(토요일 미출근), 그 외 10:15~20:30, 토요일 16:30 퇴근. ' : ''}${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · =SUM(C3:E3) 같은 수식 · Ctrl+D 아래로·Ctrl+R 오른쪽으로 채우기 · 셀 합치기 버튼 · F2 고치기 · 방향키·Tab·Enter 이동 · Shift+방향키·끌기로 여러 칸 · Ctrl+C/V 복사·붙여넣기 · Delete 지우기 · ' + (kind === 'overtime' ? '오른쪽 클릭' : '더블클릭') + ' 메모 · 머리글 끝을 끌어 칸 너비. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
     s.anim = false; host.querySelector('.xs-panel')?.classList.toggle('is-loading', !!s.loading);
     wire(kind, host); wireNice(kind, host); wireStats(kind, host);
     if (nice) { const mc = host.querySelector('.xn-months'), on = mc?.querySelector('[aria-selected=true]'); if (on) mc.scrollLeft = on.offsetLeft - mc.clientWidth / 2 + on.offsetWidth / 2;
@@ -115,6 +115,9 @@
           else rows.forEach((row, i) => row.forEach((v, j) => { const x = wrap.querySelector(`td[data-r="${bx.r1 + i}"][data-c="${bx.c1 + j}"]`); if (x) put(x, v); })); }
         if (n) toast(`${n}칸 ${t == null ? '비우는' : '붙여넣는'} 중…`); })) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); sel.a = { r: 0, c: 0, r2: 0, c2: 0 }; sel.b = { r: g.rows - 1, c: g.cols - 1, r2: g.rows - 1, c2: g.cols - 1 }; paintSel(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && ['d', 'r'].includes(e.key.toLowerCase())) { e.preventDefault(); if (!ed) return toast('보기 전용이라 채울 수 없어요'); // Ctrl+D 아래로 · Ctrl+R 오른쪽으로 채우기
+        const bx = box(), dn = e.key.toLowerCase() === 'd'; if (!bx || (dn ? bx.r2 === bx.r1 : bx.c2 === bx.c1)) return toast(dn ? '채울 칸을 위에서 아래로 두 줄 이상 골라 주세요' : '채울 칸을 왼쪽에서 오른쪽으로 두 칸 이상 골라 주세요');
+        return rangeOp(kind, bx, { op: 'filldown', dir: dn ? 'down' : 'right' }); }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key, mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Enter: e.shiftKey ? [-1, 0] : [1, 0], Tab: e.shiftKey ? [0, -1] : [0, 1] }[k];
       if (mv && e.shiftKey && k.startsWith('Arrow')) { e.preventDefault(); const b = wrap.querySelector(`td[data-r="${sel.b.r}"][data-c="${sel.b.c}"]`) || td; sel.ext = true; move(b, mv); if (sel.ext) sel.ext = false; return; }
@@ -128,6 +131,7 @@
       else if (k === 'Process' || e.keyCode === 229) edit(kind, td, g, ''); // 한글: 입력칸으로 포커스만 옮기면 조합이 이어짐
     };
     if (!ed) return;
+    host.querySelectorAll('[data-merge]').forEach(bt => bt.onclick = () => { const bx = box(); if (!bx || (bt.dataset.merge === '1' && bx.r1 === bx.r2 && bx.c1 === bx.c2)) return toast(bt.dataset.merge === '1' ? '합칠 칸을 두 칸 이상 골라 주세요' : '풀 칸을 먼저 골라 주세요'); rangeOp(kind, bx, { op: 'merge', on: bt.dataset.merge === '1' }); });
     host.querySelectorAll('[data-fill]').forEach(bt => bt.onclick = () => { const bx = box(); if (!bx) return toast('칠할 칸을 먼저 골라 주세요');
       const cells = cellsIn(bx).map(x => [+x.dataset.r, +x.dataset.c]); fill(kind, g, cells, bt.dataset.fill, cellLabel(g, cells[0][0], cells[0][1])); });
     // 칸 너비: 머리글 오른쪽 끝을 끌어서(엑셀처럼). 놓으면 원본 시트에도 저장 → 엑셀 내려받기에도 같은 너비
@@ -157,6 +161,15 @@
     try { await call({ kind, op: 'fill', tab, cells: cells.map(([r, c]) => [r + 1, c + 1]), color, label }); if (!quiet) toast(`${cells.length}칸 ${color ? (color === 'g' ? '초록' : '빨강') + '으로 칠했어요' : '색을 지웠어요'}`); }
     catch (er) { put(was); paint(kind); toast(er.message); }
   }
+  // 칸 범위 작업(Ctrl+D·Ctrl+R·셀 합치기): 서버가 원본 시트에서 하고 표 전체(수식·합친 칸 포함)를 돌려줌
+  async function rangeOp(kind, bx, body) {
+    const s = S[kind], tab = s.tab, bz = window.toast.busy ? window.toast.busy('바꾸는 중…') : null, req = { kind, tab, r1: bx.r1 + 1, c1: bx.c1 + 1, r2: bx.r2 + 1, c2: bx.c2 + 1, ...body };
+    try { let j = await call(req);
+      if (j.confirm) { bz?.done(''); if (!(await window.ask(j.msg, { title: '셀을 합칠까요?', ok: '합치기' }))) return; j = await call({ ...req, force: true }); }
+      applySaved(s, tab, j); bz ? bz.done(j.what || '바꿨어요') : toast(j.what || '바꿨어요'); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
+    catch (er) { bz ? bz.fail(er.message) : toast(er.message); }
+    paint(kind); document.getElementById(KINDS[kind].host)?.querySelector(`.xs-wrap td[data-r="${bx.r1}"][data-c="${bx.c1}"]`)?.focus({ preventScroll: true });
+  }
   const cellCss = st => st ? `${st[0] ? `background-color:${st[0]};` : ''}${st[1] ? `color:${st[1]};` : ''}` : '';
   const showV = (td, v) => { if (td.classList.contains('xs-long')) td.innerHTML = `<span>${esc(v)}</span>`; else td.textContent = v; td.classList.toggle('xs-neg', /^-\d/.test(v)); };
   // 복사·붙여넣기(Ctrl/⌘+C·X·V): 숨은 글상자로 브라우저 기본 클립보드를 그대로 씀(권한 창 없음). 엑셀에서 여러 칸 복사한 것도 칸마다 나눠 붙임
@@ -177,7 +190,7 @@
     s.pend = s.pend || {}; s.pend[k] = v; g.v[r][c] = v; showV(td, v); td.classList.add('xs-saving');
     try {
       const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was, label: cellLabel(g, r, c) }); delete s.pend[k];
-      if (j.conflict) { toast(j.msg); g.v = patchV(g, r, c, j.was); } else { applySaved(s, tab, j); if (j.healed) { s.grid = { [tab]: s.grid[tab] }; load(kind, tab, true); } if (!quiet) toast(`${lb} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
+      if (j.conflict) { toast(j.msg); g.v = patchV(g, r, c, j.was); } else { applySaved(s, tab, j); if (j.f && !g.f.includes(k)) { g.f.push(k); td.classList.replace('xs-e', 'xs-f'); } if (j.healed) { s.grid = { [tab]: s.grid[tab] }; load(kind, tab, true); } if (!quiet) toast(`${lb} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
     } catch (er) { delete s.pend[k]; g.v[r][c] = was; toast(er.message); }
     td.classList.remove('xs-saving'); const w = td.closest('.xs-wrap');
     if (w && S[kind].grid[tab] === g) { showV(td, g.v[r][c]); w.querySelectorAll('td.xs-f').forEach(f => { const x = g.v[f.dataset.r]?.[f.dataset.c] ?? ''; if (f.textContent !== x) showV(f, x); }); }
