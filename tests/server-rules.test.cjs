@@ -197,3 +197,21 @@ test('이번 달 먼저 불러오기: 오프표 YYYY.M월 · 오버타임 M/1 �
   assert.equal(ctx.xsMonthRows_(ot, 1), null);
   assert.equal(JSON.stringify(ctx.xsMonthRows_([['', '2026.1월'], ['', '김']], 1)), '[0,1]'); // 2026.11월 과 헷갈리지 않음
 });
+
+test('새 공지만 잔디 전체공지방으로, 웹훅 실패해도 공지는 저장', () => {
+  const sent = [], rows = [['id']];
+  const { ctx } = load({ NOTICE_JANDI_WEBHOOK: 'https://wh.jandi.com/connect-api/webhook/1/x' });
+  const sh = { appendRow: r => rows.push(r), getLastRow: () => rows.length, getRange: (r) => ({ getDisplayValues: () => rows.map(x => [x[0]]), setValues() {}, setValue() {} }) };
+  ctx.noticeSheet_ = () => sh; ctx.noticeList_ = () => [];
+  ctx.Utilities.getUuid = () => 'abcdefgh-1'; ctx.Utilities.formatDate = () => '2026-12-07 15:00';
+  ctx.UrlFetchApp = { fetch: (u, o) => { sent.push(JSON.parse(o.payload)); throw new Error('잔디 꺼짐'); } };
+  ctx.notice_({ op: 'add', title: '휴진 안내', body: '내용' }, '원장님', false);
+  assert.equal(rows.length, 2); // 실패해도 저장됨
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].body, /^원내공지가 올라왔습니다\. 확인해주시면 감사하겠습니다!/);
+  assert.match(sent[0].body, /#notice\)/);
+  assert.equal(sent[0].connectInfo[0].title, '휴진 안내');
+  ctx.notice_({ op: 'edit', id: 'nabcdefgh', title: '휴진 안내2' }, '원장님', false);
+  ctx.notice_({ op: 'pin', id: 'nabcdefgh', pin: true }, '원장님', false);
+  assert.equal(sent.length, 1); // 수정·고정은 안 보냄
+});
