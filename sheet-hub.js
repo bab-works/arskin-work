@@ -35,7 +35,7 @@
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
         ${d.canEdit && (s.raw || !nice) ? '<span class="xs-fills" role="group" aria-label="칸 색"><button type="button" data-fill="g" class="xs-fill g">초록</button><button type="button" data-fill="r" class="xs-fill r">빨강</button><button type="button" data-fill="" class="xs-fill">색 지우기</button></span>' : ''}<button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
         ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
-        <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · F2 고치기 · 방향키·Tab·Enter 이동 · Shift+방향키·끌기로 여러 칸 · Ctrl+C/V 복사·붙여넣기 · Delete 지우기 · 더블클릭 메모 · 머리글 끝을 끌어 칸 너비. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
+        <p class="muted xs-note">${d.canEdit && kind === 'overtime' ? '<b>입력</b>: 칸을 누르면 바로 입력 · 분(예: 30) 또는 퇴근 시각 4자리(2130 → 21:30, 기준 퇴근과의 차이를 분으로 계산) · <b>더블클릭</b> = 출근 시각(늦으면 지각 빨강, 일찍이면 초록, 비고 칸에 자동 기록) · ' + (nice ? '오른쪽 클릭 = 색 · ' : '오른쪽 클릭 = 메모 · ') + '기준: 마케팅팀 09:00~19:00(토요일 미출근), 그 외 10:15~20:30, 토요일 16:30 퇴근. ' : ''}${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · F2 고치기 · 방향키·Tab·Enter 이동 · Shift+방향키·끌기로 여러 칸 · Ctrl+C/V 복사·붙여넣기 · Delete 지우기 · 더블클릭 메모 · 머리글 끝을 끌어 칸 너비. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
     s.anim = false; host.querySelector('.xs-panel')?.classList.toggle('is-loading', !!s.loading);
     wire(kind, host); wireNice(kind, host); wireStats(kind, host);
     if (nice) { const mc = host.querySelector('.xn-months'), on = mc?.querySelector('[aria-selected=true]'); if (on) mc.scrollLeft = on.offsetLeft - mc.clientWidth / 2 + on.offsetWidth / 2;
@@ -136,8 +136,9 @@
       h.onpointerup = async () => { h.onpointermove = h.onpointerup = null; const w = parseFloat(col.style.width); if (Math.abs(w - w0) < 2) return; g.w[c] = Math.round(w / 0.9);
         try { await call({ kind, op: 'width', tab: s.tab, c: c + 1, w: g.w[c] }); toast(`${colName(c)}열 너비 저장했어요`); } catch (er) { toast(er.message); } }; };
     // 휴대폰은 눌러서 바로 입력, PC는 엑셀처럼 칸 고르고 타자/F2 · 더블클릭(오른쪽 클릭) = 메모
-    wrap.onclick = e => { const td = e.target.closest('td.xs-e'); if (touch && td && !td.querySelector('input')) edit(kind, td, g, null); };
-    wrap.ondblclick = wrap.oncontextmenu = e => { const td = e.target.closest('td[data-r]'); if (!td || td.querySelector('input')) return; e.preventDefault(); noteEdit(kind, td, g); };
+    wrap.onclick = e => { const td = e.target.closest('td.xs-e'); if ((touch || (kind === 'overtime' && !e.shiftKey && otWhere(g, +td?.dataset.r, +td?.dataset.c))) && td && !td.querySelector('input')) edit(kind, td, g, null); };
+    if (kind === 'overtime') wrap.ondblclick = e => { const td = e.target.closest('td.xs-e'); if (!td || !otWhere(g, +td.dataset.r, +td.dataset.c)) return; e.preventDefault(); td._cancel?.(); arriveEdit(kind, td, g); };
+    wrap[kind === 'overtime' ? 'oncontextmenu' : 'ondblclick'] = wrap.oncontextmenu = e => { const td = e.target.closest('td[data-r]'); if (!td || td.querySelector('input')) return; e.preventDefault(); noteEdit(kind, td, g); };
   }
   // 엑셀처럼 옆 칸으로: 합친 칸은 건너뛰고, 표 밖이면 그대로
   function move(td, [dr, dc]) {
@@ -149,11 +150,11 @@
   const patchV = (g, r, c, val) => { const v = g.v.map(x => x.slice()); if (v[r]) v[r][c] = val; return v; };
   // 칸 색 채우기(초록·빨강·지우기): 원본 시트에 저장하고 화면 색은 바로 바꿈
   const FILL = { g: ['#c6efce', '#006100'], r: ['#ffc7ce', '#9c0006'], '': ['', ''] };
-  async function fill(kind, g, cells, color, label) {
+  async function fill(kind, g, cells, color, label, quiet) {
     const s = S[kind], tab = s.tab, was = cells.map(([r, c]) => g.s[r + ',' + c]), [bg, fc] = FILL[color];
     const put = st => cells.forEach(([r, c], i) => { const k = r + ',' + c, o = st ? st[i] : g.s[k] || ['', '', 0, ''], n = st ? o : [bg, fc, o[2] || 0, o[3] || '']; if (n && (n[0] || n[1] || n[2] || n[3])) g.s[k] = n; else delete g.s[k]; });
-    put(); paint(kind);
-    try { await call({ kind, op: 'fill', tab, cells: cells.map(([r, c]) => [r + 1, c + 1]), color, label }); toast(`${cells.length}칸 ${color ? (color === 'g' ? '초록' : '빨강') + '으로 칠했어요' : '색을 지웠어요'}`); }
+    put(); if (!quiet) paint(kind);
+    try { await call({ kind, op: 'fill', tab, cells: cells.map(([r, c]) => [r + 1, c + 1]), color, label }); if (!quiet) toast(`${cells.length}칸 ${color ? (color === 'g' ? '초록' : '빨강') + '으로 칠했어요' : '색을 지웠어요'}`); }
     catch (er) { put(was); paint(kind); toast(er.message); }
   }
   const cellCss = st => st ? `${st[0] ? `background-color:${st[0]};` : ''}${st[1] ? `color:${st[1]};` : ''}` : '';
@@ -171,6 +172,7 @@
   const tsv = t => String(t).replace(/\r/g, '').replace(/\n+$/, '').split('\n').map(l => l.split('\t').map(x => x.trim())).slice(0, 100);
   // 다시 그리지 않고 칸만 바꿔서 빠르게(합계 칸은 서버 값으로)
   async function save(kind, td, g, v, quiet) {
+    if (kind === 'overtime' && !quiet && otPlan(g, +td.dataset.r, +td.dataset.c, v, 'leave')) return otCommit(kind, g, +td.dataset.r, +td.dataset.c, v, 'leave');
     const s = S[kind], r = +td.dataset.r, c = +td.dataset.c, was = g.v[r][c], tab = s.tab, k = r + ',' + c, lb = cellLabel(g, r, c) || colName(c) + (r + 1);
     s.pend = s.pend || {}; s.pend[k] = v; g.v[r][c] = v; showV(td, v); td.classList.add('xs-saving');
     try {
@@ -186,6 +188,7 @@
     const r = +td.dataset.r, c = +td.dataset.c, was = String(g.v[r][c] ?? '');
     td.classList.add('xs-on'); td.innerHTML = `<input class="xs-in" maxlength="100" autocomplete="off" aria-label="${esc(cellLabel(g, r, c) || colName(c) + (r + 1))}">`;
     const inp = td.querySelector('input'); inp.value = init ?? was; inp.focus(); if (init == null) inp.select(); let done = false;
+    td._cancel = () => { done = true; td.classList.remove('xs-on'); showV(td, g.v[r][c]); };
     const finish = (ok, mv) => {
       if (done) return; done = true; const v = inp.value.trim(); td.classList.remove('xs-on'); showV(td, g.v[r][c]);
       if (ok && v !== was.trim()) save(kind, td, g, v);
@@ -279,6 +282,69 @@
   const chipCls = v => /^off$/i.test(v) ? 'off' : /대휴/.test(v) ? 'sub' : /half|반차/i.test(v) ? 'half' : /연차|월차/.test(v) ? 'leave' : /출근|입사/.test(v) ? 'in' : /퇴사/.test(v) ? 'out' : 'etc';
   const mins = v => { const n = +String(v).replace(/,/g, ''); if (!v || !isFinite(n)) return ''; const a = Math.abs(n), h = Math.floor(a / 60), m = a % 60; return (n < 0 ? '−' : '') + (h ? `${h}시간${m ? ' ' + m + '분' : ''}` : `${m}분`); };
   function pickBlock(s, bs) { const key = s.tab + '|' + s.mo; let b = bs.find(x => x.r === s.blk && s.blkTab === s.tab); if (!b) { const t = todayK(), cur = bs.find(x => x.y === +t.slice(0, 4) && x.mo === +t.slice(5, 7)); b = cur || bs[bs.length - 1]; s.blk = b.r; s.blkTab = s.tab; } return b; }
+  // ---------- 오버타임 시각 입력: 2130 → 21:30 퇴근 → 기준 퇴근보다 늦은 분. 더블클릭 = 출근 시각(지각 빨강·일찍 초록, 비고 칸에 자동 기록) ----------
+  // 기준: 마케팅팀 09:00~19:00(토요일 안 나옴), 그 외 10:15~20:30, 토요일 16:30 퇴근
+  const hhmm = n => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  const parseT = (v, loose) => { const m = String(v).trim().match(loose ? /^(\d{1,2}):?(\d{2})$/ : /^(\d{1,2}):(\d{2})$|^(\d{2})(\d{2})$/); if (!m) return null; const h = +(m[1] ?? m[3]), mi = +(m[2] ?? m[4]); return h < 30 && mi < 60 ? h * 60 + mi : null; };
+  function otWhere(g, r, c) { const b = blocks(g).find(x => x.people.some(p => p.r === r) && x.dc.includes(c)); if (!b) return null; const p = b.people.find(x => x.r === r), day = b.dc.indexOf(c) + 1, wd = new Date(b.y, b.mo - 1, day).getDay(); return { b, p, day, wd }; }
+  function otStd(name, wd) { const mk = /마케팅/.test(window.XsApp?.staff?.(name)?.team || ''); if (wd === 6) return mk ? null : { mk, s: 615, e: 990 }; return mk ? { mk, s: 540, e: 1140 } : { mk, s: 615, e: 1230 }; }
+  const noteT = (n, k) => { const m = String(n || '').match(new RegExp(k + '\\s*(\\d{1,2}):(\\d{2})')); return m ? +m[1] * 60 + +m[2] : null; };
+  // mode 'leave'(칸 입력) · 'arrive'(더블클릭). 시각이 아니면 null → 숫자(분) 그대로 저장
+  function otPlan(g, r, c, raw, mode) {
+    const w = otWhere(g, r, c); if (!w) return null; const t = parseT(raw, mode === 'arrive'); if (t == null) return mode === 'arrive' ? { err: '출근 시각을 1030 이나 10:30 처럼 넣어 주세요' } : null;
+    const st = otStd(w.p.name, w.wd); if (!st) return { err: '토요일은 마케팅팀 기준 시간이 없어요. 분으로 직접 넣어 주세요' };
+    const k = r + ',' + c, note = (g.n || {})[k] || '', cur = +String(g.v[r][c] ?? '').replace(/,/g, '') || 0;
+    const a0 = noteT(note, '출근'), l0 = noteT(note, '퇴근'), aDiff = a => a == null ? 0 : st.s - a;
+    let a = a0, l = l0; if (mode === 'arrive') a = t; else l = t < st.s ? t + 1440 : t;
+    const base = l != null ? l - st.e : cur - aDiff(a0), v = base + aDiff(a);
+    return { v: String(v), note: [a != null ? '출근 ' + hhmm(a) : '', l != null ? '퇴근 ' + hhmm(l) : ''].filter(Boolean).join(' · '), w, st, a, late: mode === 'arrive' ? (t > st.s ? t - st.s : t < st.s ? -(st.s - t) : 0) : null };
+  }
+  // 비고(합계 오른쪽 칸): 기존 양식 「*혜린 8/17 …」. 같은 날 줄이 있으면 바꿈
+  function otRemark(g, w, text) {
+    const col = (w.b.sumC >= 0 ? w.b.sumC : w.b.dc[w.b.dc.length - 1]) + 1, given = w.p.name.replace(/\(.*?\)/g, '').trim(), nm = /^[가-힣]{3}$/.test(given) ? given.slice(1) : given, tag = `*${nm} ${w.b.mo}/${w.day} `;
+    const was = String(g.v[w.p.r][col] ?? '').trim(), parts = was ? was.split(/\s*\/\s*(?=\*)/).filter(x => !x.startsWith(tag)) : [];
+    return { r: w.p.r, c: col, v: [...parts, text ? tag + text : ''].filter(Boolean).join(' / '), was };
+  }
+  async function otCommit(kind, g, r, c, raw, mode) {
+    const s = S[kind], tab = s.tab, pl = otPlan(g, r, c, raw, mode);
+    if (pl?.err) { toast(pl.err); return false; }
+    const v = pl ? pl.v : raw; if (!pl && v && !isFinite(+v)) { toast('오버타임은 숫자(분)나 퇴근 시각(2130)으로 넣어 주세요'); return false; }
+    const lb = pl?.w ? `${pl.w.b.mo}/${pl.w.day} ${pl.w.p.name}` : (w => w ? `${w.b.mo}/${w.day} ${w.p.name}` : cellLabel(g, r, c))(otWhere(g, r, c)), bz = window.toast.busy ? window.toast.busy('저장하는 중…') : null;
+    try {
+      const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was: g.v[r][c], label: lb }); if (j.conflict) throw new Error(j.msg); applySaved(s, tab, j);
+      if (pl) { await call({ kind, op: 'note', tab, r: r + 1, c: c + 1, note: pl.note, label: lb }); g.n = g.n || {}; g.n[r + ',' + c] = pl.note; }
+      if (pl && mode === 'arrive') {
+        const late = pl.late, rm = otRemark(s.grid[tab], pl.w, late ? `${hhmm(pl.a)} 출근 (${late > 0 ? '지각 ' + late + '분' : -late + '분 일찍'})` : '');
+        if (rm.v !== rm.was) { const j2 = await call({ kind, op: 'set', tab, r: rm.r + 1, c: rm.c + 1, v: rm.v, was: rm.was, label: '비고 ' + lb }); if (!j2.conflict) applySaved(s, tab, j2); }
+        await fill(kind, s.grid[tab], [[r, c]], late > 0 ? 'r' : late < 0 ? 'g' : '', lb, true);
+      }
+      bz ? bz.done(pl ? `${lb} ${mode === 'arrive' ? '출근 ' + hhmm(pl.a) : '퇴근 ' + hhmm(noteT(pl.note, '퇴근'))} → ${pl.v}분` : `${lb} 저장했어요`) : 0;
+    } catch (er) { bz ? bz.fail(er.message) : toast(er.message); }
+    paint(kind); return true;
+  }
+  function arriveEdit(kind, td, g) {
+    document.querySelector('.xn-pop')?.remove(); const r = +(td.dataset.r), c = +td.dataset.c, w = otWhere(g, r, c); if (!w) return; const st = otStd(w.p.name, w.wd), a0 = noteT((g.n || {})[r + ',' + c], '출근');
+    const pop = document.createElement('form'); pop.className = 'xn-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '출근 시각');
+    pop.innerHTML = `<b>${w.b.mo}/${w.day} ${esc(w.p.name)} 출근 시각</b><label><input name="t" inputmode="numeric" maxlength="5" placeholder="${st ? hhmm(st.s).replace(':', '') : '1015'}" value="${a0 != null ? hhmm(a0).replace(':', '') : ''}" aria-label="출근 시각(예: 1030)"></label><small class="muted">기준 ${st ? hhmm(st.s) : '없음(토요일 마케팅)'} · 늦으면 지각(빨강), 일찍이면 초록. 비고 칸에 자동으로 적어요</small><div class="xn-acts"><span></span><button type="button" data-x>취소</button><button class="primary">저장</button></div>`;
+    document.body.append(pop); const rc = td.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, rc.left + rc.width / 2 - pw / 2)) + 'px'; pop.style.top = (rc.bottom + ph + 8 > innerHeight ? Math.max(8, rc.top - ph - 6) : rc.bottom + 6) + 'px';
+    const inp = pop.querySelector('input'); inp.focus(); inp.select();
+    const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); }, out = e => { if (!pop.contains(e.target)) close(); }; setTimeout(() => document.addEventListener('mousedown', out, true));
+    pop.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); close(); if (v) otCommit(kind, g, r, c, v, 'arrive'); };
+    pop.onkeydown = e => { if (e.key === 'Escape') close(); }; pop.querySelector('[data-x]').onclick = close;
+  }
+  // 간단히 보기 오버타임: 누르면 칸 안에 바로 입력 커서(엑셀처럼)
+  function inlineEdit(kind, td, g, init) {
+    if (td.querySelector('.xn-in')) return; const r = +td.dataset.r, c = +td.dataset.c, was = String(g.v[r][c] ?? '').trim();
+    td.classList.add('xn-on'); td.innerHTML = `<input class="xn-in" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="${esc(cellLabel(g, r, c))} 오버타임(분) 또는 퇴근 시각">`; const inp = td.querySelector('input'); inp.value = init ?? was; inp.focus(); if (init == null) inp.select();
+    let done = false; const finish = async (ok, mv) => { if (done) return; done = true; const v = inp.value.trim(), next = mv && niceNext(td, mv), nr = next?.dataset.r, nc = next?.dataset.c;
+      if (ok && v !== was) await otCommit(kind, g, r, c, v, 'leave'); else paint(kind);
+      const host = document.getElementById(KINDS[kind].host), t = host?.querySelector(nr != null ? `td[data-r="${nr}"][data-c="${nc}"]` : `td[data-r="${r}"][data-c="${c}"]`); t?.querySelector('button')?.focus({ preventScroll: true }); };
+    td._cancel = () => { done = true; };
+    inp.onkeydown = e => { if (e.isComposing) return; const k = e.key, mv = k === 'Enter' ? [e.shiftKey ? -1 : 1, 0] : k === 'Tab' ? [0, e.shiftKey ? -1 : 1] : k === 'ArrowUp' ? [-1, 0] : k === 'ArrowDown' ? [1, 0] : null;
+      if (mv) { e.preventDefault(); finish(true, mv); } else if (k === 'Escape') { e.preventDefault(); finish(false); } };
+    inp.onblur = () => setTimeout(() => finish(true), 0);
+  }
   // 공휴일 근무: 오프표 칸이 비었거나 근무 표시면 출근으로 봄(일요일 공휴일 제외). 출근·입사 전, 퇴사 뒤 날은 뺌. Half = 0.5
   const OFFK = /off|대휴|연차|월차|휴가|경조사|병가|퇴사|휴무/i, sameName = (a, b) => { a = String(a).replace(/\s|\(.*?\)/g, ''); b = String(b).replace(/\s|\(.*?\)/g, ''); return a === b || (a.length >= 2 && b.length >= 2 && (a.endsWith(b) || b.endsWith(a))); };
   function holWork(g, b, p, days) {
@@ -350,6 +416,7 @@
     setTimeout(() => document.addEventListener('mousedown', out, true));
     let mv = null; const go = td => { const t = td && mv ? niceNext(td, mv) : td; t?.querySelector('button')?.focus(); };
     const save = async vals => { close(); const ch = fields.filter((f, i) => vals[i].trim() !== String(f.was).trim()); if (!ch.length) return go(anchor);
+      if (kind === 'overtime' && fields.length === 1) return otCommit(kind, g, fields[0].r, fields[0].c, vals[0].trim(), 'leave');
       anchor.classList.add('xn-saving'); if (fields.length === 1 && anchor.classList.contains('xn-e')) { const v = vals[0].trim(); anchor.innerHTML = v ? kind === 'overtime' ? `<span class="xn-n">${esc(v)}</span>` : `<span class="xn-chip ${chipCls(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''; } const bz = window.toast.busy ? window.toast.busy('저장하는 중…') : null; let ok = 0, bad = '';
       for (let i = 0; i < fields.length; i++) { const f = fields[i], v = vals[i].trim(); if (v === String(f.was).trim()) continue; if (f.num && v && !isFinite(+v)) { bad = '숫자로 넣어 주세요'; continue; }
         try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.conflict) { bad = j.msg; applySaved(s, s.tab, { v: patchV(s.grid[s.tab], f.r, f.c, j.was) }); } else { applySaved(s, s.tab, j); ok++; } } catch (er) { bad = er.message; } }
@@ -399,11 +466,16 @@
       const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Tab: [0, e.shiftKey ? -1 : 1] }[k];
       if (mv) { const t = niceNext(td, mv); if (t || k !== 'Tab') e.preventDefault(); t?.querySelector('button')?.focus(); }
       else if (k === 'F2') { e.preventDefault(); e.target.click(); }
-      else if (k.length === 1 && k !== ' ') { e.preventDefault(); e.target.click(); const i = document.querySelector('.xn-pop input'); if (i) i.value = k; }
+      else if (k.length === 1 && k !== ' ') { e.preventDefault(); if (kind === 'overtime' && td.classList.contains('xn-e')) return inlineEdit(kind, td, g, k); e.target.click(); const i = document.querySelector('.xn-pop input'); if (i) i.value = k; }
       else if (k === 'Process' || e.keyCode === 229) e.target.click();
     };
+    if (kind === 'overtime') { // 더블클릭 = 출근 시각(지각), 오른쪽 클릭 = 색·입력 창
+      wrap.ondblclick = e => { const td = e.target.closest('td.xn-e'); if (!td) return; e.preventDefault(); td._cancel?.(); arriveEdit(kind, td, g); };
+      wrap.oncontextmenu = e => { const td = e.target.closest('td.xn-e'); if (!td) return; e.preventDefault(); td._cancel?.(); const r = +td.dataset.r, c = +td.dataset.c, w = otWhere(g, r, c); popEdit(kind, td, [{ r, c, was: g.v[r][c], title: w ? `${w.b.mo}/${w.day} ${w.p.name}` : cellLabel(g, r, c), label: '', num: true }], []); };
+    }
     wrap.onclick = e => {
       const td = e.target.closest('td.xn-e, td.xn-e2'); if (!td) return; const c = +td.dataset.c;
+      if (kind === 'overtime' && td.classList.contains('xn-e')) return inlineEdit(kind, td, g);
       if (td.classList.contains('xn-e')) { const r = +td.dataset.r, b = blocks(g).find(x => x.r === s.blk) || {}, day = (b.dc || []).indexOf(c) + 1, nm = (b.people || []).find(p => p.r === r)?.name || '';
         popEdit(kind, td, [{ r, c, was: g.v[r][c], title: `${b.mo}/${day} ${nm}`, label: '', num: kind === 'overtime' }], opts); }
       else { const r = +td.dataset.lr, nm = String(g.v[r][leaveSecs(g).find(x => x.people.some(p => p.r === r))?.nc] || ''), m = td.dataset.m || '이월';
