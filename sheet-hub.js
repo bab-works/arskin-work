@@ -35,7 +35,7 @@
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
         <button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
         ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
-        <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요. 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · F2 고치기 · 방향키·Tab·Enter 이동 · Delete 지우기 · 더블클릭 메모. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
+        <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · F2 고치기 · 방향키·Tab·Enter 이동 · Delete 지우기 · 더블클릭 메모. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
     s.anim = false; host.querySelector('.xs-panel')?.classList.toggle('is-loading', !!s.loading);
     wire(kind, host); wireNice(kind, host); wireStats(kind, host);
     if (nice) { const mc = host.querySelector('.xn-months'), on = mc?.querySelector('[aria-selected=true]'); if (on) mc.scrollLeft = on.offsetLeft - mc.clientWidth / 2 + on.offsetWidth / 2;
@@ -252,7 +252,8 @@
     const in0 = pop.querySelector('input'); in0.focus(); in0.select();
     const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); }, out = e => { if (!pop.contains(e.target)) close(); };
     setTimeout(() => document.addEventListener('mousedown', out, true));
-    const save = async vals => { close(); const ch = fields.filter((f, i) => vals[i].trim() !== String(f.was).trim()); if (!ch.length) return;
+    let mv = null; const go = td => { const t = td && mv ? niceNext(td, mv) : td; t?.querySelector('button')?.focus(); };
+    const save = async vals => { close(); const ch = fields.filter((f, i) => vals[i].trim() !== String(f.was).trim()); if (!ch.length) return go(anchor);
       anchor.classList.add('xn-saving'); if (fields.length === 1 && anchor.classList.contains('xn-e')) { const v = vals[0].trim(); anchor.innerHTML = v ? kind === 'overtime' ? `<span class="xn-n">${esc(v)}</span>` : `<span class="xn-chip ${chipCls(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''; } const bz = window.toast.busy ? window.toast.busy('저장하는 중…') : null; let ok = 0, bad = '';
       for (let i = 0; i < fields.length; i++) { const f = fields[i], v = vals[i].trim(); if (v === String(f.was).trim()) continue; if (f.num && v && !isFinite(+v)) { bad = '숫자로 넣어 주세요'; continue; }
         try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.conflict) { bad = j.msg; applySaved(s, s.tab, { v: patchV(s.grid[s.tab], f.r, f.c, j.was) }); } else { applySaved(s, s.tab, j); ok++; } } catch (er) { bad = er.message; } }
@@ -261,11 +262,18 @@
       if (s.logOpen) { s.log = null; call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {}); }
       const r0 = anchor.dataset.r ?? anchor.dataset.lr, c0 = anchor.dataset.c; paint(kind);
       const host = document.getElementById(KINDS[kind].host), cell = host?.querySelector(`td[data-c="${c0}"][data-r="${r0}"], td[data-c="${c0}"][data-lr="${r0}"]`);
-      if (cell) { cell.classList.add(bad ? 'xn-shake' : 'xn-flash'); setTimeout(() => cell.classList.remove('xn-shake', 'xn-flash'), 1200); } };
+      go(cell); if (cell) { cell.classList.add(bad ? 'xn-shake' : 'xn-flash'); setTimeout(() => cell.classList.remove('xn-shake', 'xn-flash'), 1200); } };
     pop.onsubmit = e => { e.preventDefault(); save(fields.map((_, i) => pop.querySelector(`[name=f${i}]`).value)); };
-    pop.querySelector('[data-x]').onclick = close; pop.onkeydown = e => { if (e.key === 'Escape') close(); };
+    pop.querySelector('[data-x]').onclick = close;
+    pop.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Escape') { close(); anchor.querySelector('button')?.focus(); } else if (e.target.tagName === 'INPUT' && (e.key === 'Tab' && !(fields.length > 1 && (e.target.name === 'f0') !== e.shiftKey) || e.key === 'Enter')) { e.preventDefault(); mv = e.key === 'Enter' ? [e.shiftKey ? -1 : 1, 0] : [0, e.shiftKey ? -1 : 1]; pop.requestSubmit(); } };
     pop.querySelector('[data-clear]').onclick = () => save(fields.map(() => ''));
     pop.querySelectorAll('[data-o]').forEach(b => b.onclick = () => save([b.dataset.o]));
+  }
+  // 간단히 보기 표에서 옆 입력 칸(못 고치는 칸은 건너뜀)
+  function niceNext(td, [dr, dc]) {
+    const tb = td.closest('tbody'); let ri = td.parentElement.sectionRowIndex, ci = td.cellIndex;
+    for (let i = 0; i < 200; i++) { ri += dr; ci += dc; const t = tb?.rows[ri]?.cells[ci]; if (!t) return null; if (t.matches('td.xn-e, td.xn-e2') && t.querySelector('button')) return t; }
+    return null;
   }
   function wireNice(kind, host) {
     const s = S[kind], g = s.grid[s.tab]; if (!g) return;
@@ -273,6 +281,14 @@
     const wrap = host.querySelector('.xn-body'); if (!wrap || !s.d.canEdit) return; const seen = {}; blocks(g).forEach(b => b.people.forEach(p => b.dc.forEach(c => { const v = String(g.v[p.r][c] || '').trim(); if (v && v.length <= 6 && !/^-?[\d.]+$/.test(v)) seen[v] = (seen[v] || 0) + 1; })));
     const opts = kind === 'offsheet' ? [...new Set(['OFF', '대휴', 'Half', '연차', ...Object.keys(seen).sort((a, b) => seen[b] - seen[a])])].slice(0, 10) : [];
     window.UiKit.editableCells(wrap, 'td.xn-e,td.xn-e2', td => colName(+td.dataset.c) + (+(td.dataset.r ?? td.dataset.lr) + 1) + ' ' + (td.textContent.trim() || '빈칸'));
+    wrap.onkeydown = e => { // 엑셀처럼: 방향키·Tab·Enter 이동, 바로 타자하면 그 글자로 입력 창
+      const td = e.target.closest?.('td.xn-e, td.xn-e2'); if (!td || e.target.tagName !== 'BUTTON' || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key;
+      const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Tab: [0, e.shiftKey ? -1 : 1] }[k];
+      if (mv) { const t = niceNext(td, mv); if (t || k !== 'Tab') e.preventDefault(); t?.querySelector('button')?.focus(); }
+      else if (k === 'F2') { e.preventDefault(); e.target.click(); }
+      else if (k.length === 1 && k !== ' ') { e.preventDefault(); e.target.click(); const i = document.querySelector('.xn-pop input'); if (i) i.value = k; }
+      else if (k === 'Process' || e.keyCode === 229) e.target.click();
+    };
     wrap.onclick = e => {
       const td = e.target.closest('td.xn-e, td.xn-e2'); if (!td) return; const c = +td.dataset.c;
       if (td.classList.contains('xn-e')) { const r = +td.dataset.r, b = blocks(g).find(x => x.r === s.blk) || {}, day = (b.dc || []).indexOf(c) + 1, nm = (b.people || []).find(p => p.r === r)?.name || '';
