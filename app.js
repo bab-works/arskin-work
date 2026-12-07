@@ -2764,7 +2764,7 @@
   }
   function renderHospital() {
     // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
-    const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>연월차 캘린더</h1></div></header>`;
+    const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>연월차 캘린더</h1></div><button type="button" class="lv-form-open">양식 작성</button></header>`;
     const box = hb, today = todayKst(), anchor = state.hospAnchor || today, month = anchor.slice(0, 7);
     const mgr = !!state.offboard, me = lvWho(state.dir.me), first = month + '-01', start = sunStart(first), ppl = mgr ? staffAll() : [staffOf(me)], who = mgr ? state.hospWho || '' : me; // 관리자 외에는 본인 것만
     const lastDay = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
@@ -2778,6 +2778,10 @@
       <div class="sc-who ac-who"${mgr ? '' : ' hidden style="display:none"'} role="group" aria-label="직원 필터">${[{ name: '', label: '전체' }, ...ppl].map(p => `<button type="button" data-who="${esc(p.name)}" aria-pressed="${who === p.name}"${p.name ? ` style="--pc:${esc(p.color)}"` : ''}>${p.name ? '<i class="lv-dot"></i>' : ''}${esc(p.label)}</button>`).join('')}</div>
       <div class="ac-body"><div class="ac-month">${CalKit.grid({ month, sel, holidays: state.holidays || {}, items, label: `${+month.slice(5)}월 연월차` })}</div>
       <aside class="ac-side"><div class="ac-list" aria-live="polite"></div>${mgr ? '<div class="ac-bar"><button type="button" class="ac-add">+ 연월차·오프 등록</button></div>' : ''}</aside></div></section>`;
+    box.querySelector('.lv-form-open').onclick = () => {
+      const name = mgr && state.hospWho ? state.hospWho : me, p = staffOf(name), st = (state.staff || []).find(x => x.name === name) || {};
+      window.LeaveForm.open({ me: { name, team: p.team, position: st.position || '' }, people: mgr ? staffAll().map(p => ({ ...p, position: (state.staff || []).find(x => x.name === p.name)?.position || '' })) : [{ name, team: p.team, position: st.position || '' }], today, selectedDate: sel });
+    };
     paintNotices();
     const paintList = () => {
       const d = sel, hol = state.holidays?.[d], ls = dayLeaves(d), bd = dayBdays(d), wd = new Date(d + 'T00:00:00').getDay();
