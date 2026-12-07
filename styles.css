@@ -2475,3 +2475,7 @@ thead .pm-who{z-index:3}
 .gs-hit,.gs-hit *{text-decoration:underline wavy #f76707 2px!important;text-decoration-skip-ink:none!important;text-underline-offset:4px;animation:gs-wave .9s ease-in-out infinite alternate}
 @keyframes gs-wave{to{text-underline-offset:8px}}
 @media(prefers-reduced-motion:reduce){.gs-hit,.gs-hit *{animation:none}}
+/* 오버타임·오프표: 칸 색(엑셀 좋음/나쁨 색), 머리줄 정렬 버튼 */
+.xs-fills{display:inline-flex;gap:4px;align-items:center;margin-left:auto}.xs-fill{min-height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--grey200,#e5e8eb);background:#fff;font-size:12.5px;color:var(--text-2)}.xs-fill.g{background:#c6efce;color:#006100;border-color:#a9dcb4}.xs-fill.r{background:#ffc7ce;color:#9c0006;border-color:#f3a7b1}.xs-fill:hover{filter:brightness(.96)}
+.xn-pop .xs-fills{margin:6px 0 0}.xn-tbl td.xn-col .xn-n,.xn-tbl td.xn-col .xn-n.neg{color:inherit}
+.xn-sort{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:36px;cursor:pointer;border-radius:6px;position:relative}.xn-name .xn-sort,.ot-tbl .xn-name .xn-sort{align-items:flex-start}.xn-sort:hover{background:#f2f4f6}.xn-sort:focus-visible{outline:2px solid #3182f6;outline-offset:-2px}.xn-sort i{font-style:normal;font-size:8px;color:#3182f6;line-height:1}

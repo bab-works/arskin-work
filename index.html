@@ -16,7 +16,7 @@
 <script>try{if(!localStorage.accessCode)document.documentElement.classList.add('gated');else if(sessionStorage.lgIn){sessionStorage.removeItem('lgIn');document.documentElement.classList.add('entering')}}catch(e){document.documentElement.classList.add('gated')}
 window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li class="skel-li"><span class="skel" style="width:'+(88-i*9%30)+'%"></span><span class="skel skel-s"></span></li>':k==='grid'?'<div class="skel skel-card"></div>':'<div class="skel skel-row" style="width:'+(100-i*7%28)+'%"></div>';return k==='li'?r:'<div class="skel-wrap'+(k==='grid'?' skel-grid':'')+'" role="status" aria-label="불러오는 중">'+r+'</div>'}</script>
 <style>html.gated body>*:not(.lg-wrap):not(.toast){display:none!important}html.gated body,html.entering body{background:#fff}html.entering body>*:not(.toast){visibility:hidden}html.entering body::before{content:"";position:fixed;inset:0;margin:auto;width:min(64vw,360px);aspect-ratio:1022/304;background:#1d1d1f;-webkit-mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;animation:lgPulse 1.2s ease-in-out infinite alternate}@keyframes lgPulse{from{opacity:1}to{opacity:.35}}</style>
-<link rel="stylesheet" href="styles.css?v=202612071500-ot1">
+<link rel="stylesheet" href="styles.css?v=202612071530-ot2">
 <link rel="stylesheet" href="cal-kit.css?v=20261207-datetop">
 <link rel="stylesheet" href="ui-kit.css?v=20261205-mobile">
 </head>
@@ -156,7 +156,7 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
 <script src="login.js?v=202612070220"></script>
 <script src="ui-kit.js?v=20261205-mobile"></script>
 <!-- 콘텐츠·매출·메모·콜 DB·오프표/오버타임 화면 js 는 app.js 가 메뉴를 열 때 받음(버전은 app.js 의 ?v= 를 따라감) -->
-<script src="app.js?v=202612071500-ot1"></script>
+<script src="app.js?v=202612071530-ot2"></script>
 <script src="gestures.js?v=20261205-ipad"></script>
 </body>
 </html>
