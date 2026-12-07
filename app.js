@@ -1499,7 +1499,11 @@
     pick.querySelector('input').onchange = e => { if (e.target.value) goDay(e.target.value); };
     pick.onclick = e => { const i = pick.querySelector('input'); if (e.target !== i) { e.preventDefault(); try { i.showPicker(); } catch { i.focus(); i.click(); } } };
     s.append(pick);
-    requestAnimationFrame(() => { s.scrollLeft = s.scrollWidth; }); // 좁은 화면: 오늘이 보이게
+    requestAnimationFrame(() => {
+      if (s.scrollWidth <= s.clientWidth) return;
+      const active = s.querySelector('.active');
+      if (active) s.scrollLeft += active.getBoundingClientRect().left + active.offsetWidth / 2 - s.getBoundingClientRect().left - s.clientWidth / 2;
+    }); // 좁은 화면에서도 선택한 날짜를 가운데 보여준다
   }
   function goDay(d) {
     const today = todayKst(); if (d > today) d = today;
@@ -1549,7 +1553,11 @@
     if (v === 'inventory') v = 'stock'; // 재고조사표는 재고 관리 화면으로 합침
     state.view = v;
     if (!setView.popping && previousView !== v) history[history.state?.v ? 'pushState' : 'replaceState']({ v }, ''); // 마우스·브라우저 뒤로가기
-    if (previousView !== v && matchMedia('(max-width:900px)').matches) window.scrollTo({ top: 0, behavior: 'instant' });
+    if (previousView !== v && matchMedia('(max-width:900px)').matches) {
+      if (v === 'daily') setDailyPane('report');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+    if (v === 'daily') document.querySelector('.daily-panes [data-pane="shared"]').textContent = isDirector() ? '일정' : '공통 업무';
     const navV = v === 'daily' && isDirector() ? 'director' : v;
     document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === navV));
     $('menuBtn')?.classList.toggle('on', !['clinic', 'calendar', 'daily', 'director'].includes(navV)); // 서랍에만 있는 화면이면 메뉴 버튼 표시
@@ -1598,11 +1606,17 @@
   $('brandHome').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setView('clinic'); } };
   document.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { state.teamPage = b.dataset.team; setView('team'); });
   document.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => b.dataset.dir === 'sheet' ? openDirSheet() : setView('director'));
-  document.querySelectorAll('[data-pane]').forEach(b => b.onclick = () => {
-    document.querySelectorAll('[data-pane]').forEach(x => x.classList.toggle('active', x === b));
-    $('report').parentElement.classList.toggle('hidden-m', b.dataset.pane !== 'report');
-    $('timeline').classList.toggle('hidden-m', b.dataset.pane !== 'timeline');
-  });
+  function setDailyPane(pane) {
+    const daily = document.querySelector('#viewDaily .daily');
+    if (daily.dataset.dailyPane === pane) return;
+    daily.dataset.dailyPane = pane;
+    document.querySelectorAll('.daily-panes [data-pane]').forEach(button => {
+      const on = button.dataset.pane === pane;
+      button.classList.toggle('active', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
+  }
+  document.querySelectorAll('.daily-panes [data-pane]').forEach(button => button.onclick = () => setDailyPane(button.dataset.pane));
   document.querySelectorAll('[data-content-view]').forEach(button => button.onclick = () => {
     setView('calendar'); hub('ContentHub').then(h => h?.select(button.dataset.contentView));
   });
@@ -1894,7 +1908,7 @@
     if (!shown.length) list.append(el(`<p class="muted shared-empty">${DONE_TAB ? '완료한 공통 업무가 없습니다.' : '진행할 업무가 없습니다.'}</p>`));
     tasks.append(list);
     // 등록할 때 카테고리를 고르거나 새로 입력 → '분류) 내용' 형식으로 저장
-    const form = el(`<form class="cat-add"><input class="cat-in" list="catList" placeholder="분류(선택)" aria-label="카테고리 (선택)" value="${esc(state.sharedCat)}" maxlength="12"><datalist id="catList">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist><input class="txt-in" placeholder="+ 공통 업무 추가 (Enter)" aria-label="공통 업무 내용"><button type="submit" hidden>추가</button></form>`);
+    const form = el(`<form class="cat-add"><input class="cat-in" list="catList" placeholder="분류(선택)" aria-label="카테고리 (선택)" value="${esc(state.sharedCat)}" maxlength="12"><datalist id="catList">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist><input class="txt-in" placeholder="공통 업무 내용" aria-label="공통 업무 내용" enterkeyhint="done"><button class="shared-add-submit" type="submit">추가</button></form>`);
     form.onsubmit = e => {
       e.preventDefault(); const [ci, ti] = form.querySelectorAll('input'); const t = ti.value.trim(); if (!t) return;
       const c = ci.value.trim().replace(/[)\s]/g, '');
