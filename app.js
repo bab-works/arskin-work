@@ -2788,7 +2788,7 @@
     box.querySelector('.lv-form-open').onclick = () => {
       const name = mgr && state.hospWho ? state.hospWho : me;
       const person = p => { const st = (state.staff || []).find(x => x.name === p.name) || {}, b = leaveBalance(p.name, today);
-        return { ...p, position: st.position || '', balance: b ? { total: b.en.days, used: b.used, left: b.left } : null }; };
+        return { ...p, position: st.pos || '', balance: b ? { total: b.en.days, used: b.used, left: b.left } : null }; };
       window.LeaveForm.open({ me: person(staffOf(name)), people: (mgr ? staffAll() : [staffOf(name)]).map(person), today, selectedDate: sel });
     };
     paintNotices();
