@@ -2391,6 +2391,9 @@ thead .pm-who{z-index:3}
 @media(prefers-reduced-motion:reduce){.ot-bar i{animation:none}}
 /* 원내 공지 하위 탭 */
 .nt-tabs{max-width:420px;margin-bottom:16px}
+.nt-ev-full{contain:none;overflow:visible} /* 이벤트 탭: 옆 패널용 높이 고정(contain:size)을 풀어야 카드가 보임 */
+.nt-ev .nte-tabs{display:flex} /* 휴대폰에서 .sc-who 숨김 규칙이 국가 필터까지 숨기던 것 */
+@media(max-width:480px){.nte-type button{white-space:normal;font-size:12px;line-height:1.25;padding:6px 4px}}
 .nt-ev-full .nte-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 @media(max-width:640px){.nt-tabs{max-width:none}}
 /* 수가표: 분류 카드 · 할인가 부가세 전(흰)/후(보라) 나란히 · 이중 캡션 */
