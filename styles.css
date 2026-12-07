@@ -2485,3 +2485,6 @@ thead .pm-who{z-index:3}
 .xs-grid td.xs-on,.xn-tbl td.xn-on{position:relative}
 .xs-grid td.xs-on .xs-in,.xn-tbl td.xn-on .xn-in{position:absolute;left:0;top:0;height:100%;width:max(100%,3.4em);min-width:0;z-index:3;box-sizing:border-box;padding:0 2px;margin:0}
 @media (pointer:coarse){.xs-in,.xn-in{font-size:16px}}
+
+/* 카드형 조직도에는 이전 트리 연결선을 그리지 않는다. */
+.org-top .org-root::after,.org-grid>.org-team::before,.org-grid>.org-team::after{content:none}
