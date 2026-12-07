@@ -82,7 +82,7 @@ with sync_playwright() as p:
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),view
         page.screenshot(path=str(out/(view+'-390.png')),full_page=True)
     print('PASS: 11 mobile screens, automated WCAG A/AA checks, no page overflow')
-    go(page,'offsheet');page.locator('#offsheetHub td.xs-e button').first.focus();page.keyboard.press('Enter');page.locator('#offsheetHub .xs-in').wait_for();page.keyboard.press('Escape');assert page.locator('#offsheetHub td.xs-e button').first.evaluate('(e)=>e===document.activeElement')
+    go(page,'offsheet');page.locator('#offsheetHub td.xs-e').first.focus();page.keyboard.press('F2');page.locator('#offsheetHub .xs-in').wait_for();page.keyboard.press('Escape');assert page.locator('#offsheetHub td.xs-e').first.evaluate('(e)=>e===document.activeElement')
     print('PASS: spreadsheet cell keyboard editing and Escape focus restoration')
     go(page,'calendar');page.locator('.bottomnav [data-view=calendar]').click();assert page.locator('#viewCalendar').is_visible()
     print('PASS: tapping the current mobile tab keeps the current screen')

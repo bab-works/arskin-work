@@ -4,7 +4,7 @@ from urllib.parse import urlparse,parse_qs
 TODAY=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime('%Y-%m-%d')
 PEOPLE=[{'name':'박선희','team':'마케팅'},{'name':'전성환','team':'마케팅'},{'name':'양욱정','team':'마케팅'},{'name':'테스트 간호','team':'간호'},{'name':'테스트 상담','team':'상담'},{'name':'테스트 피부','team':'피부'}]
 
-def install(context):
+def install(context, identity=None, leaves=None):
     context.add_init_script("localStorage.accessCode='local-browser-fixture';")
     requests=[]
     def route(r):
@@ -34,6 +34,8 @@ def install(context):
             j.update(perms={},accounts=[{'code':'fixture-'+str(i),'name':x['name'],'g':x['name']!='테스트 간호'} for i,x in enumerate(PEOPLE)])
         if not a or a=='generate':
             j['rows']=[{'id':'fixture-task','date':TODAY,'section':'변동업무','col':'L','status':'todo','text':'모바일 입력 동작을 확인하는 가상 업무','start':'','end':''}] if b.get('who')!='공통' else []
+        if a=='boot' and identity: j.update(identity)
+        if a in ['boot','leaves'] and leaves is not None: j['leaves']=leaves
         r.fulfill(status=200,content_type='application/json',body=json.dumps(j),headers={'Access-Control-Allow-Origin':'*'})
     context.route('**/*',route)
     return requests
