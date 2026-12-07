@@ -2829,7 +2829,6 @@
     const part = ps.filter(p => keys(p).some(q => q.length >= 2 && (k.endsWith(q) || q.endsWith(k)))); // 성이 붙은 오프표 이름(문다솜 ↔ 다솜)
     return part.length === 1 ? part[0].name : who;
   }
-  window.XsApp = { staff: n => { const a = staffAll(), m = lvWho(n, a); return a.find(p => p.name === m) || null; }, staffN: () => staffAll().length, holidays: () => state.holidays || {} }; // 오버타임·오프표(sheet-hub)용: 명단 이름 맞추기·공휴일
   const staffOf = n => { const a = staffAll(); return a.find(p => p.name === n) || a.find(p => p.name === lvWho(n, a)) || { name: n, label: disp(n), color: '#495057' }; };
   function normalizeLeaves() { // state.leaves의 이름을 직원 명단 이름으로 맞춰 요약 카드·월별 표·캘린더가 같은 기준으로 집계되게
     (state.leaves || []).forEach(l => { const n = lvWho(l.who); if (n !== l.who) { l.from = l.from || l.who; l.who = n; } });
@@ -2837,6 +2836,7 @@
     if (own.size) state.leaves = (state.leaves || []).filter(l => !l.src || !own.has(l.who + '|' + l.date));
   }
   // 발생 연차(근로기준법 기본): 1년 미만 = 다 채운 달마다 1일(최대 11) / 1년 이상 = 15일, 3년차부터 2년마다 +1(최대 25). 기간은 입사 기념일 기준
+  window.XsApp = { staff: n => { const a = staffAll(), m = lvWho(n, a); return a.find(p => p.name === m) || null; }, staffN: () => staffAll().length, holidays: () => state.holidays || {} }; // 오버타임·오프표(sheet-hub)용: 명단 이름 맞추기·공휴일
   function entitle(hired, today) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(hired || '')) return null;
     const h = new Date(hired + 'T00:00:00'), t = new Date(today + 'T00:00:00'); if (t < h) return null;
