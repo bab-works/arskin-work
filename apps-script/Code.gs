@@ -1404,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.39'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.40'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2438,7 +2438,7 @@ function xsheet_(b, me, audit) {
     if (b.fresh) try { CacheService.getScriptCache().remove(xsStyleKey_(tsh)); } catch (e) {}
     base.grid = xsGrid_(tsh);
     if (acc.mgr) base.url = ss.getUrl();
-    if (acc.mgr && kind === 'overtime') try { base.pay15 = xsPay15_(); } catch (e) { base.pay15 = []; }
+    if (kind === 'offsheet' || acc.mgr) try { base.pay15 = xsPay15_(); } catch (e) { base.pay15 = []; }
     return base;
   }
   if (op === 'pay15') { // 관리자: OT 1.5배 급여(대휴 대신) 대상 명단 저장

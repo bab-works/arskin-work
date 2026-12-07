@@ -145,7 +145,7 @@
     for (let i = 0; i < 400; i++) { r += dr; c += dc; if (r < 0 || c < 0) return; const t = wrap.querySelector(`td[data-r="${r}"][data-c="${c}"]`); if (t) { t.focus(); return; } if (!wrap.querySelector(`td[data-r="${r}"]`)) return; }
   }
   // 저장 뒤 서버가 돌려준 값만 바꾼다(색·합친 칸·너비는 그대로). 예전 서버(grid 전체)도 받는다
-  function applySaved(s, tab, j) { const g = s.grid[tab]; if (j.grid) { s.grid[tab] = j.grid; return; } if (!g || !j.v) return; g.v = j.v; g.rows = Math.max(g.rows, j.v.length); delete g._b; delete g._l; delete g._dm; for (const k in s.pend || {}) { const [r, c] = k.split(','); if (g.v[r]) g.v[r][c] = s.pend[k]; } }
+  function applySaved(s, tab, j) { const g = s.grid[tab]; if (j.grid) { s.grid[tab] = j.grid; return; } if (!g || !j.v) return; g.v = j.v; g.rows = Math.max(g.rows, j.v.length); delete g._b; delete g._l; delete g._dm; delete g._lm; for (const k in s.pend || {}) { const [r, c] = k.split(','); if (g.v[r]) g.v[r][c] = s.pend[k]; } }
   const patchV = (g, r, c, val) => { const v = g.v.map(x => x.slice()); if (v[r]) v[r][c] = val; return v; };
   // 칸 색 채우기(초록·빨강·지우기): 원본 시트에 저장하고 화면 색은 바로 바꿈
   const FILL = { g: ['#c6efce', '#006100'], r: ['#ffc7ce', '#9c0006'], '': ['', ''] };
@@ -279,6 +279,28 @@
   const chipCls = v => /^off$/i.test(v) ? 'off' : /대휴/.test(v) ? 'sub' : /half|반차/i.test(v) ? 'half' : /연차|월차/.test(v) ? 'leave' : /출근|입사/.test(v) ? 'in' : /퇴사/.test(v) ? 'out' : 'etc';
   const mins = v => { const n = +String(v).replace(/,/g, ''); if (!v || !isFinite(n)) return ''; const a = Math.abs(n), h = Math.floor(a / 60), m = a % 60; return (n < 0 ? '−' : '') + (h ? `${h}시간${m ? ' ' + m + '분' : ''}` : `${m}분`); };
   function pickBlock(s, bs) { const key = s.tab + '|' + s.mo; let b = bs.find(x => x.r === s.blk && s.blkTab === s.tab); if (!b) { const t = todayK(), cur = bs.find(x => x.y === +t.slice(0, 4) && x.mo === +t.slice(5, 7)); b = cur || bs[bs.length - 1]; s.blk = b.r; s.blkTab = s.tab; } return b; }
+  // 공휴일 근무: 오프표 칸이 비었거나 근무 표시면 출근으로 봄(일요일 공휴일 제외). 출근·입사 전, 퇴사 뒤 날은 뺌. Half = 0.5
+  const OFFK = /off|대휴|연차|월차|휴가|경조사|병가|퇴사|휴무/i, sameName = (a, b) => { a = String(a).replace(/\s|\(.*?\)/g, ''); b = String(b).replace(/\s|\(.*?\)/g, ''); return a === b || (a.length >= 2 && b.length >= 2 && (a.endsWith(b) || b.endsWith(a))); };
+  function holWork(g, b, p, days) {
+    const vals = days.map(d => String(g.v[p.r][d.c] ?? '').trim()), st = vals.findIndex(v => /출근|입사/.test(v)), en = vals.findIndex(v => /퇴사/.test(v));
+    return days.filter((d, i) => d.h && d.wd !== 0 && (st < 0 || i >= st) && (en < 0 || i < en) && !OFFK.test(vals[i])).map(d => ({ d, n: /half|반차/i.test(String(g.v[p.r][d.c])) ? 0.5 : 1 }));
+  }
+  // 연차를 몇 월분으로 썼는지: 연차 탭(YYYY연차)의 이월·월별 발생을 앞 달부터 차례로, 오프표의 연차·Half 칸에 날짜 순으로 매김
+  function auxLoad(kind, tab) { const s = S[kind]; s.aux = s.aux || {}; if (s.aux[tab] || s.grid[tab] || !(s.d.tabs || []).includes(tab)) return; s.aux[tab] = 1;
+    call({ kind, op: 'load', tab }).then(j => { if (j.grid) { s.grid[j.grid.name] = j.grid; Object.values(s.grid).forEach(x => delete x._lm); paint(kind); } }).catch(() => {}); }
+  function leaveMemo(kind, g) {
+    if (g._lm) return g._lm; const s = S[kind], lt = s.grid[(g.name.match(/20\d\d/) || [''])[0] + '연차'];
+    if (!lt) { auxLoad(kind, (g.name.match(/20\d\d/) || [''])[0] + '연차'); return {}; }
+    const out = {}, sec = leaveSecs(lt).find(x => /연차/.test(x.kind) || /연차/.test(x.title)); if (!sec) return (g._lm = out);
+    const num = (r, c) => c == null ? 0 : +String((lt.v[r] || [])[c] ?? '').replace(/,/g, '') || 0, bs = blocks(g).slice().sort((a, b) => a.mo - b.mo);
+    sec.people.forEach(p => {
+      const bk = [{ m: 0, n: num(p.r, sec.carry) }, ...sec.months.map((c, i) => ({ m: i + 1, n: num(p.r, c) }))];
+      bs.forEach(b => { const pr = b.people.find(x => sameName(x.name, p.name)); if (!pr) return;
+        b.dc.forEach((c, i) => { const v = String(g.v[pr.r][c] ?? '').trim(); let amt = /연차|월차/.test(v) ? 1 : /half|반차/i.test(v) ? 0.5 : 0; if (!amt) return; const lab = [];
+          while (amt > 0) { const x = bk.find(y => y.n > 0 && y.m <= b.mo); if (!x) { lab.push('미리 씀'); break; } const t = Math.min(x.n, amt); x.n -= t; amt -= t; const l = x.m ? x.m + '월' : '이월'; if (!lab.includes(l)) lab.push(l); }
+          out[pr.r + ',' + c] = lab.join('·') + (lab[0] === '미리 씀' ? '' : '분'); }); }); });
+    return (g._lm = out);
+  }
   function niceHtml(kind, s, g, canEdit) {
     if (/연차|대휴/.test(g.name) || (!blocks(g).length && leaveSecs(g).length)) { const ls = leaveSecs(g); if (ls.length) return leaveHtml(g, ls, canEdit); }
     const bs = blocks(g); if (!bs.length) return '';
@@ -293,15 +315,19 @@
     const ppl = so.k == null ? b.people : [...b.people].sort((a, c) => { const x = val(a, so.k), y = val(c, so.k), r = typeof x === 'string' ? (x === y ? 0 : !x ? 1 : !y ? -1 : (so.asc ? 1 : -1) * x.localeCompare(y, 'ko')) : (so.asc ? x - y : y - x); return r; });
     const sb = (k, inner, lab) => `<button type="button" class="xn-sort" data-sort="${k}" aria-label="${esc(lab)} 기준 정렬${so.k === String(k) ? (so.asc ? ' (오름차순)' : ' (내림차순)') : ''}">${inner}${so.k === String(k) ? `<i aria-hidden="true">${so.asc ? '▲' : '▼'}</i>` : ''}</button>`;
     const ariaS = k => so.k === String(k) ? ` aria-sort="${so.asc ? 'ascending' : 'descending'}"` : '';
+    const lm = ot ? {} : leaveMemo(kind, g), p15 = new Set(s.d.pay15 || []), hw = {}, holNote = [];
+    if (!ot) b.people.forEach(p => { const w = holWork(g, b, p, days); if (w.length) hw[p.r] = w; });
+    days.filter(d => d.h && d.wd !== 0).forEach(d => { const who = b.people.filter(p => (hw[p.r] || []).some(x => x.d === d)); if (!ot) holNote.push(`${b.mo}/${d.i} ${d.h.name} 근무 → ${who.length ? who.map(p => p.name + ([...p15].some(n => sameName(n, p.name)) ? '(1.5배)' : '')).join(', ') : '없음'}`); });
     const rows = ppl.map(p => {
       const cnt = {}; let cells = '';
       days.forEach(d => { const v = String(g.v[p.r][d.c] ?? '').trim(), k = v ? chipCls(v) : ''; if (k) cnt[k] = (cnt[k] || 0) + 1; const f = g.f.includes(p.r + ',' + d.c);
         const css = cellCss(g.s[p.r + ',' + d.c]);
-        cells += `<td class="${d.cls}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}${css ? ' xn-col' : ''}" data-r="${p.r}" data-c="${d.c}"${css ? ` style="${css}"` : ''}>${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''}</td>`; });
-      const side = ot ? `<td class="xn-sum${+p.sum < 0 ? ' neg' : ''}">${p.sum && p.sum !== '0' ? esc(p.sum) : '<span class="muted">-</span>'}</td>` : `<td class="xn-cnt">${kinds.filter(k => cnt[k]).map(k => `<i class="${k}">${KL[k]} ${cnt[k]}</i>`).join('') || '<span class="muted">-</span>'}</td>`;
+        cells += `<td class="${d.cls}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}${css ? ' xn-col' : ''}" data-r="${p.r}" data-c="${d.c}"${css ? ` style="${css}"` : ''}>${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v + (lm[p.r + ',' + d.c] ? ' · ' + lm[p.r + ',' + d.c] : ''))}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>${lm[p.r + ',' + d.c] ? `<small class="xn-from">${esc(lm[p.r + ',' + d.c].replace(/분$/, ''))}</small>` : ''}` : ''}</td>`; });
+      const hn = (hw[p.r] || []).reduce((a, x) => a + x.n, 0), is15 = [...p15].some(n => sameName(n, p.name));
+      const side = ot ? `<td class="xn-sum${+p.sum < 0 ? ' neg' : ''}">${p.sum && p.sum !== '0' ? esc(p.sum) : '<span class="muted">-</span>'}</td>` : `<td class="xn-cnt">${kinds.filter(k => cnt[k]).map(k => `<i class="${k}">${KL[k]} ${cnt[k]}</i>`).join('')}${hn ? `<i class="earn" title="공휴일 근무 ${hn}일 · ${is15 ? '대휴 대신 시급 1.5배' : '대휴 발생'}">${is15 ? '1.5배 ' + hn + '일' : '대휴 +' + hn}</i>` : ''}${!hn && !kinds.some(k => cnt[k]) ? '<span class="muted">-</span>' : ''}</td>`;
       return `<tr><th scope="row"><span>${esc(p.name)}${ot && gone(p.name) ? '<em class="xn-out">(퇴)</em>' : ''}</span>${p.memo ? `<small title="${esc(p.memo)}">${esc(p.memo)}</small>` : ''}</th>${cells}${side}</tr>`; }).join('');
     const legend = ot ? '' : `<div class="xn-legend">${['OFF', '대휴', 'Half', '연차', '출근', '퇴사'].map(v => `<span class="xn-chip ${chipCls(v)}">${v}</span>`).join('')}</div>`;
-    return `<div class="xn-bar">${head}${legend}</div>${summary}<div class="xn-wrap"><table class="xn-tbl${ot ? ' ot' : ''}"><thead><tr><th scope="col" class="xn-name"${ariaS('name')}>${sb('name', `${b.y}.${b.mo}월`, '이름')}</th>${days.map(d => `<th scope="col" class="${d.cls}${d.today ? ' tdy' : ''}"${d.h ? ` title="${esc(d.h.name)}"` : ''}${ariaS(d.c)}>${sb(d.c, `<b>${d.i}</b><small>${d.h ? esc(d.h.name.slice(0, 3)) : WD[d.wd]}</small>`, `${b.mo}월 ${d.i}일`)}</th>`).join('')}<th scope="col" class="xn-side"${ariaS('sum')}>${sb('sum', ot ? '합계(분)' : '이번 달', ot ? '합계' : '이번 달 횟수')}</th></tr></thead><tbody>${rows}</tbody></table></div>${b.notes.length ? `<ul class="xn-notes">${b.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
+    return `<div class="xn-bar">${head}${legend}</div>${summary}<div class="xn-wrap"><table class="xn-tbl${ot ? ' ot' : ''}"><thead><tr><th scope="col" class="xn-name"${ariaS('name')}>${sb('name', `${b.y}.${b.mo}월`, '이름')}</th>${days.map(d => `<th scope="col" class="${d.cls}${d.today ? ' tdy' : ''}"${d.h ? ` title="${esc(d.h.name)}"` : ''}${ariaS(d.c)}>${sb(d.c, `<b>${d.i}</b><small>${d.h ? esc(d.h.name.slice(0, 3)) : WD[d.wd]}</small>`, `${b.mo}월 ${d.i}일`)}</th>`).join('')}<th scope="col" class="xn-side"${ariaS('sum')}>${sb('sum', ot ? '합계(분)' : '이번 달', ot ? '합계' : '이번 달 횟수')}</th></tr></thead><tbody>${rows}</tbody></table></div>${b.notes.length || holNote.length ? `<ul class="xn-notes">${b.notes.map(n => `<li>${esc(n)}</li>`).join('')}${holNote.map(n => `<li class="xn-hn">${esc(n)}</li>`).join('')}</ul>` : ''}${ot && days.some(d => d.h) ? '<p class="muted xn-lnote">빨간 날짜 = 공휴일. 공휴일에 일하면 대휴가 생겨요(1.5배 대상자는 대휴 대신 시급 1.5배).</p>' : !ot && holNote.length ? '<p class="muted xn-lnote">공휴일에 칸이 비었거나 근무로 적힌 사람 = 공휴일 근무 → 대휴 +1(1.5배 대상은 대휴 대신 시급 1.5배). OFF·대휴·연차 등 쉰 사람은 대휴 없음. 연차 칸 아래 작은 글씨 = 몇 월분 연차인지(연차 탭의 이월·월별 발생을 앞 달부터 차례로).</p>' : ''}`;
   }
   function leaveHtml(g, secs, canEdit) {
     return secs.map(sec => `<section class="xn-lsec"><h3>${esc(sec.title)}</h3><div class="xn-wrap"><table class="xn-tbl xn-ltbl"><thead><tr><th scope="col" class="xn-name">이름</th>${sec.hired != null ? '<th scope="col">입사</th>' : ''}${sec.carry != null ? '<th scope="col">이월</th>' : ''}${sec.months.map((c, i) => `<th scope="col"><b>${i + 1}월</b></th>`).join('')}<th scope="col" class="xn-side">남은 ${esc(sec.kind)}</th><th scope="col" class="xn-side">누적 사용</th></tr></thead><tbody>
