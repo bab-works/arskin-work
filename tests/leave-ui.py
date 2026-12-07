@@ -16,6 +16,8 @@ with sync_playwright() as p:
    page.locator('#menuBtn').click() if width<1100 else None
    page.locator('#sidebar [data-view=hospital]').first.click()
    page.locator('#hospitalHub .hosp-cal').wait_for()
+   page.wait_for_function("!document.documentElement.classList.contains('drawer-open')")
+   page.wait_for_timeout(350)
    host=page.locator('#hospitalHub')
    assert not errors,errors
    if mgr:
