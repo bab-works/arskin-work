@@ -2534,12 +2534,12 @@ function xsheet_(b, me, audit) {
   if (op === 'fill') { // 칸 색: 초록(빨리 출근 등)·빨강(지각 등)·지우기. 엑셀 기본 「좋음/나쁨」 색이라 내려받아도 같은 색
     if (!acc.edit) throw new Error('이 표는 보기 권한만 있어 색을 바꿀 수 없어요');
     var fsh = ss.getSheetByName(String(b.tab || '')); if (!fsh) throw new Error('탭을 찾지 못했어요');
-    var FILL = { g: ['#c6efce', '#006100'], r: ['#ffc7ce', '#9c0006'], '': [null, '#000000'] }, fc = FILL[String(b.color || '')]; if (!fc) throw new Error('색을 확인해 주세요');
+    var FILL = { g: ['#c6efce', '#006100'], r: ['#ffc7ce', '#9c0006'], y: ['#ffe598', '#000000'], '': [null, '#000000'] }, fc = FILL[String(b.color || '')]; if (!fc) throw new Error('색을 확인해 주세요');
     var a1s = (b.cells || []).slice(0, 500).filter(function (x) { return +x[0] >= 1 && +x[1] >= 1 && +x[0] <= fsh.getMaxRows() && +x[1] <= fsh.getMaxColumns(); }).map(function (x) { return fsh.getRange(+x[0], +x[1]).getA1Notation(); });
     if (!a1s.length) throw new Error('칸을 먼저 골라 주세요');
     var rl = fsh.getRangeList(a1s); rl.setBackground(fc[0]); rl.setFontColor(fc[1]);
     try { CacheService.getScriptCache().remove(xsStyleKey_(fsh)); } catch (e) {}
-    try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, fsh.getName(), a1s.join(' ').slice(0, 200), ('색 ' + ({ g: '초록', r: '빨강', '': '지움' })[String(b.color || '')] + ' ' + String(b.label || '')).slice(0, 80), '', a1s.length + '칸', me]); } catch (e) {}
+    try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, fsh.getName(), a1s.join(' ').slice(0, 200), ('색 ' + ({ g: '초록', r: '빨강', y: '노랑', '': '지움' })[String(b.color || '')] + ' ' + String(b.label || '')).slice(0, 80), '', a1s.length + '칸', me]); } catch (e) {}
     return { ok: true, bg: fc[0] || '', fc: fc[1] === '#000000' ? '' : fc[1] };
   }
   if (op === 'note') { // 칸 메모(엑셀 '메모'). 구글 시트 메모로 저장돼 엑셀로 내려받아도 남음
