@@ -27,7 +27,7 @@
     const opener = document.activeElement, dlg = document.createElement('dialog');
     dlg.className = 'leave-form-dialog';dlg.setAttribute('aria-labelledby','lf-title');
     const list = people.length ? people : [me], opt = list.map(p => `<option value="${esc(p.name)}"></option>`).join('');
-    dlg.innerHTML = `<header><h2 id="lf-title">연차 신청서 작성</h2><button type="button" class="lf-close" aria-label="신청서 닫기">닫기 ×</button></header><p class="lf-note">입력 내용은 저장·전송되지 않아요. 양식 작성은 연차 등록과 별개이며, 잔여 일수는 확인 후 입력해 주세요. 사용 일수는 주말을 포함한 기간으로 제안되므로 실제 사용 일수로 수정해 주세요.</p>
+    dlg.innerHTML = `<header><h2 id="lf-title">연차 신청서 작성</h2><button type="button" class="lf-close" aria-label="신청서 닫기">닫기 ×</button></header><p class="lf-note">입력 내용은 저장·전송되지 않아요. 양식 작성은 연차 등록과 별개이며, 총 연차·누적 사용·잔여는 캘린더와 같은 입사일 기준으로 자동 입력돼요. 누적 사용은 오늘까지이며 미등록 신청분은 포함하지 않아요. 값이 없으면 확인 후 입력해 주세요. 사용 일수는 주말을 포함한 기간으로 제안되므로 실제 사용 일수로 수정해 주세요.</p>
     <div class="lf-layout"><form class="lf-inputs">
     <label>성명<input name="name" list="lf-names" required maxlength="30" value="${esc(me.name)}" autocomplete="off"><datalist id="lf-names">${opt}</datalist></label>
     <label>부서<input name="team" maxlength="30" value="${esc(me.team)}"></label><label>직위<input name="position" maxlength="30" value="${esc(me.position)}"></label>
@@ -37,14 +37,19 @@
     <label>이번 사용 일수<input type="number" name="days" required min=".5" max="366" step=".5" value="1"></label>
     <label>신청일<input type="date" name="applied" required value="${esc(today)}"></label>
     <label>총 연차<input type="number" name="total" min="0" max="999" step=".5" placeholder="확인 후 입력"></label>
-    <label>누적 사용<input type="number" name="used" min="0" max="999" step=".5" placeholder="이번 사용 포함"></label>
-    <label>잔여<input type="number" name="left" min="0" max="999" step=".5" placeholder="확인 후 입력"></label>
+    <label>누적 사용<input type="number" name="used" min="0" max="999" step=".5" placeholder="오늘까지 사용"></label>
+    <label>잔여<input type="number" name="left" max="999" step=".5" placeholder="확인 후 입력"></label>
     <label class="lf-wide">사유<textarea name="reason" maxlength="200" rows="2"></textarea></label>
     <label class="lf-wide">연차중 대리업무<textarea name="delegate" maxlength="200" rows="2"></textarea></label>
     <p class="lf-wide lf-error" role="alert"></p><button class="primary lf-wide" type="submit">인쇄</button></form>
     <section class="lf-preview"><h3>인쇄 미리보기</h3><iframe title="연차 신청서 인쇄 미리보기"></iframe></section></div>`;
     document.body.append(dlg);const form=dlg.querySelector('form'), frame=dlg.querySelector('iframe'), error=dlg.querySelector('.lf-error');
     const values = () => Object.fromEntries(new FormData(form));
+    const fillPerson = p => {
+      form.elements.team.value=p?.team||'';form.elements.position.value=p?.position||'';
+      for(const key of ['total','used','left']) form.elements[key].value=p?.balance?.[key] ?? '';
+    };
+    fillPerson(me);
     frame.addEventListener('load',()=>{form.querySelector('[type=submit]').disabled=false;});
     const update = () => {
       form.querySelector('[type=submit]').disabled=true;
@@ -53,7 +58,7 @@
       frame.srcdoc=documentHtml(values());
     };
     form.addEventListener('input',e=>{
-      if(e.target.name==='name') { const p=list.find(p=>p.name===e.target.value);if(p){form.elements.team.value=p.team||'';form.elements.position.value=p.position||'';} }
+      if(e.target.name==='name') fillPerson(list.find(p=>p.name===e.target.value || p.label===e.target.value || p.alias===e.target.value));
       if(['start','end','kind'].includes(e.target.name)) {
         const v=values(),span=Math.round((Date.parse(v.end)-Date.parse(v.start))/864e5)+1;
         if(span>0 && span<=366)form.elements.days.value=span*(v.kind==='연차'?1:.5);

@@ -2762,6 +2762,13 @@
     await Promise.all(jobs); renderClinic.busy = false;
     if (state.view === 'clinic') renderClinic(); // 응답 전에 다른 화면에 갔다 돌아와도 도착한 값으로 바로 다시 그린다
   }
+  function leaveBalance(name, today = todayKst()) {
+    const st = (state.staff || []).find(x => x.name === name), en = entitle(st?.hired, today);
+    if (!en) return null;
+    const used = (state.leaves || []).filter(l => l.who === name && l.date >= en.from && l.date <= today)
+      .reduce((n, l) => n + (l.kind === '연차' ? 1 : /반차/.test(l.kind) ? .5 : 0), 0);
+    return { en, used, left: en.days - used };
+  }
   function renderHospital() {
     // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
     const hb = $('hospitalHub'), head = `<header class="lv-head"><div><h1>연월차 캘린더</h1></div><button type="button" class="lv-form-open">양식 작성</button></header>`;
@@ -2779,8 +2786,10 @@
       <div class="ac-body"><div class="ac-month">${CalKit.grid({ month, sel, holidays: state.holidays || {}, items, label: `${+month.slice(5)}월 연월차` })}</div>
       <aside class="ac-side"><div class="ac-list" aria-live="polite"></div>${mgr ? '<div class="ac-bar"><button type="button" class="ac-add">+ 연월차·오프 등록</button></div>' : ''}</aside></div></section>`;
     box.querySelector('.lv-form-open').onclick = () => {
-      const name = mgr && state.hospWho ? state.hospWho : me, p = staffOf(name), st = (state.staff || []).find(x => x.name === name) || {};
-      window.LeaveForm.open({ me: { name, team: p.team, position: st.position || '' }, people: mgr ? staffAll().map(p => ({ ...p, position: (state.staff || []).find(x => x.name === p.name)?.position || '' })) : [{ name, team: p.team, position: st.position || '' }], today, selectedDate: sel });
+      const name = mgr && state.hospWho ? state.hospWho : me;
+      const person = p => { const st = (state.staff || []).find(x => x.name === p.name) || {}, b = leaveBalance(p.name, today);
+        return { ...p, position: st.position || '', balance: b ? { total: b.en.days, used: b.used, left: b.left } : null }; };
+      window.LeaveForm.open({ me: person(staffOf(name)), people: (mgr ? staffAll() : [staffOf(name)]).map(person), today, selectedDate: sel });
     };
     paintNotices();
     const paintList = () => {
@@ -2885,7 +2894,7 @@
     if (mgr) form.querySelector('.lv-staff-btn').onclick = e => { mgrEl.hidden = !mgrEl.hidden; e.currentTarget.setAttribute("aria-expanded", !mgrEl.hidden); };
     if (mgr) { box.append(form); box.append(mgrEl); }
     // 잔여: 입사일 기준 발생 연차 - 발생 시작일부터 오늘까지 쓴 날 (앞으로 예정된 휴가는 따로 '예정'으로)
-    const balance = n => { const st = (state.staff || []).find(x => x.name === n), en = entitle(st?.hired, today); if (!en) return null; const used = sum(state.leaves.filter(l => l.who === n && l.date >= en.from && l.date <= today)); return { en, used, left: en.days - used }; };
+    const balance = n => leaveBalance(n, today);
     const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')), curM = today.slice(5, 7);
     if (!mgr) { // 본인 카드(크게) + 개인 설정
       const p = staffOf(me), st = (state.staff || []).find(x => x.name === me) || {}, b = balance(me), mine = list, up = sum(mine.filter(l => l.date >= today)), on = memoOn();
