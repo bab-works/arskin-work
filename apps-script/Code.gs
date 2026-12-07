@@ -78,11 +78,11 @@ function doGet_(e) {
   if (p.action === 'director') { try { return json({ tasks: directorList_(), me: memberFor_(p.code) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'trash') { try { if (readScope_(memberFor_(p.code), p.code, p.who) !== 'all') return json({ error: '권한이 없습니다' }); return json({ rows: trashList_(p.who) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'reelsPlan') { try { return json({ items: reelsPlan_() }); } catch (err) { return json({ error: err.message }); } }
-  if (p.action === 'leaves') { try { return json({ leaves: leaveList_() }); } catch (err) { return json({ error: err.message }); } }
+  if (p.action === 'leaves') { try { return json({ leaves: leaveVisible_(memberFor_(p.code)) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'jandiTest') { return json(jandiSend_('✅ 아르스킨 대시보드 잔디 연결 시험', (memberFor_(p.code) || '') + '님이 연결을 시험했습니다.')); }
   if (p.action === 'boot') { // 첫 화면에 필요한 작은 데이터들을 한 번에 (요청 수를 줄여 빠르게)
     try { var me = memberFor_(p.code), adm = me === ADMIN; if (!isAudit_(p.code)) try { xsPermMigrate_(); } catch (e) {} // 오버타임·오프표 권한을 권한표로(처음 한 번)
-      return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), ro: roFor_(me), staff: staffList_(), perms: adm ? permsView_() : undefined, permsRo: adm ? roAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveList_(), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), offboard: OFFBOARDERS.indexOf(me) >= 0, inventory: inventoryAccess_(me), nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
+      return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), ro: roFor_(me), staff: staffList_(), perms: adm ? permsView_() : undefined, permsRo: adm ? roAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveVisible_(memberFor_(p.code)), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), offboard: leaveAdmin_(me), inventory: inventoryAccess_(me), nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
   }
   if (p.action === 'blogTags') { try { return json({ tags: blogTags_(p.url) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'notifs') { try { return json(notifList_(memberFor_(p.code))); } catch (err) { return json({ error: err.message }); } }
@@ -1182,12 +1182,26 @@ function leaveSheet_() {
   return sh;
 }
 function leaveList_() {
-  var sh = leaveSheet_(), own = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues().filter(function (r) { return r[0]; })
-    .map(function (r) { return { id: r[0], date: r[1], who: r[2], kind: r[3], memo: r[4], by: r[5] }; });
+  var sh = leaveSheet_(), own = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues().filter(function (r) { return r[0]; })
+    .map(function (r) { return { id: r[0], date: r[1], who: r[2], kind: r[3], memo: r[4], by: r[5], linked: r[7] === 'off' }; });
+  var linked = own.filter(function (l) { return l.linked; });
+  own = own.filter(function (l) { return !l.linked; });
   var seen = {}; own.forEach(function (l) { seen[l.who + '|' + l.date] = 1; });
   var off = []; try { off = offLeaves_(); } catch (e) {}
+  off.forEach(function (l) {
+    var meta = linked.filter(function (m) { return m.date === l.date && canon_(m.who) === canon_(l.who) && m.kind === l.kind; }).pop();
+    if (meta) { l.memo = meta.memo || l.memo; l.by = meta.by; }
+  });
   return own.concat(off.filter(function (l) { return !seen[l.who + '|' + l.date]; })); // 같은 날 직접 등록한 게 있으면 그걸 우선
 }
+function leaveVisible_(me) {
+  var list = leaveList_();
+  if (leaveAdmin_(me)) return list;
+  var names = namesOf_(me);
+  return list.filter(function (l) { return names.indexOf(l.who) >= 0 || canon_(l.who) === canon_(me); })
+    .map(function (l) { return { id: l.id, date: l.date, who: canon_(me), kind: l.kind, memo: l.memo, src: l.src }; });
+}
+function offCalendarKind_(val) { return /^(off|오프|휴무)$/i.test(String(val || '').trim()) ? '오프' : offKind_(val); }
 // 오프표(연차) ↔ 연월차 캘린더 쌍방 연동. 오프표의 「연차」·「Half/반차」 칸은 캘린더에 보이고, 캘린더에서 등록·취소하면 오프표 칸에도 쓰고 지운다. 오프표가 누적 원본
 var OFF_LEAVE_RE = /연차|월차|반차|^half$/i;
 function offKind_(val) { val = String(val || '').trim(); return /연차|월차/.test(val) ? '연차' : /^half$|반차/i.test(val) ? (/오후/.test(val) ? '오후 반차' : /오전/.test(val) ? '오전 반차' : '반차') : ''; }
@@ -1221,8 +1235,8 @@ function offLeaves_() {
   var id = xsId_('offsheet'); if (!id) return [];
   var C = CacheService.getScriptCache(), hit = C.get('offLeaves'); if (hit) return JSON.parse(hit);
   var out = [];
-  offTabs_(SpreadsheetApp.openById(id), function (sh, v, ty) { offScan_(v, ty, function (x) { var k = offKind_(x.val); if (k) out.push({ id: 'X' + sh.getName() + '-' + x.date.replace(/-/g, '') + '-' + x.rr + '-' + x.c, date: x.date, who: x.name, kind: k, memo: '오프표', by: '', src: 'off' }); }); });
-  try { C.put('offLeaves', JSON.stringify(out), 600); } catch (e) {}
+  offTabs_(SpreadsheetApp.openById(id), function (sh, v, ty) { offScan_(v, ty, function (x) { var k = offCalendarKind_(x.val); if (k) out.push({ id: 'X' + sh.getName() + '-' + x.date.replace(/-/g, '') + '-' + x.rr + '-' + x.c, date: x.date, who: x.name, kind: k, memo: '오프표', by: '', src: 'off' }); }); });
+  try { C.put('offLeaves', JSON.stringify(out), 60); } catch (e) {}
   return out;
 }
 // 캘린더 → 오프표 칸 쓰기. kind 가 '' 이면 지운다(연차·반차 글자일 때만). 결과: 'ok'|'same'|'nosheet'|'norow'|'busy:<현재 값>'
@@ -1232,10 +1246,10 @@ function offWrite_(who, date, kind, me, ssOpt) {
   var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80), v = sh.getRange(1, 1, lr, lc).getDisplayValues(), hit = null;
   var names = namesOf_(who); offScan_(v, +date.slice(0, 4), function (x) { if (!hit && x.date === date && names.indexOf(x.name) >= 0) hit = x; }); // 본명·별칭 모두
   if (!hit) return 'norow';
-  var target = kind ? (/반차/.test(kind) ? 'Half' : '연차') : '';
-  if (kind ? offKind_(hit.val) && (offKind_(hit.val) === kind || /반차/.test(kind) === /반차/.test(offKind_(hit.val))) : !hit.val) return 'same';
+  var target = kind ? (kind === '오프' ? 'OFF' : /반차/.test(kind) ? kind : '연차') : '';
+  if (kind ? offCalendarKind_(hit.val) === kind || (kind === '반차' && /반차/.test(offKind_(hit.val))) : !hit.val) return 'same';
   if (kind && hit.val) return 'busy:' + hit.val;
-  if (!kind && !OFF_LEAVE_RE.test(hit.val)) return 'busy:' + hit.val;
+  if (!kind && !offCalendarKind_(hit.val)) return 'busy:' + hit.val;
   var cell = sh.getRange(hit.rr + 1, hit.c + 1); if (cell.getFormula()) return 'busy:수식';
   cell.setValue(target);
   try { v[hit.rr][hit.c] = target; offTally_(ss, names, date, v); } catch (e) {}
@@ -1275,13 +1289,16 @@ function offNote_(res, who, date) { var md = +date.slice(5, 7) + '/' + +date.sli
 function leaveSync_(me) {
   if (!leaveAdmin_(me)) throw new Error('관리자만 할 수 있어요');
   var id = xsId_('offsheet'); if (!id) throw new Error('오프표 양식을 먼저 올려 주세요');
-  var ss = SpreadsheetApp.openById(id), y = +todayKst_().slice(0, 4), sh = leaveSheet_(), res = { ok: 0, same: 0, miss: [] }, tal = {}, yv = {};
-  var own = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 4).getDisplayValues().filter(function (r) { return r[0] && +r[1].slice(0, 4) >= y - 1; });
+  var ss = SpreadsheetApp.openById(id), y = +todayKst_().slice(0, 4), sh = leaveSheet_(), res = { ok: 0, same: 0, miss: [] }, tal = {}, yv = {}, syncedIds = [];
+  var own = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues().filter(function (r) { return r[0] && r[7] !== 'off' && +r[1].slice(0, 4) >= y - 1; });
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try { own.forEach(function (r) { var x = offWrite_(r[2], r[1], r[3], me, ss); if (x === 'ok') res.ok++; else if (x === 'same') { res.same++; tal[r[2] + '|' + r[1].slice(0, 7)] = r[1]; } else res.miss.push({ who: r[2], date: r[1], kind: r[3], why: x === 'norow' ? '오프표에 그 사람·그 달 칸이 없음' : x === 'nosheet' ? '오프표 없음' : '오프표 칸에 「' + x.slice(5) + '」' }); });
+  try { own.forEach(function (r) { var x = offWrite_(r[2], r[1], r[3], me, ss); if (x === 'ok') { res.ok++; syncedIds.push(r[0]); } else if (x === 'same') { res.same++; syncedIds.push(r[0]); tal[r[2] + '|' + r[1].slice(0, 7)] = r[1]; } else res.miss.push({ who: r[2], date: r[1], kind: r[3], why: x === 'norow' ? '오프표에 그 사람·그 달 칸이 없음' : x === 'nosheet' ? '오프표 없음' : '오프표 칸에 「' + x.slice(5) + '」' }); });
     Object.keys(tal).forEach(function (key) { // 이미 오프표에 있던 연차도 연차 탭 사용 칸을 맞춘다
       var d = tal[key], y4 = d.slice(0, 4); try { if (!yv[y4]) { var o = ss.getSheetByName(y4); yv[y4] = o.getRange(1, 1, Math.min(o.getLastRow(), 800), Math.min(o.getLastColumn(), 80)).getDisplayValues(); } offTally_(ss, namesOf_(key.split('|')[0]), d, yv[y4]); } catch (e) {}
-    }); }
+    });
+    if (syncedIds.length) { var allRows = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues();
+      for (var ri = allRows.length - 1; ri >= 0; ri--) if (syncedIds.indexOf(allRows[ri][0]) >= 0) sh.getRange(ri + 2, 8).setValue('off');
+    } }
   finally { lock.releaseLock(); }
   return res;
 }
@@ -1300,7 +1317,8 @@ function leaveLogList_(me) {
   return sh.getRange(from, 1, sh.getLastRow() - from + 1, 8).getDisplayValues().map(function (r) { return { at: r[0], act: r[1], who: r[2], date: r[3], kind: r[4], memo: r[5], by: r[6] }; }).reverse();
 }
 function leaveEdit_(b, me) {
-  if (!me) throw new Error('unauthorized');
+  if (!me || !leaveAdmin_(me)) throw new Error('연월차 등록·취소는 관리자만 할 수 있어요');
+  LEAVE_NOTE_ = '';
   var adm = leaveAdmin_(me), lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var sh = leaveSheet_();
@@ -1308,28 +1326,38 @@ function leaveEdit_(b, me) {
       var last = sh.getLastRow(), rows = last > 1 ? sh.getRange(2, 1, last - 1, 5).getDisplayValues() : [];
       for (var i = rows.length - 1; i >= 0; i--) if (rows[i][0] === String(b.id)) {
         if (!adm && rows[i][2] !== me) throw new Error('본인 연월차만 취소할 수 있어요');
+        var cleared = offWrite_(rows[i][2], rows[i][1], '', me);
+        if (/^busy:/.test(cleared)) throw new Error('오프표 칸이 바뀌어 취소하지 않았어요. 새로고침해 주세요');
         sh.deleteRow(i + 2); leaveLog_('삭제', rows[i][2], rows[i][1], rows[i][3], rows[i][4], me, rows[i][0]);
-        try { offWrite_(rows[i][2], rows[i][1], '', me); } catch (e) {}
+
       }
       var xm = String(b.id).match(/^X(20\d\d)-(\d{8})-(\d+)-(\d+)$/); // 오프표에서 온 연차 취소 → 오프표 칸을 지운다
       if (xm) {
         var osh = SpreadsheetApp.openById(xsId_('offsheet')).getSheetByName(xm[1]); if (!osh) throw new Error('오프표 탭을 찾지 못했어요');
         var ov = osh.getRange(1, 1, Math.min(osh.getLastRow(), 800), Math.min(osh.getLastColumn(), 80)).getDisplayValues(), od = xm[2].slice(0, 4) + '-' + xm[2].slice(4, 6) + '-' + xm[2].slice(6), found = null;
         offScan_(ov, +xm[1], function (x) { if (x.rr === +xm[3] && x.c === +xm[4] && x.date === od) found = x; });
-        if (!found || !offKind_(found.val)) throw new Error('오프표 칸이 바뀌었어요. 새로고침해 주세요');
+        if (!found || !offCalendarKind_(found.val)) throw new Error('오프표 칸이 바뀌었어요. 새로고침해 주세요');
         if (!adm && found.name !== me) throw new Error('본인 연월차만 취소할 수 있어요');
-        leaveLog_('삭제', found.name, od, offKind_(found.val), '오프표', me, b.id); offWrite_(found.name, od, '', me);
+        var clearedOff = offWrite_(found.name, od, '', me);
+        if (clearedOff !== 'ok' && clearedOff !== 'same') throw new Error('오프표 칸을 취소하지 못했어요. 새로고침해 주세요');
+        leaveLog_('삭제', found.name, od, offCalendarKind_(found.val), '오프표', me, b.id);
       }
     } else {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) throw new Error('날짜 형식이 올바르지 않습니다');
-      if (LEAVE_KINDS.indexOf(b.kind) < 0) throw new Error('종류를 확인해 주세요');
+      if (LEAVE_KINDS.concat(['오프']).indexOf(b.kind) < 0) throw new Error('종류를 확인해 주세요');
       var who = String(b.who || me).slice(0, 20); if (!adm && who !== me) throw new Error('본인 연월차만 등록할 수 있어요');
       var id = 'L' + Date.now().toString(36), memo = String(b.memo || '').slice(0, 60);
-      sh.appendRow([id, b.date, who, b.kind, memo, me, new Date().toISOString()]); leaveLog_('등록', who, b.date, b.kind, memo, me, id);
-      try { LEAVE_NOTE_ = offNote_(offWrite_(who, b.date, b.kind, me), who, b.date); } catch (e) {}
+      var synced = offWrite_(who, b.date, b.kind, me);
+      if (/^busy:/.test(synced)) throw new Error('오프표 칸에 「' + synced.slice(5) + '」가 있어 등록하지 않았어요');
+      // 오프표 저장 성공 시 그 칸을 유일한 원본으로 사용: 이후 시트 수정·삭제가 그대로 보인다.
+      var linked = synced === 'ok' || synced === 'same';
+      // H열은 연동 메모 표시용. 연결된 일정의 날짜·종류·존재 여부는 오프표만 따른다.
+      sh.appendRow([id, b.date, who, b.kind, memo, me, new Date().toISOString(), linked ? 'off' : '']);
+      if (!linked) LEAVE_NOTE_ = '오프표에 해당 직원·날짜 칸이 없어 캘린더에만 저장했어요';
+      leaveLog_('등록', who, b.date, b.kind, memo, me, id);
     }
   } finally { lock.releaseLock(); }
-  return leaveList_();
+  return leaveVisible_(me);
 }
 
 /* ---------- 릴스 단계 ↔ 영상 기획 시트: 촬영=M(⭕), 편집=Q(⭕, 새로 쓰는 열), 업로드=N(날짜) + P(콘텐츠 캘린더에서 같은 날 올린 영상 링크 자동) ---------- */
@@ -1434,7 +1462,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.44'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.45'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
