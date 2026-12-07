@@ -1404,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.34'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.35'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2433,6 +2433,13 @@ function xsheet_(b, me, audit) {
     var lsh = xsLogSheet_(), last = lsh.getLastRow(); if (last < 2) return { log: [] };
     var from = Math.max(2, last - 999);
     return { log: lsh.getRange(from, 1, last - from + 1, 8).getDisplayValues().filter(function (r) { return r[1] === kind; }).map(function (r) { return { at: r[0], tab: r[2], a1: r[3], label: r[4], was: r[5], v: r[6], by: r[7] }; }).reverse().slice(0, 300) };
+  }
+  if (op === 'width') { // 칸 너비(픽셀). 원본 시트에 저장 → 엑셀 내려받기에도 같은 너비
+    if (!acc.edit) throw new Error('이 표는 보기 권한만 있어 칸 너비를 바꿀 수 없어요');
+    var wsh = ss.getSheetByName(String(b.tab || '')); if (!wsh) throw new Error('탭을 찾지 못했어요');
+    var wc = +b.c, ww = Math.round(+b.w); if (!(wc >= 1 && wc <= wsh.getMaxColumns() && ww >= 10 && ww <= 1000)) throw new Error('칸 너비를 확인해 주세요');
+    wsh.setColumnWidth(wc, ww); try { CacheService.getScriptCache().remove(xsStyleKey_(wsh)); } catch (e) {}
+    return { ok: true };
   }
   if (op === 'note') { // 칸 메모(엑셀 '메모'). 구글 시트 메모로 저장돼 엑셀로 내려받아도 남음
     if (!acc.edit) throw new Error('이 표는 보기 권한만 있어 메모를 넣을 수 없어요');

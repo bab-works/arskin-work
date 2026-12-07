@@ -35,7 +35,7 @@
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
         <button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
         ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
-        <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · F2 고치기 · 방향키·Tab·Enter 이동 · Delete 지우기 · 더블클릭 메모. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
+        <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · F2 고치기 · 방향키·Tab·Enter 이동 · Ctrl+C/V 복사·붙여넣기 · Delete 지우기 · 더블클릭 메모 · 머리글 끝을 끌어 칸 너비. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
     s.anim = false; host.querySelector('.xs-panel')?.classList.toggle('is-loading', !!s.loading);
     wire(kind, host); wireNice(kind, host); wireStats(kind, host);
     if (nice) { const mc = host.querySelector('.xn-months'), on = mc?.querySelector('[aria-selected=true]'); if (on) mc.scrollLeft = on.offsetLeft - mc.clientWidth / 2 + on.offsetWidth / 2;
@@ -49,14 +49,15 @@
   function gridHtml(g, canEdit) {
     const F = new Set(g.f), cover = new Set(), span = {};
     g.m.forEach(([r, c, rs, cs]) => { span[r + ',' + c] = [rs, cs]; for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) cover.add((r + i) + ',' + (c + j)); });
-    let h = `<table class="xs-grid"><colgroup><col class="xs-rh">${g.w.map(w => `<col style="width:${Math.max(18, Math.round(w * 0.9))}px">`).join('')}</colgroup><thead><tr><th></th>${g.w.map((_, c) => `<th scope="col">${colName(c)}</th>`).join('')}</tr></thead><tbody>`;
+    const cw = g.w.map(w => Math.max(18, Math.round(w * 0.9))); // 표 폭 = 칸 너비 합(긴 글자가 칸을 늘리지 않게, 넘치면 … 하고 마우스 올리면 전체)
+    let h = `<table class="xs-grid" style="width:${34 + cw.reduce((a, b) => a + b, 0)}px"><colgroup><col class="xs-rh">${cw.map(w => `<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th></th>${g.w.map((_, c) => `<th scope="col" data-col="${c}">${colName(c)}${canEdit ? '<i class="xs-rsz" aria-hidden="true"></i>' : ''}</th>`).join('')}</tr></thead><tbody>`;
     for (let r = 0; r < g.rows; r++) {
       h += `<tr><th scope="row">${r + 1}</th>`;
       for (let c = 0; c < g.cols; c++) {
         const k = r + ',' + c; if (cover.has(k)) continue;
         const st = g.s[k], sp = span[k], f = F.has(k), v = g.v[r][c];
         const nt = (g.n || {})[k] || '', css = st ? `${st[0] ? `background-color:${st[0]};` : ''}${st[1] ? `color:${st[1]};` : ''}${st[2] ? 'font-weight:700;' : ''}${st[3] ? `text-align:${st[3]};` : ''}` : '';
-        h += `<td data-r="${r}" data-c="${c}"${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ''}${css ? ` style="${css}"` : ''}${nt ? ` title="${esc(nt)}"` : ''} tabindex="-1" class="${f ? 'xs-f' : canEdit ? 'xs-e' : ''}${/^-\d/.test(v) ? ' xs-neg' : ''}${nt ? ' xs-note' : ''}">${esc(v)}</td>`;
+        h += `<td data-r="${r}" data-c="${c}"${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ''}${css ? ` style="${css}"` : ''}${nt || String(v).length > 12 ? ` title="${esc(nt || v)}"` : ''} tabindex="-1" class="${f ? 'xs-f' : canEdit ? 'xs-e' : ''}${/^-\d/.test(v) ? ' xs-neg' : ''}${nt ? ' xs-note' : ''}">${esc(v)}</td>`;
       }
       h += '</tr>';
     }
@@ -91,7 +92,12 @@
     const g = s.grid[s.tab], wrap = host.querySelector('.xs-wrap'); if (!g || !wrap) return;
     const ed = s.d.canEdit, touch = matchMedia('(pointer:coarse)').matches;
     wrap.onkeydown = e => {
-      const td = e.target.closest?.('td[data-r]'); if (!td || e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const td = e.target.closest?.('td[data-r]'); if (!td || e.target.tagName === 'INPUT') return;
+      if (clipKey(e, () => String(g.v[+td.dataset.r][+td.dataset.c] ?? ''), t => { if (!ed) return toast('보기 전용이라 붙여넣을 수 없어요');
+        const r0 = +td.dataset.r, c0 = +td.dataset.c, rows = t == null ? [['']] : tsv(t); let n = 0;
+        rows.forEach((row, i) => row.forEach((v, j) => { const x = wrap.querySelector(`td.xs-e[data-r="${r0 + i}"][data-c="${c0 + j}"]`); if (x && v !== String(g.v[r0 + i][c0 + j] ?? '').trim()) { n++; save(kind, x, g, v, n > 1); } }));
+        if (n > 1) toast(`${n}칸 붙여넣는 중…`); })) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key, mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Enter: e.shiftKey ? [-1, 0] : [1, 0], Tab: e.shiftKey ? [0, -1] : [0, 1] }[k];
       if (mv) { e.preventDefault(); move(td, mv); return; }
       if (!ed || !td.classList.contains('xs-e')) return;
@@ -102,6 +108,11 @@
       else if (k === 'Process' || e.keyCode === 229) edit(kind, td, g, ''); // 한글: 입력칸으로 포커스만 옮기면 조합이 이어짐
     };
     if (!ed) return;
+    // 칸 너비: 머리글 오른쪽 끝을 끌어서(엑셀처럼). 놓으면 원본 시트에도 저장 → 엑셀 내려받기에도 같은 너비
+    wrap.onpointerdown = e => { const h = e.target.closest('.xs-rsz'); if (!h) return; e.preventDefault(); const c = +h.parentElement.dataset.col, col = wrap.querySelectorAll('col')[c + 1], x0 = e.clientX, w0 = col.getBoundingClientRect().width || parseFloat(col.style.width);
+      h.setPointerCapture(e.pointerId); const tb = wrap.querySelector('table'), t0 = tb.getBoundingClientRect().width; h.onpointermove = ev => { const w = Math.max(18, Math.round(w0 + ev.clientX - x0)); col.style.width = w + 'px'; tb.style.width = (t0 + w - w0) + 'px'; };
+      h.onpointerup = async () => { h.onpointermove = h.onpointerup = null; const w = parseFloat(col.style.width); if (Math.abs(w - w0) < 2) return; g.w[c] = Math.round(w / 0.9);
+        try { await call({ kind, op: 'width', tab: s.tab, c: c + 1, w: g.w[c] }); toast(`${colName(c)}열 너비 저장했어요`); } catch (er) { toast(er.message); } }; };
     // 휴대폰은 눌러서 바로 입력, PC는 엑셀처럼 칸 고르고 타자/F2 · 더블클릭(오른쪽 클릭) = 메모
     wrap.onclick = e => { const td = e.target.closest('td.xs-e'); if (touch && td && !td.querySelector('input')) edit(kind, td, g, null); };
     wrap.ondblclick = wrap.oncontextmenu = e => { const td = e.target.closest('td[data-r]'); if (!td || td.querySelector('input')) return; e.preventDefault(); noteEdit(kind, td, g); };
@@ -115,13 +126,24 @@
   function applySaved(s, tab, j) { const g = s.grid[tab]; if (j.grid) { s.grid[tab] = j.grid; return; } if (!g || !j.v) return; g.v = j.v; g.rows = Math.max(g.rows, j.v.length); delete g._b; delete g._l; for (const k in s.pend || {}) { const [r, c] = k.split(','); if (g.v[r]) g.v[r][c] = s.pend[k]; } }
   const patchV = (g, r, c, val) => { const v = g.v.map(x => x.slice()); if (v[r]) v[r][c] = val; return v; };
   const showV = (td, v) => { td.textContent = v; td.classList.toggle('xs-neg', /^-\d/.test(v)); };
+  // 복사·붙여넣기(Ctrl/⌘+C·X·V): 숨은 글상자로 브라우저 기본 클립보드를 그대로 씀(권한 창 없음). 엑셀에서 여러 칸 복사한 것도 칸마다 나눠 붙임
+  function clipKey(e, text, paste) {
+    const k = e.key.toLowerCase(); if (!(e.ctrlKey || e.metaKey) || e.altKey || !['c', 'x', 'v'].includes(k)) return false;
+    const back = document.activeElement, ta = document.createElement('textarea'); ta.setAttribute('aria-hidden', 'true'); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.append(ta); const done = () => { ta.remove(); back?.focus({ preventScroll: true }); };
+    if (k === 'v') { let got = false; ta.onpaste = ev => { got = true; ev.preventDefault(); const t = ev.clipboardData.getData('text/plain'); done(); paste(t); }; ta.focus();
+      setTimeout(() => { if (got) return; done(); navigator.clipboard?.readText?.().then(paste).catch(() => toast('붙여넣기를 할 수 없어요. 브라우저 클립보드 권한을 확인해 주세요')); }, 300); }
+    else { e.preventDefault(); ta.value = text(); ta.focus(); ta.select(); try { document.execCommand('copy'); } catch (er) { navigator.clipboard?.writeText?.(ta.value); } done(); if (k === 'x') paste(null); }
+    return true;
+  }
+  const tsv = t => String(t).replace(/\r/g, '').replace(/\n+$/, '').split('\n').map(l => l.split('\t').map(x => x.trim())).slice(0, 100);
   // 다시 그리지 않고 칸만 바꿔서 빠르게(합계 칸은 서버 값으로)
-  async function save(kind, td, g, v) {
+  async function save(kind, td, g, v, quiet) {
     const s = S[kind], r = +td.dataset.r, c = +td.dataset.c, was = g.v[r][c], tab = s.tab, k = r + ',' + c, lb = cellLabel(g, r, c) || colName(c) + (r + 1);
     s.pend = s.pend || {}; s.pend[k] = v; g.v[r][c] = v; showV(td, v); td.classList.add('xs-saving');
     try {
       const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was, label: cellLabel(g, r, c) }); delete s.pend[k];
-      if (j.conflict) { toast(j.msg); g.v = patchV(g, r, c, j.was); } else { applySaved(s, tab, j); toast(`${lb} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
+      if (j.conflict) { toast(j.msg); g.v = patchV(g, r, c, j.was); } else { applySaved(s, tab, j); if (!quiet) toast(`${lb} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
     } catch (er) { delete s.pend[k]; g.v[r][c] = was; toast(er.message); }
     td.classList.remove('xs-saving'); const w = td.closest('.xs-wrap');
     if (w && S[kind].grid[tab] === g) { showV(td, g.v[r][c]); w.querySelectorAll('td.xs-f').forEach(f => { const x = g.v[f.dataset.r]?.[f.dataset.c] ?? ''; if (f.textContent !== x) showV(f, x); }); }
@@ -275,6 +297,19 @@
     for (let i = 0; i < 200; i++) { ri += dr; ci += dc; const t = tb?.rows[ri]?.cells[ci]; if (!t) return null; if (t.matches('td.xn-e, td.xn-e2') && t.querySelector('button')) return t; }
     return null;
   }
+  // 간단히 보기 붙여넣기: 오른쪽·아래 입력 칸으로 나눠 저장하고 한 번만 다시 그림
+  async function nicePaste(kind, g, td0, rows) {
+    const s = S[kind], tab = s.tab, jobs = []; let rowTd = td0;
+    for (const row of rows) { let td = rowTd; for (const v of row) { if (!td) break; const r = +td.dataset.r, c = +td.dataset.c;
+        if (v !== String(g.v[r][c] ?? '').trim()) { if (kind === 'overtime' && v && !isFinite(+v)) { toast('오버타임은 숫자만 붙여넣을 수 있어요'); return; } jobs.push({ r, c, v, was: g.v[r][c] }); }
+        td = niceNext(td, [0, 1]); }
+      rowTd = rowTd && niceNext(rowTd, [1, 0]); if (!rowTd) break; }
+    if (!jobs.length) return; const bz = window.toast.busy ? window.toast.busy(`${jobs.length}칸 붙여넣는 중…`) : null; let bad = '';
+    for (const f of jobs) { try { const j = await call({ kind, op: 'set', tab, r: f.r + 1, c: f.c + 1, v: f.v, was: f.was, label: '붙여넣기' }); if (j.conflict) bad = j.msg; else applySaved(s, tab, j); } catch (er) { bad = er.message; } }
+    if (kind === 'offsheet') window.dispatchEvent(new Event('offchange'));
+    bad ? (bz ? bz.fail(bad) : toast(bad)) : (bz ? bz.done(`${jobs.length}칸 붙여넣었어요`) : toast('붙여넣었어요'));
+    const r0 = td0.dataset.r, c0 = td0.dataset.c; paint(kind); document.getElementById(KINDS[kind].host)?.querySelector(`td[data-r="${r0}"][data-c="${c0}"] button`)?.focus({ preventScroll: true });
+  }
   function wireNice(kind, host) {
     const s = S[kind], g = s.grid[s.tab]; if (!g) return;
     host.querySelectorAll('[data-blk]').forEach(b => b.onclick = () => { s.blk = +b.dataset.blk; s.blkTab = s.tab; s.anim = true; paint(kind); });
@@ -282,7 +317,9 @@
     const opts = kind === 'offsheet' ? [...new Set(['OFF', '대휴', 'Half', '연차', ...Object.keys(seen).sort((a, b) => seen[b] - seen[a])])].slice(0, 10) : [];
     window.UiKit.editableCells(wrap, 'td.xn-e,td.xn-e2', td => colName(+td.dataset.c) + (+(td.dataset.r ?? td.dataset.lr) + 1) + ' ' + (td.textContent.trim() || '빈칸'));
     wrap.onkeydown = e => { // 엑셀처럼: 방향키·Tab·Enter 이동, 바로 타자하면 그 글자로 입력 창
-      const td = e.target.closest?.('td.xn-e, td.xn-e2'); if (!td || e.target.tagName !== 'BUTTON' || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key;
+      const td = e.target.closest?.('td.xn-e, td.xn-e2'); if (!td || e.target.tagName !== 'BUTTON') return;
+      if (td.classList.contains('xn-e') && clipKey(e, () => String(g.v[+td.dataset.r][+td.dataset.c] ?? ''), t => nicePaste(kind, g, td, t == null ? [['']] : tsv(t)))) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key;
       const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Tab: [0, e.shiftKey ? -1 : 1] }[k];
       if (mv) { const t = niceNext(td, mv); if (t || k !== 'Tab') e.preventDefault(); t?.querySelector('button')?.focus(); }
       else if (k === 'F2') { e.preventDefault(); e.target.click(); }
