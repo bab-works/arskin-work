@@ -33,7 +33,7 @@
     host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">히스토리</button>' : ''}${d.mgr ? '<button type="button" class="tc-refresh xs-dl"><i class="xs-spin" aria-hidden="true"></i><span>엑셀 내려받기</span></button>' : ''}<details class="xs-more"><summary class="tc-refresh" aria-label="더 보기">⋯</summary><div class="xs-menu"><button type="button" class="xs-reload">${s.loading ? '불러오는 중…' : '새로고침'}</button>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}${d.up ? '<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label>' : ''}</div></details></span></header>
       ${s.logOpen ? `<section class="lv-panel lv-log xs-log"><h2>히스토리 <small>누가 언제 입력·수정했는지 · 최근 300건 · 관리자만</small></h2><div class="xs-log-body">${logHtml(s.log)}</div></section>` : ''}
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
-        <button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
+        ${d.canEdit && (s.raw || !nice) ? '<span class="xs-fills" role="group" aria-label="칸 색"><button type="button" data-fill="g" class="xs-fill g">초록</button><button type="button" data-fill="r" class="xs-fill r">빨강</button><button type="button" data-fill="" class="xs-fill">색 지우기</button></span>' : ''}<button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
         ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
         <p class="muted xs-note">${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · F2 고치기 · 방향키·Tab·Enter 이동 · Shift+방향키·끌기로 여러 칸 · Ctrl+C/V 복사·붙여넣기 · Delete 지우기 · 더블클릭 메모 · 머리글 끝을 끌어 칸 너비. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
     s.anim = false; host.querySelector('.xs-panel')?.classList.toggle('is-loading', !!s.loading);
@@ -128,6 +128,8 @@
       else if (k === 'Process' || e.keyCode === 229) edit(kind, td, g, ''); // 한글: 입력칸으로 포커스만 옮기면 조합이 이어짐
     };
     if (!ed) return;
+    host.querySelectorAll('[data-fill]').forEach(bt => bt.onclick = () => { const bx = box(); if (!bx) return toast('칠할 칸을 먼저 골라 주세요');
+      const cells = cellsIn(bx).map(x => [+x.dataset.r, +x.dataset.c]); fill(kind, g, cells, bt.dataset.fill, cellLabel(g, cells[0][0], cells[0][1])); });
     // 칸 너비: 머리글 오른쪽 끝을 끌어서(엑셀처럼). 놓으면 원본 시트에도 저장 → 엑셀 내려받기에도 같은 너비
     wrap.onpointerdown = e => { const h = e.target.closest('.xs-rsz'); if (!h) return; e.preventDefault(); const c = +h.parentElement.dataset.col, col = wrap.querySelectorAll('col')[c + 1], x0 = e.clientX, w0 = col.getBoundingClientRect().width || parseFloat(col.style.width);
       h.setPointerCapture(e.pointerId); const tb = wrap.querySelector('table'), t0 = tb.getBoundingClientRect().width; h.onpointermove = ev => { const w = Math.max(18, Math.round(w0 + ev.clientX - x0)); col.style.width = w + 'px'; tb.style.width = (t0 + w - w0) + 'px'; };
@@ -145,6 +147,16 @@
   // 저장 뒤 서버가 돌려준 값만 바꾼다(색·합친 칸·너비는 그대로). 예전 서버(grid 전체)도 받는다
   function applySaved(s, tab, j) { const g = s.grid[tab]; if (j.grid) { s.grid[tab] = j.grid; return; } if (!g || !j.v) return; g.v = j.v; g.rows = Math.max(g.rows, j.v.length); delete g._b; delete g._l; delete g._dm; for (const k in s.pend || {}) { const [r, c] = k.split(','); if (g.v[r]) g.v[r][c] = s.pend[k]; } }
   const patchV = (g, r, c, val) => { const v = g.v.map(x => x.slice()); if (v[r]) v[r][c] = val; return v; };
+  // 칸 색 채우기(초록·빨강·지우기): 원본 시트에 저장하고 화면 색은 바로 바꿈
+  const FILL = { g: ['#c6efce', '#006100'], r: ['#ffc7ce', '#9c0006'], '': ['', ''] };
+  async function fill(kind, g, cells, color, label) {
+    const s = S[kind], tab = s.tab, was = cells.map(([r, c]) => g.s[r + ',' + c]), [bg, fc] = FILL[color];
+    const put = st => cells.forEach(([r, c], i) => { const k = r + ',' + c, o = st ? st[i] : g.s[k] || ['', '', 0, ''], n = st ? o : [bg, fc, o[2] || 0, o[3] || '']; if (n && (n[0] || n[1] || n[2] || n[3])) g.s[k] = n; else delete g.s[k]; });
+    put(); paint(kind);
+    try { await call({ kind, op: 'fill', tab, cells: cells.map(([r, c]) => [r + 1, c + 1]), color, label }); toast(`${cells.length}칸 ${color ? (color === 'g' ? '초록' : '빨강') + '으로 칠했어요' : '색을 지웠어요'}`); }
+    catch (er) { put(was); paint(kind); toast(er.message); }
+  }
+  const cellCss = st => st ? `${st[0] ? `background-color:${st[0]};` : ''}${st[1] ? `color:${st[1]};` : ''}` : '';
   const showV = (td, v) => { if (td.classList.contains('xs-long')) td.innerHTML = `<span>${esc(v)}</span>`; else td.textContent = v; td.classList.toggle('xs-neg', /^-\d/.test(v)); };
   // 복사·붙여넣기(Ctrl/⌘+C·X·V): 숨은 글상자로 브라우저 기본 클립보드를 그대로 씀(권한 창 없음). 엑셀에서 여러 칸 복사한 것도 칸마다 나눠 붙임
   function clipKey(e, text, paste) {
@@ -276,14 +288,20 @@
     let summary = '';
     if (ot) { const tot = b.people.reduce((a, p) => a + (+p.sum || 0), 0); summary = `<div class="xn-cards">${b.people.filter(p => +p.sum).sort((a, c) => (+c.sum) - (+a.sum)).map(p => `<div class="xn-card"><span>${esc(p.name)}${gone(p.name) ? '<em class="xn-out">(퇴)</em>' : ''}</span><b class="${+p.sum < 0 ? 'neg' : ''}">${mins(p.sum)}</b>${Math.abs(+p.sum) >= 60 ? `<small>${esc(p.sum)}분</small>` : ''}</div>`).join('') || '<p class="muted">이번 달 기록이 아직 없어요</p>'}</div><p class="xn-total muted">${b.mo}월 합계 <b>${mins(tot) || '0분'}</b> · 숫자는 분 단위예요</p>`; }
     const kinds = ['off', 'sub', 'half', 'leave'], KL = { off: 'OFF', sub: '대휴', half: 'Half', leave: '연차' };
-    const rows = b.people.map(p => {
+    // 정렬(머리줄 버튼): 이름·날짜·합계. 기본 = 시트 순서
+    const so = s.sort || {}, val = (p, k) => k === 'name' ? p.name : k === 'sum' ? (ot ? +p.sum || 0 : days.filter(d => String(g.v[p.r][d.c] ?? '').trim()).length) : (v => ot ? (v === '' || !isFinite(+v) ? -Infinity : +v) : v)(String(g.v[p.r][k] ?? '').trim());
+    const ppl = so.k == null ? b.people : [...b.people].sort((a, c) => { const x = val(a, so.k), y = val(c, so.k), r = typeof x === 'string' ? (x === y ? 0 : !x ? 1 : !y ? -1 : (so.asc ? 1 : -1) * x.localeCompare(y, 'ko')) : (so.asc ? x - y : y - x); return r; });
+    const sb = (k, inner, lab) => `<button type="button" class="xn-sort" data-sort="${k}" aria-label="${esc(lab)} 기준 정렬${so.k === String(k) ? (so.asc ? ' (오름차순)' : ' (내림차순)') : ''}">${inner}${so.k === String(k) ? `<i aria-hidden="true">${so.asc ? '▲' : '▼'}</i>` : ''}</button>`;
+    const ariaS = k => so.k === String(k) ? ` aria-sort="${so.asc ? 'ascending' : 'descending'}"` : '';
+    const rows = ppl.map(p => {
       const cnt = {}; let cells = '';
       days.forEach(d => { const v = String(g.v[p.r][d.c] ?? '').trim(), k = v ? chipCls(v) : ''; if (k) cnt[k] = (cnt[k] || 0) + 1; const f = g.f.includes(p.r + ',' + d.c);
-        cells += `<td class="${d.cls}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}" data-r="${p.r}" data-c="${d.c}">${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''}</td>`; });
+        const css = cellCss(g.s[p.r + ',' + d.c]);
+        cells += `<td class="${d.cls}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}${css ? ' xn-col' : ''}" data-r="${p.r}" data-c="${d.c}"${css ? ` style="${css}"` : ''}>${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''}</td>`; });
       const side = ot ? `<td class="xn-sum${+p.sum < 0 ? ' neg' : ''}">${p.sum && p.sum !== '0' ? esc(p.sum) : '<span class="muted">-</span>'}</td>` : `<td class="xn-cnt">${kinds.filter(k => cnt[k]).map(k => `<i class="${k}">${KL[k]} ${cnt[k]}</i>`).join('') || '<span class="muted">-</span>'}</td>`;
       return `<tr><th scope="row"><span>${esc(p.name)}${ot && gone(p.name) ? '<em class="xn-out">(퇴)</em>' : ''}</span>${p.memo ? `<small title="${esc(p.memo)}">${esc(p.memo)}</small>` : ''}</th>${cells}${side}</tr>`; }).join('');
     const legend = ot ? '' : `<div class="xn-legend">${['OFF', '대휴', 'Half', '연차', '출근', '퇴사'].map(v => `<span class="xn-chip ${chipCls(v)}">${v}</span>`).join('')}</div>`;
-    return `<div class="xn-bar">${head}${legend}</div>${summary}<div class="xn-wrap"><table class="xn-tbl${ot ? ' ot' : ''}"><thead><tr><th scope="col" class="xn-name">${b.y}.${b.mo}월</th>${days.map(d => `<th scope="col" class="${d.cls}${d.today ? ' tdy' : ''}"${d.h ? ` title="${esc(d.h.name)}"` : ''}><b>${d.i}</b><small>${d.h ? esc(d.h.name.slice(0, 3)) : WD[d.wd]}</small></th>`).join('')}<th scope="col" class="xn-side">${ot ? '합계(분)' : '이번 달'}</th></tr></thead><tbody>${rows}</tbody></table></div>${b.notes.length ? `<ul class="xn-notes">${b.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
+    return `<div class="xn-bar">${head}${legend}</div>${summary}<div class="xn-wrap"><table class="xn-tbl${ot ? ' ot' : ''}"><thead><tr><th scope="col" class="xn-name"${ariaS('name')}>${sb('name', `${b.y}.${b.mo}월`, '이름')}</th>${days.map(d => `<th scope="col" class="${d.cls}${d.today ? ' tdy' : ''}"${d.h ? ` title="${esc(d.h.name)}"` : ''}${ariaS(d.c)}>${sb(d.c, `<b>${d.i}</b><small>${d.h ? esc(d.h.name.slice(0, 3)) : WD[d.wd]}</small>`, `${b.mo}월 ${d.i}일`)}</th>`).join('')}<th scope="col" class="xn-side"${ariaS('sum')}>${sb('sum', ot ? '합계(분)' : '이번 달', ot ? '합계' : '이번 달 횟수')}</th></tr></thead><tbody>${rows}</tbody></table></div>${b.notes.length ? `<ul class="xn-notes">${b.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
   }
   function leaveHtml(g, secs, canEdit) {
     return secs.map(sec => `<section class="xn-lsec"><h3>${esc(sec.title)}</h3><div class="xn-wrap"><table class="xn-tbl xn-ltbl"><thead><tr><th scope="col" class="xn-name">이름</th>${sec.hired != null ? '<th scope="col">입사</th>' : ''}${sec.carry != null ? '<th scope="col">이월</th>' : ''}${sec.months.map((c, i) => `<th scope="col"><b>${i + 1}월</b></th>`).join('')}<th scope="col" class="xn-side">남은 ${esc(sec.kind)}</th><th scope="col" class="xn-side">누적 사용</th></tr></thead><tbody>
@@ -297,6 +315,7 @@
     document.querySelector('.xn-pop')?.remove(); const s = S[kind], g = s.grid[s.tab];
     const pop = document.createElement('form'); pop.className = 'xn-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', fields[0].title);
     pop.innerHTML = `<b>${esc(fields[0].title)}</b>${fields.map((f, i) => `<label>${fields.length > 1 ? `<span>${esc(f.label)}</span>` : ''}<input name="f${i}" value="${esc(f.was)}" ${f.num ? 'inputmode="decimal"' : ''} maxlength="40" placeholder="${f.num ? '숫자' : '직접 입력'}" aria-label="${esc(f.label || f.title)}"></label>`).join('')}
+      ${fields.length === 1 && anchor.classList.contains('xn-e') ? '<div class="xn-opts xs-fills" role="group" aria-label="칸 색"><button type="button" data-fill="g" class="xs-fill g">초록</button><button type="button" data-fill="r" class="xs-fill r">빨강</button><button type="button" data-fill="" class="xs-fill">색 없음</button></div>' : ''}
       ${opts.length ? `<div class="xn-opts">${opts.map(o => `<button type="button" data-o="${esc(o)}" class="xn-chip ${chipCls(o)}">${esc(o)}</button>`).join('')}</div>` : ''}<div class="xn-acts"><button type="button" data-clear>지우기</button><span></span><button type="button" data-x>취소</button><button class="primary">저장</button></div>`;
     document.body.append(pop); const rc = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
     pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, rc.left + rc.width / 2 - pw / 2)) + 'px'; pop.style.top = (rc.bottom + ph + 8 > innerHeight ? Math.max(8, rc.top - ph - 6) : rc.bottom + 6) + 'px';
@@ -319,6 +338,7 @@
     pop.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Escape') { close(); anchor.querySelector('button')?.focus(); } else if (e.target.tagName === 'INPUT' && (e.key === 'Tab' && !(fields.length > 1 && (e.target.name === 'f0') !== e.shiftKey) || e.key === 'Enter')) { e.preventDefault(); mv = e.key === 'Enter' ? [e.shiftKey ? -1 : 1, 0] : [0, e.shiftKey ? -1 : 1]; pop.requestSubmit(); } };
     pop.querySelector('[data-clear]').onclick = () => save(fields.map(() => ''));
     pop.querySelectorAll('[data-o]').forEach(b => b.onclick = () => save([b.dataset.o]));
+    pop.querySelectorAll('[data-fill]').forEach(b => b.onclick = () => { close(); fill(kind, g, [[fields[0].r, fields[0].c]], b.dataset.fill, fields[0].title); });
   }
   // 간단히 보기 표에서 옆 입력 칸(못 고치는 칸은 건너뜀)
   function niceNext(td, [dr, dc]) {
@@ -341,6 +361,7 @@
   }
   function wireNice(kind, host) {
     const s = S[kind], g = s.grid[s.tab]; if (!g) return;
+    host.querySelectorAll('.xn-body [data-sort]').forEach(b => b.onclick = () => { const k = b.dataset.sort, o = s.sort || {}; s.sort = o.k !== k ? { k, asc: k === 'name' } : o.asc === (k === 'name') ? { k, asc: !o.asc } : {}; paint(kind); host.querySelector(`.xn-body [data-sort="${k}"]`)?.focus(); }); // 같은 버튼 세 번째 = 원래 순서
     host.querySelectorAll('[data-blk]').forEach(b => b.onclick = () => { s.blk = +b.dataset.blk; s.blkTab = s.tab; s.anim = true; paint(kind); });
     const wrap = host.querySelector('.xn-body'); if (!wrap || !s.d.canEdit) return; const seen = {}; blocks(g).forEach(b => b.people.forEach(p => b.dc.forEach(c => { const v = String(g.v[p.r][c] || '').trim(); if (v && v.length <= 6 && !/^-?[\d.]+$/.test(v)) seen[v] = (seen[v] || 0) + 1; })));
     const opts = kind === 'offsheet' ? [...new Set(['OFF', '대휴', 'Half', '연차', ...Object.keys(seen).sort((a, b) => seen[b] - seen[a])])].slice(0, 10) : [];
@@ -378,7 +399,8 @@
   function otStatsHtml(s, g) {
     const A = otAgg(g); if (!A.months.length) return '';
     const p15 = new Set(s.d.pay15 || []), wage = +(localStorage.otWage || 0) || 0, yr = (g.name.match(/20\d\d/) || [''])[0];
-    const ppl = A.ppl.filter(p => p.plus || p.minus).sort((a, b) => b.plus - a.plus), tot = ppl.reduce((a, p) => a + p.plus, 0), net = ppl.reduce((a, p) => a + p.plus + p.minus, 0);
+    const so = s.ssort || { k: 'plus' }, sv = (p, k) => k === 'name' ? p.name : k === 'avg' ? p.plus / Math.max(1, Object.keys(p.m).filter(x => p.m[x] > 0).length) : /^m\d+$/.test(k) ? p.m[k.slice(1)] || 0 : p[k];
+    const ppl = A.ppl.filter(p => p.plus || p.minus).sort((a, b) => { const x = sv(a, so.k), y = sv(b, so.k), r = typeof x === 'string' ? y.localeCompare(x, 'ko') : y - x; return so.asc ? -r : r; }), tot = ppl.reduce((a, p) => a + p.plus, 0), net = ppl.reduce((a, p) => a + p.plus + p.minus, 0);
     const act = A.months.filter(m => A.mon[m].plus), p15m = ppl.filter(p => p15.has(p.name)).reduce((a, p) => a + p.plus, 0);
     const maxM = Math.max(1, ...A.months.map(m => A.mon[m].plus)), maxC = Math.max(1, ...ppl.flatMap(p => Object.values(p.m).map(Math.abs)));
     const p15By = m => ppl.filter(p => p15.has(p.name)).reduce((a, p) => a + Math.max(0, p.m[m] || 0), 0);
@@ -390,13 +412,15 @@
       <h3 class="ot-sub">월별 합계</h3><div class="ot-bars" role="img" aria-label="월별 오버타임">${A.months.map(m => { const v = A.mon[m].plus, a = p15By(m); return `<div class="ot-bar" title="${m}월 ${hm(v)} (1.5배 대상 ${hm(a)})"><span class="ot-bv">${v ? Math.round(v / 60) + 'h' : ''}</span><i style="height:${(v / maxM) * 100}%"><b style="height:${v ? (a / v) * 100 : 0}%"></b></i><em>${m}월</em></div>`; }).join('')}</div>
       <div class="ot-legend"><span><i class="a"></i>1.5배 대상</span><span><i></i>대휴 대상</span></div>
       <h3 class="ot-sub">인원별 <small class="muted">1.5배 칸을 체크하면 대상에 넣어요</small></h3>
-      <div class="xn-wrap"><table class="xn-tbl ot-tbl"><thead><tr><th scope="col" class="xn-name">이름</th><th scope="col">1.5배</th>${A.months.map(m => `<th scope="col"><b>${m}월</b></th>`).join('')}<th scope="col" class="xn-side">합계</th><th scope="col">월평균</th><th scope="col">일수</th><th scope="col">차감</th><th scope="col">${wage ? '예상 비용' : '환산'}</th></tr></thead><tbody>
+      <div class="xn-wrap"><table class="xn-tbl ot-tbl"><thead><tr>${(() => { const th = (k, lab, cls = '') => `<th scope="col"${cls ? ` class="${cls}"` : ''}${so.k === k ? ` aria-sort="${so.asc ? 'ascending' : 'descending'}"` : ''}><button type="button" class="xn-sort" data-ssort="${k}">${lab}${so.k === k ? `<i aria-hidden="true">${so.asc ? '▲' : '▼'}</i>` : ''}</button></th>`;
+        return th('name', '이름', 'xn-name') + '<th scope="col">1.5배</th>' + A.months.map(m => th('m' + m, `<b>${m}월</b>`)).join('') + th('plus', '합계', 'xn-side') + th('avg', '월평균') + th('days', '일수') + th('minus', '차감'); })()}<th scope="col">${wage ? '예상 비용' : '환산'}</th></tr></thead><tbody>
       ${ppl.map(p => { const on = p15.has(p.name), mcount = Object.keys(p.m).filter(k => p.m[k] > 0).length; return `<tr><th scope="row"><span>${esc(p.name)}${gone(p.name) ? '<em class="xn-out">(퇴)</em>' : ''}</span></th><td><label class="ot-chk"><input type="checkbox" data-p15="${esc(p.name)}"${on ? ' checked' : ''} aria-label="${esc(p.name)} 1.5배 급여 대상"></label></td>
         ${A.months.map(m => { const v = p.m[m] || 0; return `<td class="ot-heat${v < 0 ? ' neg' : ''}" style="--a:${v > 0 ? (0.08 + 0.6 * v / maxC).toFixed(2) : 0}" title="${m}월 ${hm(v)}">${v ? (Math.abs(v) >= 60 ? (v / 60).toFixed(1).replace(/\.0$/, '') + 'h' : v + '분') : ''}</td>`; }).join('')}
         <td class="xn-side ot-sum">${hm(p.plus)}</td><td>${hm(mcount ? p.plus / mcount : 0)}</td><td>${p.days}</td><td class="${p.minus ? 'neg' : 'muted'}">${p.minus ? hm(p.minus) : '-'}</td><td>${on ? (wage ? won(p.plus / 60 * 1.5 * wage) : hm(p.plus * 1.5)) : `<span class="muted">대휴 ${(p.plus / 480).toFixed(1)}일</span>`}</td></tr>`; }).join('') || `<tr><td colspan="${A.months.length + 7}" class="muted">기록이 아직 없어요</td></tr>`}</tbody></table></div></section>`;
   }
   function wireStats(kind, host) {
     const s = S[kind], box = host.querySelector('.ot-stats'); if (!box) return;
+    box.querySelectorAll('[data-ssort]').forEach(b => b.onclick = () => { const k = b.dataset.ssort, o = s.ssort || { k: 'plus' }; s.ssort = { k, asc: o.k === k ? !o.asc : k === 'name' || k === 'minus' }; paint(kind); host.querySelector(`[data-ssort="${k}"]`)?.focus(); });
     const w = box.querySelector('.ot-wage input'); w.onchange = () => { try { localStorage.otWage = w.value.trim(); } catch {} paint(kind); };
     box.querySelectorAll('[data-p15]').forEach(c => c.onchange = async () => {
       const set = new Set(s.d.pay15 || []); c.checked ? set.add(c.dataset.p15) : set.delete(c.dataset.p15); const was = s.d.pay15; s.d.pay15 = [...set]; paint(kind);
