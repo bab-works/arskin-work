@@ -12,7 +12,8 @@
 .ck-wds span{text-align:center;font-size:12px;font-weight:600;color:#3c3c43}.ck-wds .sun{color:var(--ck-red)}.ck-wds .sat{color:var(--ck-blue)}
 .ck-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-height:104px;border-bottom:1px solid var(--ck-line);row-gap:2px;padding-bottom:4px}
 .ck-week:last-child{border-bottom:none}
-.ck-day{all:unset;box-sizing:border-box;display:block;border-left:1px solid #f0f0f3;cursor:pointer;min-width:0;transition:background var(--dur-fast) var(--ease)}
+/* 날짜 칸은 bind() 뒤 <button> 이 된다: block 버튼은 내용을 세로 가운데로 보내 날짜가 일정과 겹치므로 flex 로 위에 붙인다 */
+.ck-day{all:unset;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;border-left:1px solid #f0f0f3;cursor:pointer;min-width:0;transition:background var(--dur-fast) var(--ease)}
 .ck-day:first-child{border-left:none}
 .ck-day.sun,.ck-day.sat{background:#fafafc}
 .ck-day:hover{background:#f5f5f8}
