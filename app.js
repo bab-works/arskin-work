@@ -2521,7 +2521,7 @@
   }
   // 아르스킨 캘린더: 병원 전 직원 연월차만 (마케팅 공용 캘린더 월간 보기와 같은 모양)
   // 원내 공지: 모두 보고, 작성은 관리자 6명(서버 NOTICE_WRITERS)
-  async function loadNotices() { try { const j = await api.post({ action: 'notice', op: 'list' }); state.notices = j; } catch {} paintNotices(); }
+  async function loadNotices() { try { const j = await api.post({ action: 'notice', op: 'list' }); state.notices = j; } catch {} paintNotices(); gsItems.repaint?.(); }
   async function noticeEdit(body) { try { state.notices = await api.post({ action: 'notice', ...body }); } catch (e) { toast(e.message); } paintNotices(); }
   // 공지 본문: 줄바꿈, ![설명](assets/… 또는 https://…) 이미지, | 칸 | 칸 | 표
   function ntBody(src) {
@@ -2553,7 +2553,7 @@
   async function loadPrice(lang) {
     const P = state.price = state.price || { tr: {} }, need = !P.d || ((lang === 'en' || lang === 'ja') && !P.tr[lang]);
     if (need) { P.err = ''; paintPrice(); try { const j = await api.post({ action: 'price', lang: lang || '' }); P.d = j; if (j.tr) P.tr[lang] = j.tr; } catch (e) { P.err = e.message; } }
-    paintPrice();
+    paintPrice(); gsItems.repaint?.();
   }
   function paintPrice() {
     const host = document.querySelector('#noticeHub .nt-price'); if (!host) return;
@@ -2652,6 +2652,60 @@
       if (f && to && to < f) return toast('끝 날짜가 시작보다 빨라요'); noticeEdit({ op: 'period', id, from: f, to: to || f }); };
     paintNoticeCal(n.notices); paintNoticeEv(n.notices);
   }
+  // 전체 검색(Ctrl+F): 이미 받아 둔 데이터만 바로 찾음(서버를 기다리지 않음). 결과를 누르면 그 화면으로 가서 주황 물결 밑줄. 창이 떠 있을 때 Ctrl+F 한 번 더 = 브라우저 기본 찾기
+  function gsItems() {
+    const out = [], add = (k, t, s, go, find) => { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t) out.push({ k, t, s: s || '', go, find: find || t, h: (t + ' ' + (s || '')).toLowerCase() }); };
+    document.querySelectorAll('.sidebar [data-view]').forEach(b => { if (b.offsetParent) add('메뉴', b.textContent, '', () => b.click(), '\u0000'); });
+    (state.rows || []).forEach(r => add('업무', r.text, `${disp(state.person)} · ${r.date} · ${r.section}`, () => { setView('daily'); if (state.sel !== r.date && state.dates?.includes(r.date)) { state.sel = r.date; render(); } return `[data-id="${CSS.escape(r.id)}"]`; }));
+    (state.shared || []).forEach(r => add('일정', r.text, `${r.date}${r.start ? ' ' + r.start : ''} · ${disp(r._who || '공용')}`, () => { setView('daily'); if (state.sharedAnchor !== r.date) { state.sharedAnchor = r.date; renderShared(); } }));
+    (state.dir?.tasks || []).forEach(t => add('원장님 숙제', t.text, t.due ? '마감 ' + t.due : '', () => setView('director')));
+    (state.notices?.notices || []).forEach(x => add(isEventN(x) ? '이벤트' : '공지', x.title, `${disp(x.by)} · ${String(x.at).slice(0, 10)}`, () => { state.ntTab = 'notice'; state.ntAll = true; setView('notice'); return `.nt-title[data-id="${CSS.escape(x.id)}"]`; }));
+    (state.price?.d?.cats || []).forEach(c => c.rows.forEach(r => r.note ? add('수가표', r.note, c.name, gsPrice) : add('수가표', [c.name, r.item, r.opt].filter(Boolean).join(' '), `할인가 ${r.sale[0]} · VAT ${r.sale[1]}`, gsPrice, r.opt || r.item)));
+    (window.TrialEvents?.list || []).forEach(e => add('체험단', e.name, `${e.date || ''} ${e.time || ''}`, () => setView('trial')));
+    return out;
+  }
+  function gsPrice() { state.ntTab = 'price'; state.npQ = ''; setView('notice'); }
+  function gsMark(target, txt) { // 찾을 때까지 잠깐 기다림(화면이 늦게 그려지거나 파일을 받는 중일 수 있음)
+    let n = 0; document.querySelectorAll('.gs-hit').forEach(x => x.classList.remove('gs-hit'));
+    const tick = () => {
+      let el = target ? document.querySelector(target) : null;
+      if (!el && txt !== '\u0000') { const q = txt.slice(0, 30), w = document.createTreeWalker(document.querySelector('main') || document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const p = w.currentNode.parentElement; if (w.currentNode.nodeValue.includes(q) && p.offsetParent && !p.closest('dialog')) { el = p; break; } } }
+      if (!el) return ++n < 25 && setTimeout(tick, 120);
+      el.classList.add('gs-hit'); el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      const off = () => { el.classList.remove('gs-hit'); removeEventListener('pointerdown', off, true); }; setTimeout(() => addEventListener('pointerdown', off, true), 300); setTimeout(off, 8000);
+    };
+    tick();
+  }
+  function globalSearch() {
+    if (!state.notices) loadNotices(); if (!state.price?.d) loadPrice(state.npLang); // 아직 안 받은 공지·수가표는 뒤에서 받아 결과에 더함
+    const d = el(`<dialog class="gs-dlg" aria-label="전체 검색"><div class="gs-box"><input type="search" class="gs-q" placeholder="업무·일정·공지·수가표·메뉴 검색" aria-label="전체 검색" autocomplete="off"><ul class="gs-list" role="listbox"></ul><p class="gs-foot">↑↓ 이동 · Enter 열기 · Esc 닫기 · Ctrl+F 한 번 더 = 이 페이지 찾기</p></div></dialog>`);
+    document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.onclick = e => { if (e.target === d) d.close(); };
+    const q = d.querySelector('.gs-q'), list = d.querySelector('.gs-list'); let items = gsItems(), hits = [], cur = 0;
+    const hl = t => { let h = esc(t); (q.value.trim().split(/\s+/).filter(Boolean)).forEach(w => { const i = h.toLowerCase().indexOf(esc(w).toLowerCase()); if (i >= 0) h = h.slice(0, i) + '<mark>' + h.slice(i, i + esc(w).length) + '</mark>' + h.slice(i + esc(w).length); }); return h; };
+    const paint = () => {
+      const ws = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      hits = ws.length ? items.filter(x => ws.every(w => x.h.includes(w))).sort((a, b) => (b.t.toLowerCase().startsWith(ws[0]) - a.t.toLowerCase().startsWith(ws[0])) || a.t.length - b.t.length).slice(0, 60) : [];
+      cur = Math.min(cur, Math.max(0, hits.length - 1));
+      list.innerHTML = hits.map((x, i) => `<li role="option" data-i="${i}" aria-selected="${i === cur}"><em>${esc(x.k)}</em><b>${hl(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ''}</li>`).join('') || (ws.length ? '<li class="gs-none">찾는 항목이 없어요</li>' : '');
+      list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    };
+    const open = i => { const x = hits[i]; if (!x) return; d.close(); const t = x.go(); gsMark(typeof t === 'string' ? t : '', x.find); };
+    q.oninput = () => { cur = 0; paint(); };
+    q.onkeydown = e => {
+      if (e.isComposing) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % (hits.length || 1); paint(); }
+      else if (e.key === 'Enter') { e.preventDefault(); open(cur); }
+    };
+    list.onclick = e => { const li = e.target.closest('[data-i]'); if (li) open(+li.dataset.i); };
+    gsItems.repaint = () => { if (d.isConnected) { items = gsItems(); paint(); } };
+    q.focus();
+  }
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return;
+    if (document.querySelector('.gs-dlg')) { document.querySelector('.gs-dlg').close(); return; } // 두 번째 Ctrl+F 는 브라우저 기본 찾기
+    if (!accessCode() || state.revOnly) return; // 로그인 전·매출표 전용 계정은 브라우저 기본 찾기
+    e.preventDefault(); globalSearch();
+  }, true);
   // 아르스킨 전체: 오늘 한눈에 (공지 · 오늘 휴무 · 체험단 방문 · 팀별 바로가기). 볼 수 있는 것만
   // 퇴사 처리: 접속 코드 삭제 + 구글 로그인 차단 + 연월차 명단에서 빼기 (미스타전·원장님·차가영 실장·장혜린 팀장)
   async function offboardPanel() {
