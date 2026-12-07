@@ -1404,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.40'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.41'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2400,6 +2400,8 @@ function xsHealSums_(sh, v, f) {
   try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), 'overtime', sh.getName(), plan.map(function (x) { return sh.getRange(x[0] + 1, x[1] + 1).getA1Notation(); }).join(' ').slice(0, 200), '빠진 합계 수식 자동 채움', '', plan.length + '칸', '자동']); } catch (e) {}
   SpreadsheetApp.flush(); return plan.length;
 }
+// 칸에 넣는 수식: '=' 로 시작하고, 바깥 주소·다른 파일을 부르는 함수(IMPORT…·IMAGE 등)는 막음
+function xsFormulaOk_(v) { v = String(v || '').trim(); return /^=/.test(v) && v.length > 1 && !/(IMPORT\w*|IMAGE|WEBSERVICE|GOOGLEFINANCE|GOOGLETRANSLATE|DETECTLANGUAGE)\s*\(/i.test(v); }
 function xsStyleKey_(sh) { return 'xsst-' + sh.getParent().getId().slice(-12) + '-' + sh.getSheetId(); }
 function xsDefaultTab_(ss) {
   var y = todayKst_().slice(0, 4), names = ss.getSheets().map(function (s) { return s.getName(); });
@@ -2465,6 +2467,37 @@ function xsheet_(b, me, audit) {
     wsh.setColumnWidth(wc, ww); try { CacheService.getScriptCache().remove(xsStyleKey_(wsh)); } catch (e) {}
     return { ok: true };
   }
+  if (op === 'filldown' || op === 'merge') { // 엑셀 Ctrl+D·Ctrl+R(위/왼쪽 칸을 수식·서식째 복사), 셀 합치기·풀기
+    if (!acc.edit) throw new Error('이 표는 보기 권한만 있어 바꿀 수 없어요');
+    var xsh = ss.getSheetByName(String(b.tab || '')); if (!xsh) throw new Error('탭을 찾지 못했어요');
+    var r1 = +b.r1, c1 = +b.c1, r2 = +b.r2, c2 = +b.c2;
+    if (!(r1 >= 1 && c1 >= 1 && r2 >= r1 && c2 >= c1 && r2 <= xsh.getMaxRows() && c2 <= xsh.getMaxColumns() && (r2 - r1 + 1) * (c2 - c1 + 1) <= 2000)) throw new Error('칸 범위를 확인해 주세요');
+    var xl = LockService.getScriptLock(); xl.waitLock(25000); var what = '';
+    try {
+      var all = xsh.getRange(r1, c1, r2 - r1 + 1, c2 - c1 + 1), fo = all.getFormulas(), dv = all.getDisplayValues();
+      if (op === 'merge') {
+        if (b.on === false) { all.breakApart(); what = '합치기 풀기'; }
+        else {
+          var lost = dv.some(function (row, i) { return row.some(function (x, j) { return (i || j) && String(x).trim() !== ''; }); });
+          if (lost && !b.force) return { confirm: true, msg: '합치면 왼쪽 위 칸 값만 남고 나머지 칸 값은 지워져요' };
+          all.merge(); what = '셀 합치기';
+        }
+      } else {
+        var down = b.dir !== 'right', n = 0;
+        if (down ? r2 === r1 : c2 === c1) throw new Error(down ? '아래로 채우려면 두 줄 이상 골라 주세요' : '오른쪽으로 채우려면 두 칸 이상 골라 주세요');
+        for (var k = 0; k <= (down ? c2 - c1 : r2 - r1); k++) { // 줄(열)마다: 받을 칸에 합계 같은 수식이 있는데 원본이 수식이 아니면 건너뜀
+          var src = down ? xsh.getRange(r1, c1 + k) : xsh.getRange(r1 + k, c1), dst = down ? xsh.getRange(r1 + 1, c1 + k, r2 - r1, 1) : xsh.getRange(r1 + k, c1 + 1, 1, c2 - c1);
+          var srcF = !!(down ? fo[0][k] : fo[k][0]), dstF = down ? fo.slice(1).some(function (row) { return row[k]; }) : fo[k].slice(1).some(String);
+          if (dstF && !srcF) continue; src.copyTo(dst); n++;
+        }
+        what = (down ? '아래로 채우기(Ctrl+D)' : '오른쪽으로 채우기(Ctrl+R)') + (n ? '' : ' — 수식 칸이라 건너뜀');
+      }
+      SpreadsheetApp.flush();
+      try { CacheService.getScriptCache().remove(xsStyleKey_(xsh)); if (kind === 'offsheet') CacheService.getScriptCache().remove('offLeaves'); } catch (e) {}
+      try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, xsh.getName(), all.getA1Notation(), what, '', '', me]); } catch (e) {}
+    } finally { xl.releaseLock(); }
+    return { ok: true, what: what, grid: xsGrid_(xsh) };
+  }
   if (op === 'fill') { // 칸 색: 초록(빨리 출근 등)·빨강(지각 등)·지우기. 엑셀 기본 「좋음/나쁨」 색이라 내려받아도 같은 색
     if (!acc.edit) throw new Error('이 표는 보기 권한만 있어 색을 바꿀 수 없어요');
     var fsh = ss.getSheetByName(String(b.tab || '')); if (!fsh) throw new Error('탭을 찾지 못했어요');
@@ -2491,7 +2524,7 @@ function xsheet_(b, me, audit) {
     if (!acc.edit) throw new Error('이 표는 보기 권한만 있어 수정할 수 없어요. 관리자에게 편집 권한을 요청하세요');
     var sh = ss.getSheetByName(String(b.tab || '')); if (!sh) throw new Error('탭을 찾지 못했어요');
     var r = +b.r, c = +b.c; if (!(r >= 1 && c >= 1 && r <= sh.getMaxRows() && c <= sh.getMaxColumns() && r <= sh.getLastRow() + 50)) throw new Error('칸 위치를 확인해 주세요');
-    var healed = 0, v = String(b.v == null ? '' : b.v).replace(/[\r\n]+/g, ' ').slice(0, 100), lk = LockService.getScriptLock(); lk.waitLock(25000);
+    var healed = 0, isF = false, v = String(b.v == null ? '' : b.v).replace(/[\r\n]+/g, ' ').slice(0, 100), lk = LockService.getScriptLock(); lk.waitLock(25000);
     try {
       var cell = sh.getRange(r, c);
       if (cell.isPartOfMerge() && cell.getMergedRanges()[0].getCell(1, 1).getA1Notation() !== cell.getA1Notation()) throw new Error('합쳐진 칸은 첫 칸에만 넣을 수 있어요');
@@ -2499,7 +2532,8 @@ function xsheet_(b, me, audit) {
       var was = cell.getDisplayValue();
       if (b.was != null && String(b.was) !== was) return { conflict: true, was: was, msg: '다른 사람이 먼저 바꿨어요. 새 값을 확인해 주세요' };
       if (was !== v) {
-        cell.setValue(/^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v.trim()) : /^[=+\-@]|^\d+\s*[\/.\-]\s*\d+/.test(v) ? "'" + v : v);
+        if (xsFormulaOk_(v)) { cell.setFormula(v.trim()); isF = true; } // 엑셀처럼 =SUM(…) 입력. 바깥 주소를 부르는 함수는 막음
+        else cell.setValue(/^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v.trim()) : /^[=+\-@]|^\d+\s*[\/.\-]\s*\d+/.test(v) ? "'" + v : v);
         SpreadsheetApp.flush();
         if (kind === 'offsheet') try { CacheService.getScriptCache().remove('offLeaves'); } catch (e) {}
         if (c <= 3) try { var hr = sh.getRange(1, 1, Math.min(sh.getLastRow(), 800), Math.min(sh.getLastColumn(), 80)); if ((healed = xsHealSums_(sh, hr.getDisplayValues(), hr.getFormulas()))) CacheService.getScriptCache().remove(xsStyleKey_(sh)); } catch (e) {} // 새 이름 줄 → 합계 수식
@@ -2507,7 +2541,7 @@ function xsheet_(b, me, audit) {
       }
     } finally { lk.releaseLock(); }
     var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80);
-    return { ok: true, healed: healed, v: sh.getRange(1, 1, lr, lc).getDisplayValues() }; // 값만(합계 수식 다시 계산된 값 포함). 색·합친 칸·너비는 그대로라 다시 읽지 않음
+    return { ok: true, healed: healed, f: isF, v: sh.getRange(1, 1, lr, lc).getDisplayValues() }; // 값만(합계 수식 다시 계산된 값 포함). 색·합친 칸·너비는 그대로라 다시 읽지 않음
   }
   throw new Error('알 수 없는 요청');
 }

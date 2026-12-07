@@ -177,3 +177,13 @@ test('오버타임 합계: 같은 달 다른 줄엔 수식이 있는데 빈 합�
   const f2 = v.map(r => r.map(() => '')); // 수식 없는 블록(예전 양식)은 건드리지 않음
   assert.equal(ctx.xsSumPlan_(v, f2).length, 0);
 });
+
+test('오프표·오버타임 수식 입력: = 수식은 받고, 바깥 주소 부르는 함수는 막음', () => {
+  const { ctx } = load();
+  assert.equal(ctx.xsFormulaOk_('=SUM(C3:AG3)'), true);
+  assert.equal(ctx.xsFormulaOk_(' =C3*1.5'), true);
+  assert.equal(ctx.xsFormulaOk_('='), false);
+  assert.equal(ctx.xsFormulaOk_('합계'), false);
+  assert.equal(ctx.xsFormulaOk_('=IMPORTXML("https://x","//a")'), false);
+  assert.equal(ctx.xsFormulaOk_('=image("https://x")'), false);
+});
