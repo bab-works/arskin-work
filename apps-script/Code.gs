@@ -1404,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-05.33'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.34'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2339,10 +2339,12 @@ function xsAccess_(kind, me, audit) {
 function xsPay15_() {
   var v = PropertiesService.getScriptProperties().getProperty('XS_PAY15'); if (v) return JSON.parse(v);
   var id = xsId_('offsheet'), out = []; if (!id) return out;
+  var cache = CacheService.getScriptCache(), hit = cache.get('xsPay15'); if (hit) return JSON.parse(hit);
   var ss = SpreadsheetApp.openById(id), y = todayKst_().slice(0, 4), tabs = ss.getSheets().filter(function (sh) { return /연차/.test(sh.getName()); }).sort(function (a, b) { return (b.getName().indexOf(y) >= 0) - (a.getName().indexOf(y) >= 0); });
   if (!tabs.length) return out;
   var sh = tabs[0], vals = sh.getRange(1, 1, Math.min(sh.getLastRow(), 200), Math.min(sh.getLastColumn(), 60)).getDisplayValues();
   vals.forEach(function (row) { if (!row.some(function (x) { return /1\.5\s*배/.test(x); })) return; var n = row.map(function (x) { return String(x).trim(); }).filter(function (x) { return /^[가-힣]{2,4}$/.test(x) && !/이름|연차|대휴|이월|급여/.test(x); })[0]; if (n && out.indexOf(n) < 0) out.push(n); });
+  cache.put('xsPay15', JSON.stringify(out), 21600);
   return out;
 }
 function xsId_(kind) { return PropertiesService.getScriptProperties().getProperty(XSHEETS[kind].prop) || ''; }
@@ -2351,20 +2353,30 @@ function xsLogSheet_() {
   if (!sh) { sh = ss.insertSheet('xsLog'); sh.getRange('A:H').setNumberFormat('@'); sh.appendRow(['시각', '표', '탭', '셀', '위치', '이전', '이후', '처리자']); sh.setFrozenRows(1); }
   return sh;
 }
+// 색·굵기·정렬·합친 칸·너비·수식 위치는 잘 안 바뀌어서 30분 캐시(읽기가 느린 부분). 값·메모는 매번 새로
 function xsGrid_(sh) {
-  var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80), out = { name: sh.getName(), rows: lr, cols: lc, v: [], f: [], s: {}, m: [], w: [] };
+  var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80), out = { name: sh.getName(), rows: lr, cols: lc, v: [], f: [], s: {}, m: [], w: [], n: {} };
   if (lr < 1 || lc < 1) return out;
-  var rg = sh.getRange(1, 1, lr, lc), v = rg.getDisplayValues(), fo = rg.getFormulas(), bg = rg.getBackgrounds(), fc = rg.getFontColors(), fw = rg.getFontWeights(), ha = rg.getHorizontalAlignments();
-  out.v = v;
-  for (var r = 0; r < lr; r++) for (var c = 0; c < lc; c++) {
-    if (fo[r][c]) out.f.push(r + ',' + c);
-    var b = String(bg[r][c] || '').toLowerCase(), col = String(fc[r][c] || '').toLowerCase(), bold = fw[r][c] === 'bold', al = String(ha[r][c] || '').replace('general-', '').replace('general', '');
-    if ((b && b !== '#ffffff') || (col && col !== '#000000') || bold || al) out.s[r + ',' + c] = [b === '#ffffff' ? '' : b, col === '#000000' ? '' : col, bold ? 1 : 0, al];
+  var rg = sh.getRange(1, 1, lr, lc), ck = xsStyleKey_(sh), cache = CacheService.getScriptCache(), st = null;
+  out.v = rg.getDisplayValues();
+  rg.getNotes().forEach(function (row, r) { row.forEach(function (x, c) { if (x) out.n[r + ',' + c] = x; }); });
+  try { st = JSON.parse(cache.get(ck) || 'null'); } catch (e) {}
+  if (!st || st.rows !== lr || st.cols !== lc) {
+    st = { rows: lr, cols: lc, f: [], s: {}, m: [], w: [] };
+    var fo = rg.getFormulas(), bg = rg.getBackgrounds(), fc = rg.getFontColors(), fw = rg.getFontWeights(), ha = rg.getHorizontalAlignments();
+    for (var r = 0; r < lr; r++) for (var c = 0; c < lc; c++) {
+      if (fo[r][c]) st.f.push(r + ',' + c);
+      var b = String(bg[r][c] || '').toLowerCase(), col = String(fc[r][c] || '').toLowerCase(), bold = fw[r][c] === 'bold', al = String(ha[r][c] || '').replace('general-', '').replace('general', '');
+      if ((b && b !== '#ffffff') || (col && col !== '#000000') || bold || al) st.s[r + ',' + c] = [b === '#ffffff' ? '' : b, col === '#000000' ? '' : col, bold ? 1 : 0, al];
+    }
+    rg.getMergedRanges().forEach(function (m) { st.m.push([m.getRow() - 1, m.getColumn() - 1, m.getNumRows(), m.getNumColumns()]); });
+    for (var i = 1; i <= lc; i++) st.w.push(sh.getColumnWidth(i));
+    try { cache.put(ck, JSON.stringify(st), 1800); } catch (e) {} // 100KB 넘으면 캐시 없이
   }
-  rg.getMergedRanges().forEach(function (m) { out.m.push([m.getRow() - 1, m.getColumn() - 1, m.getNumRows(), m.getNumColumns()]); });
-  for (var i = 1; i <= lc; i++) out.w.push(sh.getColumnWidth(i));
+  out.f = st.f; out.s = st.s; out.m = st.m; out.w = st.w;
   return out;
 }
+function xsStyleKey_(sh) { return 'xsst-' + sh.getParent().getId().slice(-12) + '-' + sh.getSheetId(); }
 function xsDefaultTab_(ss) {
   var y = todayKst_().slice(0, 4), names = ss.getSheets().map(function (s) { return s.getName(); });
   return names.indexOf(y) >= 0 ? y : names[0];
@@ -2398,7 +2410,9 @@ function xsheet_(b, me, audit) {
   var ss = SpreadsheetApp.openById(id);
   if (op === 'load') {
     var tab = ss.getSheetByName(String(b.tab || '')) ? String(b.tab) : xsDefaultTab_(ss);
-    base.tabs = ss.getSheets().map(function (s) { return s.getName(); }); base.grid = xsGrid_(ss.getSheetByName(tab));
+    base.tabs = ss.getSheets().map(function (s) { return s.getName(); }); var tsh = ss.getSheetByName(tab);
+    if (b.fresh) try { CacheService.getScriptCache().remove(xsStyleKey_(tsh)); } catch (e) {}
+    base.grid = xsGrid_(tsh);
     if (acc.mgr) base.url = ss.getUrl();
     if (acc.mgr && kind === 'overtime') try { base.pay15 = xsPay15_(); } catch (e) { base.pay15 = []; }
     return base;
@@ -2419,6 +2433,17 @@ function xsheet_(b, me, audit) {
     var lsh = xsLogSheet_(), last = lsh.getLastRow(); if (last < 2) return { log: [] };
     var from = Math.max(2, last - 999);
     return { log: lsh.getRange(from, 1, last - from + 1, 8).getDisplayValues().filter(function (r) { return r[1] === kind; }).map(function (r) { return { at: r[0], tab: r[2], a1: r[3], label: r[4], was: r[5], v: r[6], by: r[7] }; }).reverse().slice(0, 300) };
+  }
+  if (op === 'note') { // 칸 메모(엑셀 '메모'). 구글 시트 메모로 저장돼 엑셀로 내려받아도 남음
+    if (!acc.edit) throw new Error('이 표는 보기 권한만 있어 메모를 넣을 수 없어요');
+    var nsh = ss.getSheetByName(String(b.tab || '')); if (!nsh) throw new Error('탭을 찾지 못했어요');
+    var nr = +b.r, nc = +b.c; if (!(nr >= 1 && nc >= 1 && nr <= nsh.getMaxRows() && nc <= nsh.getMaxColumns())) throw new Error('칸 위치를 확인해 주세요');
+    var note = String(b.note == null ? '' : b.note).slice(0, 1000), ncell = nsh.getRange(nr, nc), nwas = ncell.getNote();
+    if (nwas !== note) {
+      ncell.setNote(note);
+      try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, nsh.getName(), ncell.getA1Notation(), ('메모 ' + String(b.label || '')).slice(0, 80), nwas, note || '', me]); } catch (e) {}
+    }
+    return { ok: true, note: note };
   }
   if (op === 'set') {
     if (!acc.edit) throw new Error('이 표는 보기 권한만 있어 수정할 수 없어요. 관리자에게 편집 권한을 요청하세요');
