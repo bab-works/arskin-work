@@ -13,12 +13,14 @@
 
   async function load(kind, tab, fresh) {
     const s = S[kind]; if (s.busy) return; s.busy = true; if (tab) s.tab = tab; if (s.d) { s.loading = true; paint(kind); }
+    const part = !fresh && !s.raw && !s.grid[s.tab]; // 처음엔 이번 달 블록만 받아 먼저 보여 주고, 전체는 뒤에서
     try {
-      const j = await call({ kind, op: 'load', tab: s.tab || '', fresh: !!fresh }); s.d = j; s.err = ''; s.at = Date.now();
+      const j = await call({ kind, op: 'load', tab: s.tab || '', fresh: !!fresh, part: part ? 'month' : '' }); s.d = j; s.err = ''; s.at = Date.now();
       if (j.grid) { s.grid[j.grid.name] = j.grid; s.tab = j.grid.name; }
       if (!fresh) s.jump = true;
     } catch (e) { s.err = e.message; if (s.d) (window.toast.err || toast)(e.message); }
     s.busy = false; s.loading = false; s.anim = true; paint(kind);
+    const g0 = s.grid[s.tab]; if (g0?.part) call({ kind, op: 'load', tab: g0.name }).then(j => { if (!j.grid || s.grid[g0.name] !== g0) return; s.grid[g0.name] = j.grid; applySaved(s, g0.name, { v: j.grid.v }); if (s.tab === g0.name) paint(kind); }).catch(() => {});
   }
 
   function paint(kind) {
@@ -33,11 +35,11 @@
     host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">히스토리</button>' : ''}${d.mgr ? '<button type="button" class="tc-refresh xs-dl"><i class="xs-spin" aria-hidden="true"></i><span>엑셀 내려받기</span></button>' : ''}<details class="xs-more"><summary class="tc-refresh" aria-label="더 보기">⋯</summary><div class="xs-menu"><button type="button" class="xs-reload">${s.loading ? '불러오는 중…' : '새로고침'}</button>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}${d.up ? '<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label>' : ''}</div></details></span></header>
       ${s.logOpen ? `<section class="lv-panel lv-log xs-log"><h2>히스토리 <small>누가 언제 입력·수정했는지 · 최근 300건 · 관리자만</small></h2><div class="xs-log-body">${logHtml(s.log)}</div></section>` : ''}
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
-        ${d.canEdit && (s.raw || !nice) ? '<span class="xs-fills" role="group" aria-label="칸 색"><button type="button" data-fill="g" class="xs-fill g">초록</button><button type="button" data-fill="r" class="xs-fill r">빨강</button><button type="button" data-fill="" class="xs-fill">색 지우기</button><button type="button" data-merge="1" class="xs-fill">셀 합치기</button><button type="button" data-merge="0" class="xs-fill">합치기 풀기</button></span>' : ''}<button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
+        <span class="xs-sv muted" aria-live="polite"></span>${d.canEdit ? `<span class="xs-fills" role="group" aria-label="칸 색"><button type="button" data-fill="r" class="xs-fill r">빨강</button><button type="button" data-fill="g" class="xs-fill g">초록</button><button type="button" data-fill="" class="xs-fill">색 없음</button>${s.raw || !nice ? '<button type="button" data-merge="1" class="xs-fill">셀 합치기</button><button type="button" data-merge="0" class="xs-fill">합치기 풀기</button>' : ''}</span>` : ''}<button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
         ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
         <p class="muted xs-note">${d.canEdit && kind === 'overtime' ? '<b>입력</b>: 칸을 누르면 바로 입력 · 분(예: 30) 또는 퇴근 시각 4자리(2130 → 21:30, 기준 퇴근과의 차이를 분으로 계산) · <b>더블클릭</b> = 출근 시각(늦으면 지각 빨강, 일찍이면 초록, 비고 칸에 자동 기록) · ' + (nice ? '오른쪽 클릭 = 색 · ' : '오른쪽 클릭 = 메모 · ') + '기준: 마케팅팀 09:00~19:00(토요일 미출근), 그 외 10:15~20:30, 토요일 16:30 퇴근. ' : ''}${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · =SUM(C3:E3) 같은 수식 · Ctrl+D 아래로·Ctrl+R 오른쪽으로 채우기 · 셀 합치기 버튼 · F2 고치기 · 방향키·Tab·Enter 이동 · Shift+방향키·끌기로 여러 칸 · Ctrl+C/V 복사·붙여넣기 · Delete 지우기 · ' + (kind === 'overtime' ? '오른쪽 클릭' : '더블클릭') + ' 메모 · 머리글 끝을 끌어 칸 너비. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
     s.anim = false; host.querySelector('.xs-panel')?.classList.toggle('is-loading', !!s.loading);
-    wire(kind, host); wireNice(kind, host); wireStats(kind, host);
+    wire(kind, host); wireNice(kind, host); wireStats(kind, host); sv(kind);
     if (nice) { const mc = host.querySelector('.xn-months'), on = mc?.querySelector('[aria-selected=true]'); if (on) mc.scrollLeft = on.offsetLeft - mc.clientWidth / 2 + on.offsetWidth / 2;
       const w = host.querySelector('.xn-wrap'), td = w?.querySelector('thead th.tdy'); if (td && w.scrollWidth > w.clientWidth) w.scrollLeft = Math.max(0, td.offsetLeft - 120); }
     const rb = host.querySelector('.xn-raw'); if (rb) rb.onclick = () => { s.raw = !s.raw; s.jump = true; paint(kind); };
@@ -154,12 +156,25 @@
   const patchV = (g, r, c, val) => { const v = g.v.map(x => x.slice()); if (v[r]) v[r][c] = val; return v; };
   // 칸 색 채우기(초록·빨강·지우기): 원본 시트에 저장하고 화면 색은 바로 바꿈
   const FILL = { g: ['#c6efce', '#006100'], r: ['#ffc7ce', '#9c0006'], '': ['', ''] };
+  // 백그라운드 저장: 화면은 바로 바뀌고, 서버 저장은 순서대로 뒤에서. 머리줄에 「저장 중 n」 표시
+  function later(kind, job) {
+    const s = S[kind]; s.qn = (s.qn || 0) + 1; sv(kind);
+    s.q = (s.q || Promise.resolve()).then(job).catch(er => (window.toast.err || toast)(er.message)).finally(() => { s.qn--; sv(kind); if (!s.qn && s.logOpen) { s.log = null; call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {}); } });
+    return s.q;
+  }
+  const sv = kind => { const el = document.getElementById(KINDS[kind].host)?.querySelector('.xs-sv'); if (el) el.textContent = S[kind].qn ? `저장 중 ${S[kind].qn}` : S[kind].qd ? '저장됨' : ''; if (S[kind].qn) S[kind].qd = 1; };
+  // 칸 값 바로 바꾸고 서버 저장은 뒤에서(같은 칸 대기 값은 서버 응답이 덮지 않게 s.pend)
+  function putLater(kind, g, r, c, v, label) {
+    const s = S[kind], tab = s.tab, k = r + ',' + c, was = g.v[r][c]; s.pend = s.pend || {}; s.pend[k] = v; g.v[r][c] = v; delete g._b; delete g._dm; delete g._lm;
+    return later(kind, async () => { try { const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was, label }); if (s.pend[k] === v) delete s.pend[k];
+        if (j.conflict) { toast(j.msg); applySaved(s, tab, { v: patchV(s.grid[tab], r, c, j.was) }); paint(kind); } else { applySaved(s, tab, j); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); } }
+      catch (er) { if (s.pend[k] === v) delete s.pend[k]; g.v[r][c] = was; delete g._b; paint(kind); throw er; } });
+  }
   async function fill(kind, g, cells, color, label, quiet) {
     const s = S[kind], tab = s.tab, was = cells.map(([r, c]) => g.s[r + ',' + c]), [bg, fc] = FILL[color];
     const put = st => cells.forEach(([r, c], i) => { const k = r + ',' + c, o = st ? st[i] : g.s[k] || ['', '', 0, ''], n = st ? o : [bg, fc, o[2] || 0, o[3] || '']; if (n && (n[0] || n[1] || n[2] || n[3])) g.s[k] = n; else delete g.s[k]; });
     put(); if (!quiet) paint(kind);
-    try { await call({ kind, op: 'fill', tab, cells: cells.map(([r, c]) => [r + 1, c + 1]), color, label }); if (!quiet) toast(`${cells.length}칸 ${color ? (color === 'g' ? '초록' : '빨강') + '으로 칠했어요' : '색을 지웠어요'}`); }
-    catch (er) { put(was); paint(kind); toast(er.message); }
+    return later(kind, async () => { try { await call({ kind, op: 'fill', tab, cells: cells.map(([r, c]) => [r + 1, c + 1]), color, label }); } catch (er) { put(was); paint(kind); throw er; } });
   }
   // 칸 범위 작업(Ctrl+D·Ctrl+R·셀 합치기): 서버가 원본 시트에서 하고 표 전체(수식·합친 칸 포함)를 돌려줌
   async function rangeOp(kind, bx, body) {
@@ -307,10 +322,28 @@
     const w = otWhere(g, r, c); if (!w) return null; const t = parseT(raw, mode === 'arrive'); if (t == null) return mode === 'arrive' ? { err: '출근 시각을 1030 이나 10:30 처럼 넣어 주세요' } : null;
     const st = otStd(w.p.name, w.wd); if (!st) return { err: '토요일은 마케팅팀 기준 시간이 없어요. 분으로 직접 넣어 주세요' };
     const k = r + ',' + c, note = (g.n || {})[k] || '', cur = +String(g.v[r][c] ?? '').replace(/,/g, '') || 0;
-    const a0 = noteT(note, '출근'), l0 = noteT(note, '퇴근'), aDiff = a => a == null ? 0 : st.s - a;
+    const a0 = noteT(note, '출근'), l0 = noteT(note, '퇴근'), aDiff = a => a == null ? 0 : st.s - a, why0 = (String(note).match(/사유\s+(.+)$/) || [])[1] || '';
     let a = a0, l = l0; if (mode === 'arrive') a = t; else l = t < st.s ? t + 1440 : t;
-    const base = l != null ? l - st.e : cur - aDiff(a0), v = base + aDiff(a);
-    return { v: String(v), note: [a != null ? '출근 ' + hhmm(a) : '', l != null ? '퇴근 ' + hhmm(l) : ''].filter(Boolean).join(' · '), w, st, a, late: mode === 'arrive' ? (t > st.s ? t - st.s : t < st.s ? -(st.s - t) : 0) : null };
+    return otPlanV({ w, st, a, l, why: mode === 'arrive' ? why0 : '', cur, a0, mode });
+  }
+  // 일찍 퇴근 사유: 병가 = 차감 없음, OT소진·기타 = 일찍 간 분만큼 빼기
+  function otPlanV(x) {
+    const { st, a, l, why } = x, aDiff = q => q == null ? 0 : st.s - q, base = l != null ? (l < st.e && why === '병가' ? 0 : l - st.e) : x.cur - aDiff(x.a0), late = a != null ? a - st.s : 0;
+    const rem = [a != null && late ? `${hhmm(a)} 출근 (${late > 0 ? '지각 ' + late + '분' : -late + '분 일찍'})` : '', l != null && l < st.e && why ? `${hhmm(l)} 퇴근 (${why})` : ''].filter(Boolean).join(', ');
+    return { ...x, v: String(base + aDiff(a)), early: l != null && l < st.e, late, rem, note: [a != null ? '출근 ' + hhmm(a) : '', l != null ? '퇴근 ' + hhmm(l) : '', l != null && l < st.e && why ? '사유 ' + why : ''].filter(Boolean).join(' · ') };
+  }
+  // 일찍 퇴근 팝업: OT소진 / 병가 / 기타(직접 입력) → 고른 값(취소면 null)
+  function whyPop(anchor, pl) {
+    return new Promise(done => {
+      document.querySelector('.xn-pop')?.remove(); const pop = document.createElement('form'); pop.className = 'xn-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '일찍 퇴근 사유');
+      pop.innerHTML = `<b>${pl.w.b.mo}/${pl.w.day} ${esc(pl.w.p.name)} · ${hhmm(pl.l)} 퇴근 (기준 ${hhmm(pl.st.e)}보다 ${pl.st.e - pl.l}분 일찍)</b><div class="xn-opts"><button type="button" class="xs-fill" data-w="OT소진">OT소진</button><button type="button" class="xs-fill" data-w="병가">병가</button></div><label><input name="t" maxlength="30" placeholder="기타: 직접 입력" aria-label="기타 사유"></label><small class="muted">OT소진·기타 = ${pl.st.e - pl.l}분 차감 · 병가 = 차감 없음. 비고 칸에 적어요</small><div class="xn-acts"><span></span><button type="button" data-x>취소</button><button class="primary">기타로 저장</button></div>`;
+      document.body.append(pop); const rc = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+      pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, rc.left + rc.width / 2 - pw / 2)) + 'px'; pop.style.top = (rc.bottom + ph + 8 > innerHeight ? Math.max(8, rc.top - ph - 6) : rc.bottom + 6) + 'px';
+      const end = v => { pop.remove(); document.removeEventListener('mousedown', out, true); done(v); }, out = e => { if (!pop.contains(e.target)) end(null); }; setTimeout(() => document.addEventListener('mousedown', out, true));
+      pop.querySelector('[data-w]').focus(); pop.querySelectorAll('[data-w]').forEach(b => b.onclick = () => end(b.dataset.w));
+      pop.onsubmit = e => { e.preventDefault(); const t = pop.querySelector('input').value.trim(); if (!t) return pop.querySelector('input').focus(); end(t); };
+      pop.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); end(null); } }; pop.querySelector('[data-x]').onclick = () => end(null);
+    });
   }
   // 비고(합계 오른쪽 칸): 기존 양식 「*혜린 8/17 …」. 같은 날 줄이 있으면 바꿈
   function otRemark(g, w, text) {
@@ -318,21 +351,17 @@
     const was = String(g.v[w.p.r][col] ?? '').trim(), parts = was ? was.split(/\s*\/\s*(?=\*)/).filter(x => !x.startsWith(tag)) : [];
     return { r: w.p.r, c: col, v: [...parts, text ? tag + text : ''].filter(Boolean).join(' / '), was };
   }
-  async function otCommit(kind, g, r, c, raw, mode) {
-    const s = S[kind], tab = s.tab, pl = otPlan(g, r, c, raw, mode);
+  // 화면은 바로 바꾸고(합계·색·비고 포함) 서버 저장은 백그라운드. 일찍 퇴근이면 사유를 먼저 물음
+  async function otCommit(kind, g, r, c, raw, mode, anchor) {
+    const s = S[kind], tab = s.tab; let pl = otPlan(g, r, c, raw, mode);
     if (pl?.err) { toast(pl.err); return false; }
+    if (pl && mode === 'leave' && pl.early) { const why = await whyPop(anchor || document.getElementById(KINDS[kind].host)?.querySelector(`td[data-r="${r}"][data-c="${c}"]`) || document.body, pl); if (why == null) { paint(kind); return false; } pl = otPlanV({ ...pl, why }); }
     const v = pl ? pl.v : raw; if (!pl && v && !isFinite(+v)) { toast('오버타임은 숫자(분)나 퇴근 시각(2130)으로 넣어 주세요'); return false; }
-    const lb = pl?.w ? `${pl.w.b.mo}/${pl.w.day} ${pl.w.p.name}` : (w => w ? `${w.b.mo}/${w.day} ${w.p.name}` : cellLabel(g, r, c))(otWhere(g, r, c)), bz = window.toast.busy ? window.toast.busy('저장하는 중…') : null;
-    try {
-      const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was: g.v[r][c], label: lb }); if (j.conflict) throw new Error(j.msg); applySaved(s, tab, j);
-      if (pl) { await call({ kind, op: 'note', tab, r: r + 1, c: c + 1, note: pl.note, label: lb }); g.n = g.n || {}; g.n[r + ',' + c] = pl.note; }
-      if (pl && mode === 'arrive') {
-        const late = pl.late, rm = otRemark(s.grid[tab], pl.w, late ? `${hhmm(pl.a)} 출근 (${late > 0 ? '지각 ' + late + '분' : -late + '분 일찍'})` : '');
-        if (rm.v !== rm.was) { const j2 = await call({ kind, op: 'set', tab, r: rm.r + 1, c: rm.c + 1, v: rm.v, was: rm.was, label: '비고 ' + lb }); if (!j2.conflict) applySaved(s, tab, j2); }
-        await fill(kind, s.grid[tab], [[r, c]], late > 0 ? 'r' : late < 0 ? 'g' : '', lb, true);
-      }
-      bz ? bz.done(pl ? `${lb} ${mode === 'arrive' ? '출근 ' + hhmm(pl.a) : '퇴근 ' + hhmm(noteT(pl.note, '퇴근'))} → ${pl.v}분` : `${lb} 저장했어요`) : 0;
-    } catch (er) { bz ? bz.fail(er.message) : toast(er.message); }
+    const w = pl?.w || otWhere(g, r, c), lb = w ? `${w.b.mo}/${w.day} ${w.p.name}` : cellLabel(g, r, c), k = r + ',' + c;
+    if (v !== String(g.v[r][c] ?? '').trim()) { putLater(kind, g, r, c, v, lb); const b = w?.b, p = w?.p; if (b && b.sumC >= 0 && g.f.includes(r + ',' + b.sumC)) g.v[r][b.sumC] = String(b.dc.reduce((a, x) => a + (+String(g.v[r][x] ?? '').replace(/,/g, '') || 0), 0)); } // 합계도 바로(서버 값이 오면 그걸로)
+    if (pl) { g.n = g.n || {}; g.n[k] = pl.note; later(kind, () => call({ kind, op: 'note', tab, r: r + 1, c: c + 1, note: pl.note, label: lb }));
+      const rm = otRemark(g, pl.w, pl.rem); if (rm.v !== rm.was) putLater(kind, g, rm.r, rm.c, rm.v, '비고 ' + lb);
+      if (mode === 'arrive') fill(kind, g, [[r, c]], pl.late > 0 ? 'r' : pl.late < 0 ? 'g' : '', lb, true); }
     paint(kind); return true;
   }
   function arriveEdit(kind, td, g) {
@@ -343,7 +372,7 @@
     pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, rc.left + rc.width / 2 - pw / 2)) + 'px'; pop.style.top = (rc.bottom + ph + 8 > innerHeight ? Math.max(8, rc.top - ph - 6) : rc.bottom + 6) + 'px';
     const inp = pop.querySelector('input'); inp.focus(); inp.select();
     const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); }, out = e => { if (!pop.contains(e.target)) close(); }; setTimeout(() => document.addEventListener('mousedown', out, true));
-    pop.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); close(); if (v) otCommit(kind, g, r, c, v, 'arrive'); };
+    pop.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); close(); if (v) otCommit(kind, g, r, c, v, 'arrive', td).then(() => document.getElementById(KINDS[kind].host)?.querySelector(`td[data-r="${r}"][data-c="${c}"] button, td[data-r="${r}"][data-c="${c}"]`)?.focus({ preventScroll: true })); };
     pop.onkeydown = e => { if (e.key === 'Escape') close(); }; pop.querySelector('[data-x]').onclick = close;
   }
   // 간단히 보기 오버타임: 누르면 칸 안에 바로 입력 커서(엑셀처럼)
@@ -351,10 +380,11 @@
     if (td.querySelector('.xn-in')) return; const r = +td.dataset.r, c = +td.dataset.c, was = String(g.v[r][c] ?? '').trim();
     td.classList.add('xn-on'); td.innerHTML = `<input class="xn-in" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="${esc(cellLabel(g, r, c))} 오버타임(분) 또는 퇴근 시각">`; const inp = td.querySelector('input'); inp.value = init ?? was; inp.focus(); if (init == null) inp.select();
     let done = false; const finish = async (ok, mv) => { if (done) return; done = true; const v = inp.value.trim(), next = mv && niceNext(td, mv), nr = next?.dataset.r, nc = next?.dataset.c;
-      if (ok && v !== was) await otCommit(kind, g, r, c, v, 'leave'); else paint(kind);
+      if (ok && v !== was) await otCommit(kind, g, r, c, v, 'leave', td); else paint(kind);
       const host = document.getElementById(KINDS[kind].host), t = host?.querySelector(nr != null ? `td[data-r="${nr}"][data-c="${nc}"]` : `td[data-r="${r}"][data-c="${c}"]`); t?.querySelector('button')?.focus({ preventScroll: true }); };
     td._cancel = () => { done = true; };
-    inp.onkeydown = e => { if (e.isComposing) return; const k = e.key, mv = k === 'Enter' ? [e.shiftKey ? -1 : 1, 0] : k === 'Tab' ? [0, e.shiftKey ? -1 : 1] : k === 'ArrowUp' ? [-1, 0] : k === 'ArrowDown' ? [1, 0] : null;
+    inp.onkeydown = e => { if (e.isComposing) return; const k = e.key, at0 = inp.selectionEnd === 0, atE = inp.selectionStart === inp.value.length && inp.selectionEnd === inp.value.length;
+      const mv = k === 'Enter' ? [e.shiftKey ? -1 : 1, 0] : k === 'Tab' ? [0, e.shiftKey ? -1 : 1] : k === 'ArrowUp' ? [-1, 0] : k === 'ArrowDown' ? [1, 0] : k === 'ArrowLeft' && (init != null || at0) ? [0, -1] : k === 'ArrowRight' && (init != null || atE) ? [0, 1] : null;
       if (mv) { e.preventDefault(); finish(true, mv); } else if (k === 'Escape') { e.preventDefault(); finish(false); } };
     inp.onblur = () => setTimeout(() => finish(true), 0);
   }
@@ -385,7 +415,7 @@
     const bs = blocks(g); if (!bs.length) return '';
     const b = pickBlock(s, bs), t = todayK(), ot = kind === 'overtime';
     const days = b.dc.map((c, i) => { const d = `${b.y}-${String(b.mo).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`, wd = new Date(b.y, b.mo - 1, i + 1).getDay(), h = holOf(b.y, b.mo, i + 1); return { c, i: i + 1, wd, today: d === t, h, cls: h ? 'hol' : wd === 0 ? 'sun' : wd === 6 ? 'sat' : '' }; });
-    const head = `<div class="xn-months" role="tablist" aria-label="월">${bs.map(x => `<button type="button" role="tab" data-blk="${x.r}" aria-selected="${x.r === b.r}">${x.mo}월</button>`).join('')}</div>`;
+    const head = `<div class="xn-months" role="tablist" aria-label="월">${bs.map(x => `<button type="button" role="tab" data-blk="${x.r}" aria-selected="${x.r === b.r}">${x.mo}월</button>`).join('')}${g.part ? '<span class="muted xn-more">다른 달 불러오는 중…</span>' : ''}</div>`;
     let summary = '';
     if (ot) { const tot = b.people.reduce((a, p) => a + (+p.sum || 0), 0); summary = `<div class="xn-cards">${b.people.filter(p => +p.sum).sort((a, c) => (+c.sum) - (+a.sum)).map(p => `<div class="xn-card"><span>${esc(p.name)}${gone(p.name) ? '<em class="xn-out">(퇴)</em>' : ''}</span><b class="${+p.sum < 0 ? 'neg' : ''}">${mins(p.sum)}</b>${Math.abs(+p.sum) >= 60 ? `<small>${esc(p.sum)}분</small>` : ''}</div>`).join('') || '<p class="muted">이번 달 기록이 아직 없어요</p>'}</div><p class="xn-total muted">${b.mo}월 합계 <b>${mins(tot) || '0분'}</b> · 숫자는 분 단위예요</p>`; }
     const kinds = ['off', 'sub', 'half', 'leave'], KL = { off: 'OFF', sub: '대휴', half: 'Half', leave: '연차' };
@@ -401,7 +431,7 @@
       const cnt = {}; let cells = '';
       days.forEach(d => { const v = String(g.v[p.r][d.c] ?? '').trim(), k = v ? chipCls(v) : ''; if (k) cnt[k] = (cnt[k] || 0) + 1; const f = g.f.includes(p.r + ',' + d.c);
         const css = cellCss(g.s[p.r + ',' + d.c]);
-        cells += `<td class="${d.cls}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}${css ? ' xn-col' : ''}" data-r="${p.r}" data-c="${d.c}"${css ? ` style="${css}"` : ''}>${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v + (lm[p.r + ',' + d.c] ? ' · ' + lm[p.r + ',' + d.c] : ''))}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>${lm[p.r + ',' + d.c] ? `<small class="xn-from">${esc(lm[p.r + ',' + d.c].replace(/분$/, ''))}</small>` : ''}` : ''}</td>`; });
+        cells += `<td class="${d.cls}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}${css ? ' xn-col' : ''}${s.cur && s.cur[0] === p.r && s.cur[1] === d.c ? ' xn-cur' : ''}" data-r="${p.r}" data-c="${d.c}"${css ? ` style="${css}"` : ''}>${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v + (lm[p.r + ',' + d.c] ? ' · ' + lm[p.r + ',' + d.c] : ''))}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>${lm[p.r + ',' + d.c] ? `<small class="xn-from">${esc(lm[p.r + ',' + d.c].replace(/분$/, ''))}</small>` : ''}` : ''}</td>`; });
       const hn = (hw[p.r] || []).reduce((a, x) => a + x.n, 0), is15 = [...p15].some(n => sameName(n, p.name));
       const side = ot ? `<td class="xn-sum${+p.sum < 0 ? ' neg' : ''}">${p.sum && p.sum !== '0' ? esc(p.sum) : '<span class="muted">-</span>'}</td>` : `<td class="xn-cnt">${kinds.filter(k => cnt[k]).map(k => `<i class="${k}">${KL[k]} ${cnt[k]}</i>`).join('')}${hn ? `<i class="earn" title="공휴일 근무 ${hn}일 · ${is15 ? '대휴 대신 시급 1.5배' : '대휴 발생'}">${is15 ? '1.5배 ' + hn + '일' : '대휴 +' + hn}</i>` : ''}${!hn && !kinds.some(k => cnt[k]) ? '<span class="muted">-</span>' : ''}</td>`;
       return `<tr><th scope="row"><span>${esc(p.name)}${ot && gone(p.name) ? '<em class="xn-out">(퇴)</em>' : ''}</span>${p.memo ? `<small title="${esc(p.memo)}">${esc(p.memo)}</small>` : ''}</th>${cells}${side}</tr>`; }).join('');
@@ -429,19 +459,18 @@
     setTimeout(() => document.addEventListener('mousedown', out, true));
     let mv = null; const go = td => { const t = td && mv ? niceNext(td, mv) : td; t?.querySelector('button')?.focus(); };
     const save = async vals => { close(); const ch = fields.filter((f, i) => vals[i].trim() !== String(f.was).trim()); if (!ch.length) return go(anchor);
-      if (kind === 'overtime' && fields.length === 1) return otCommit(kind, g, fields[0].r, fields[0].c, vals[0].trim(), 'leave');
-      anchor.classList.add('xn-saving'); if (fields.length === 1 && anchor.classList.contains('xn-e')) { const v = vals[0].trim(); anchor.innerHTML = v ? kind === 'overtime' ? `<span class="xn-n">${esc(v)}</span>` : `<span class="xn-chip ${chipCls(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''; } const bz = window.toast.busy ? window.toast.busy('저장하는 중…') : null; let ok = 0, bad = '';
-      for (let i = 0; i < fields.length; i++) { const f = fields[i], v = vals[i].trim(); if (v === String(f.was).trim()) continue; if (f.num && v && !isFinite(+v)) { bad = '숫자로 넣어 주세요'; continue; }
-        try { const j = await call({ kind, op: 'set', tab: s.tab, r: f.r + 1, c: f.c + 1, v, was: f.was, label: f.title + (f.label ? ' ' + f.label : '') }); if (j.conflict) { bad = j.msg; applySaved(s, s.tab, { v: patchV(s.grid[s.tab], f.r, f.c, j.was) }); } else { applySaved(s, s.tab, j); ok++; } } catch (er) { bad = er.message; } }
-      if (ok && kind === 'offsheet') window.dispatchEvent(new Event('offchange'));
-      if (bad) bz ? bz.fail(bad) : toast(bad); else bz ? bz.done(`${fields[0].title} 저장했어요`) : toast('저장했어요');
-      if (s.logOpen) { s.log = null; call({ kind, op: 'log' }).then(j => { s.log = j.log; paint(kind); }).catch(() => {}); }
+      if (kind === 'overtime' && fields.length === 1) return otCommit(kind, g, fields[0].r, fields[0].c, vals[0].trim(), 'leave', anchor).then(() => go(document.getElementById(KINDS[kind].host)?.querySelector(`td[data-r="${fields[0].r}"][data-c="${fields[0].c}"]`)));
+      const bad = fields.some((f, i) => f.num && vals[i].trim() && !isFinite(+vals[i].trim())); if (bad) { toast('숫자로 넣어 주세요'); return go(anchor); }
+      fields.forEach((f, i) => { const v = vals[i].trim(); if (v !== String(f.was).trim()) putLater(kind, g, f.r, f.c, v, f.title + (f.label ? ' ' + f.label : '')); });
       const r0 = anchor.dataset.r ?? anchor.dataset.lr, c0 = anchor.dataset.c; paint(kind);
       const host = document.getElementById(KINDS[kind].host), cell = host?.querySelector(`td[data-c="${c0}"][data-r="${r0}"], td[data-c="${c0}"][data-lr="${r0}"]`);
-      go(cell); if (cell) { cell.classList.add(bad ? 'xn-shake' : 'xn-flash'); setTimeout(() => cell.classList.remove('xn-shake', 'xn-flash'), 1200); } };
+      go(cell); if (cell) { cell.classList.add('xn-flash'); setTimeout(() => cell.classList.remove('xn-flash'), 1200); } };
     pop.onsubmit = e => { e.preventDefault(); save(fields.map((_, i) => pop.querySelector(`[name=f${i}]`).value)); };
     pop.querySelector('[data-x]').onclick = close;
-    pop.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Escape') { close(); anchor.querySelector('button')?.focus(); } else if (e.target.tagName === 'INPUT' && (e.key === 'Tab' && !(fields.length > 1 && (e.target.name === 'f0') !== e.shiftKey) || e.key === 'Enter')) { e.preventDefault(); mv = e.key === 'Enter' ? [e.shiftKey ? -1 : 1, 0] : [0, e.shiftKey ? -1 : 1]; pop.requestSubmit(); } };
+    pop.onkeydown = e => { if (e.isComposing) return; const t = e.target, inp = t.tagName === 'INPUT', at0 = inp && t.selectionEnd === 0, atE = inp && t.selectionStart === t.value.length && t.selectionEnd === t.value.length;
+      if (e.key === 'Escape') { close(); anchor.querySelector('button')?.focus(); }
+      else if (inp && (e.key === 'Tab' && !(fields.length > 1 && (t.name === 'f0') !== e.shiftKey) || e.key === 'Enter' || (fields.length === 1 && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) || (e.key === 'ArrowLeft' && at0) || (e.key === 'ArrowRight' && atE))) { // 입력 창 안에서도 Tab·방향키로 옆 칸
+        e.preventDefault(); mv = e.key === 'Enter' ? [e.shiftKey ? -1 : 1, 0] : e.key === 'ArrowUp' ? [-1, 0] : e.key === 'ArrowDown' ? [1, 0] : e.key === 'ArrowLeft' ? [0, -1] : e.key === 'ArrowRight' ? [0, 1] : [0, e.shiftKey ? -1 : 1]; pop.requestSubmit(); } };
     pop.querySelector('[data-clear]').onclick = () => save(fields.map(() => ''));
     pop.querySelectorAll('[data-o]').forEach(b => b.onclick = () => save([b.dataset.o]));
     pop.querySelectorAll('[data-fill]').forEach(b => b.onclick = () => { close(); fill(kind, g, [[fields[0].r, fields[0].c]], b.dataset.fill, fields[0].title); });
@@ -469,7 +498,11 @@
     const s = S[kind], g = s.grid[s.tab]; if (!g) return;
     host.querySelectorAll('.xn-body [data-sort]').forEach(b => b.onclick = () => { const k = b.dataset.sort, o = s.sort || {}; s.sort = o.k !== k ? { k, asc: k === 'name' } : o.asc === (k === 'name') ? { k, asc: !o.asc } : {}; paint(kind); host.querySelector(`.xn-body [data-sort="${k}"]`)?.focus(); }); // 같은 버튼 세 번째 = 원래 순서
     host.querySelectorAll('[data-blk]').forEach(b => b.onclick = () => { s.blk = +b.dataset.blk; s.blkTab = s.tab; s.anim = true; paint(kind); });
-    const wrap = host.querySelector('.xn-body'); if (!wrap || !s.d.canEdit) return; const seen = {}; blocks(g).forEach(b => b.people.forEach(p => b.dc.forEach(c => { const v = String(g.v[p.r][c] || '').trim(); if (v && v.length <= 6 && !/^-?[\d.]+$/.test(v)) seen[v] = (seen[v] || 0) + 1; })));
+    const wrap = host.querySelector('.xn-body'); if (!wrap || !s.d.canEdit) return; const seen = {};
+    // 위 색 버튼(빨강·초록·색 없음) = 마지막으로 누른 칸
+    wrap.addEventListener('focusin', e => { const td = e.target.closest?.('td.xn-e'); if (!td) return; s.cur = [+td.dataset.r, +td.dataset.c]; wrap.querySelectorAll('td.xn-cur').forEach(x => x.classList.remove('xn-cur')); td.classList.add('xn-cur'); });
+    host.querySelectorAll('.xs-tools [data-fill]').forEach(bt => { bt.onmousedown = e => e.preventDefault(); bt.onclick = () => { const cur = s.cur, t = cur && wrap.querySelector(`td.xn-e[data-r="${cur[0]}"][data-c="${cur[1]}"]`); if (!t) return toast('칠할 날짜 칸을 먼저 눌러 주세요');
+      t.querySelector('input')?.blur(); fill(kind, g, [cur], bt.dataset.fill, cellLabel(g, cur[0], cur[1])); document.getElementById(KINDS[kind].host)?.querySelector(`td[data-r="${cur[0]}"][data-c="${cur[1]}"] button`)?.focus({ preventScroll: true }); }; }); blocks(g).forEach(b => b.people.forEach(p => b.dc.forEach(c => { const v = String(g.v[p.r][c] || '').trim(); if (v && v.length <= 6 && !/^-?[\d.]+$/.test(v)) seen[v] = (seen[v] || 0) + 1; })));
     const opts = kind === 'offsheet' ? [...new Set(['OFF', '대휴', 'Half', '연차', ...Object.keys(seen).sort((a, b) => seen[b] - seen[a])])].slice(0, 10) : [];
     window.UiKit.editableCells(wrap, 'td.xn-e,td.xn-e2', td => colName(+td.dataset.c) + (+(td.dataset.r ?? td.dataset.lr) + 1) + ' ' + (td.textContent.trim() || '빈칸'));
     wrap.onkeydown = e => { // 엑셀처럼: 방향키·Tab·Enter 이동, 바로 타자하면 그 글자로 입력 창

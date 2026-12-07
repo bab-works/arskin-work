@@ -1404,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.41'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.42'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2402,6 +2402,26 @@ function xsHealSums_(sh, v, f) {
 }
 // 칸에 넣는 수식: '=' 로 시작하고, 바깥 주소·다른 파일을 부르는 함수(IMPORT…·IMAGE 등)는 막음
 function xsFormulaOk_(v) { v = String(v || '').trim(); return /^=/.test(v) && v.length > 1 && !/(IMPORT\w*|IMAGE|WEBSERVICE|GOOGLEFINANCE|GOOGLETRANSLATE|DETECTLANGUAGE)\s*\(/i.test(v); }
+// 이번 달 블록만 빠르게: A~D열로 이번 달 머리줄(오프표 'YYYY.M월', 오버타임 'M/1')을 찾아 그 블록 줄만 읽음. 다른 줄은 빈 값. 못 찾으면 null(전체)
+function xsMonthRows_(head, mo) {
+  var r0 = -1; for (var r = 0; r < head.length && r0 < 0; r++) if (head[r].some(function (x) { x = String(x).trim(); return new RegExp('(^|\\.|\\s)' + mo + '\\s*월$').test(x) || x === mo + '/1'; })) r0 = r;
+  if (r0 < 0) return null; var r1 = r0 + 1; while (r1 < head.length && head[r1].some(function (x) { return String(x).trim() !== ''; })) r1++;
+  return [Math.max(0, r0 - 1), r1 - 1];
+}
+function xsGridMonth_(sh) {
+  var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80); if (lr < 1 || lc < 1) return null;
+  var span = xsMonthRows_(sh.getRange(1, 1, lr, Math.min(lc, 4)).getDisplayValues(), +todayKst_().slice(5, 7)); if (!span) return null;
+  var a = span[0], n = span[1] - a + 1, rg = sh.getRange(a + 1, 1, n, lc), vals = rg.getDisplayValues(), empty = []; for (var c = 0; c < lc; c++) empty.push('');
+  var out = { name: sh.getName(), rows: lr, cols: lc, v: [], f: [], s: {}, m: [], w: [], n: {}, part: true };
+  for (var r = 0; r < lr; r++) out.v.push(r >= a && r < a + n ? vals[r - a] : empty.slice());
+  rg.getNotes().forEach(function (row, i) { row.forEach(function (x, c) { if (x) out.n[(a + i) + ',' + c] = x; }); });
+  var st = null; try { st = JSON.parse(CacheService.getScriptCache().get(xsStyleKey_(sh)) || 'null'); } catch (e) {}
+  if (st && st.rows === lr && st.cols === lc) { out.f = st.f; out.s = st.s; out.m = st.m; out.w = st.w; return out; }
+  var fo = rg.getFormulas(), bgc = rg.getBackgrounds(), fc = rg.getFontColors();
+  for (var i = 0; i < n; i++) for (var c2 = 0; c2 < lc; c2++) { var k = (a + i) + ',' + c2; if (fo[i][c2]) out.f.push(k); var b = String(bgc[i][c2] || '').toLowerCase(), col = String(fc[i][c2] || '').toLowerCase(); if ((b && b !== '#ffffff') || (col && col !== '#000000')) out.s[k] = [b === '#ffffff' ? '' : b, col === '#000000' ? '' : col, 0, '']; }
+  for (var w = 0; w < lc; w++) out.w.push(100);
+  return out;
+}
 function xsStyleKey_(sh) { return 'xsst-' + sh.getParent().getId().slice(-12) + '-' + sh.getSheetId(); }
 function xsDefaultTab_(ss) {
   var y = todayKst_().slice(0, 4), names = ss.getSheets().map(function (s) { return s.getName(); });
@@ -2438,7 +2458,7 @@ function xsheet_(b, me, audit) {
     var tab = ss.getSheetByName(String(b.tab || '')) ? String(b.tab) : xsDefaultTab_(ss);
     base.tabs = ss.getSheets().map(function (s) { return s.getName(); }); var tsh = ss.getSheetByName(tab);
     if (b.fresh) try { CacheService.getScriptCache().remove(xsStyleKey_(tsh)); } catch (e) {}
-    base.grid = xsGrid_(tsh);
+    base.grid = (b.part === 'month' && xsGridMonth_(tsh)) || xsGrid_(tsh); // 이번 달 먼저(나머지는 화면이 이어서 전체 요청)
     if (acc.mgr) base.url = ss.getUrl();
     if (kind === 'offsheet' || acc.mgr) try { base.pay15 = xsPay15_(); } catch (e) { base.pay15 = []; }
     return base;
