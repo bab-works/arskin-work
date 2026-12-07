@@ -2142,7 +2142,8 @@ html.booting .nav>button[data-view] *{visibility:hidden}
 .xn-tbl th,.xn-tbl td{height:38px;padding:0 1px;text-align:center;border-bottom:1px solid #f2f4f6;min-width:27px}
 .xn-tbl thead th{height:42px;font-weight:500;color:var(--text-2);border-bottom:1px solid #e5e8eb}.xn-tbl thead th b{display:block;font-size:12.5px;color:var(--text-1);font-weight:600}.xn-tbl thead th small{font-size:10.5px;color:var(--text-3,#8b95a1)}
 .xn-tbl .sun b,.xn-tbl thead .sun small{color:#e5484d}.xn-tbl .sat b,.xn-tbl thead .sat small{color:#3182f6}
-.xn-tbl td.sun,.xn-tbl td.sat{background:#fafbfc}
+.xn-tbl td.sat{background:#f7f8fa}.xn-tbl td.sun,.xn-tbl td.hol,.xn-tbl thead th.sun,.xn-tbl thead th.hol{background:#eceff3}.xn-tbl .hol b,.xn-tbl thead .hol small{color:#e5484d}.xn-tbl thead .hol small{font-size:9.5px;white-space:nowrap}
+.xs-grid td.xs-sun,.xs-grid td.xs-hol{box-shadow:inset 0 0 0 999px rgba(15,23,42,.07)}.xs-grid td.xs-gone::after,.xn-out{content:'(퇴)';color:#8b95a1;font-weight:500;font-size:.9em;font-style:normal;margin-left:2px}
 .xn-tbl thead th.tdy b{background:#3182f6;color:#fff;border-radius:999px;width:22px;height:22px;line-height:22px;margin:0 auto}.xn-tbl td.tdy{background:rgba(49,130,246,.05)}
 .xn-tbl tbody th{position:sticky;left:0;z-index:1;background:#fff;text-align:left;padding:0 8px 0 2px;min-width:64px;max-width:110px;font-weight:600;font-size:13px}
 .xn-tbl tbody th small{display:block;font-weight:400;font-size:10.5px;color:var(--text-3,#8b95a1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}

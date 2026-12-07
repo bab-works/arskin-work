@@ -2836,6 +2836,7 @@
     if (own.size) state.leaves = (state.leaves || []).filter(l => !l.src || !own.has(l.who + '|' + l.date));
   }
   // 발생 연차(근로기준법 기본): 1년 미만 = 다 채운 달마다 1일(최대 11) / 1년 이상 = 15일, 3년차부터 2년마다 +1(최대 25). 기간은 입사 기념일 기준
+  window.XsApp = { staff: n => { const a = staffAll(), m = lvWho(n, a); return a.find(p => p.name === m) || null; }, staffN: () => staffAll().length, holidays: () => state.holidays || {} }; // 오버타임·오프표(sheet-hub)용: 명단 이름 맞추기·공휴일
   function entitle(hired, today) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(hired || '')) return null;
     const h = new Date(hired + 'T00:00:00'), t = new Date(today + 'T00:00:00'); if (t < h) return null;
