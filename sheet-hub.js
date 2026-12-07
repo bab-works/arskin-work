@@ -512,6 +512,9 @@
       const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Tab: [0, e.shiftKey ? -1 : 1] }[k];
       if (mv) { const t = niceNext(td, mv); if (t || k !== 'Tab') e.preventDefault(); t?.querySelector('button')?.focus(); }
       else if (k === 'F2') { e.preventDefault(); e.target.click(); }
+      else if ((k === 'Delete' || k === 'Backspace') && td.classList.contains('xn-e')) { e.preventDefault(); const r = +td.dataset.r, c = +td.dataset.c; if (!String(g.v[r][c] ?? '').trim()) return; // 고른 칸 비우기(엑셀처럼)
+        putLater(kind, g, r, c, '', cellLabel(g, r, c)); if (kind === 'overtime' && (g.n || {})[r + ',' + c]) { delete g.n[r + ',' + c]; later(kind, () => call({ kind, op: 'note', tab: s.tab, r: r + 1, c: c + 1, note: '', label: cellLabel(g, r, c) })); }
+        paint(kind); document.getElementById(KINDS[kind].host)?.querySelector(`td[data-r="${r}"][data-c="${c}"] button`)?.focus({ preventScroll: true }); }
       else if (k.length === 1 && k !== ' ') { e.preventDefault(); if (kind === 'overtime' && td.classList.contains('xn-e')) return inlineEdit(kind, td, g, k); e.target.click(); const i = document.querySelector('.xn-pop input'); if (i) i.value = k; }
       else if (k === 'Process' || e.keyCode === 229) e.target.click();
     };
