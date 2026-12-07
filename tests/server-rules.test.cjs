@@ -167,3 +167,13 @@ test('메모 → 볼트 경로: 폴더는 하위 폴더, 같은 제목은 (2), �
   assert.deepEqual(Object.keys(f).sort(), ['대시보드 메모/제목 없음.md', '대시보드 메모/회의 기록/주간 회의 (2).md', '대시보드 메모/회의 기록/주간 회의.md']);
   assert.ok(f['대시보드 메모/회의 기록/주간 회의.md'].includes('(사진 도면: 대시보드 메모장에서 보기)'));
 });
+
+test('오버타임 합계: 같은 달 다른 줄엔 수식이 있는데 빈 합계 칸만 =SUM 으로 채움', () => {
+  const { ctx } = load();
+  const head = ['', '', ...Array.from({ length: 31 }, (_, i) => '12/' + (i + 1)), '합계'];
+  const v = [head, ['', '차가영', '', '', '', '15', ...Array(27).fill(''), '15'], ['', '장혜린', '', '', '20', '-8', ...Array(27).fill(''), ''], ['', '박선희', ...Array(31).fill(''), '7'], []];
+  const f = v.map(r => r.map(() => '')); f[1][33] = '=SUM(C2:AG2)';
+  assert.equal(JSON.stringify(ctx.xsSumPlan_(v, f)), JSON.stringify([[2, 33, "=SUM(C3:AG3)"]])); // 직접 적은 7 은 그대로
+  const f2 = v.map(r => r.map(() => '')); // 수식 없는 블록(예전 양식)은 건드리지 않음
+  assert.equal(ctx.xsSumPlan_(v, f2).length, 0);
+});

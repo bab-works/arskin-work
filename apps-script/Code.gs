@@ -1404,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.37'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.38'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2364,7 +2364,9 @@ function xsGrid_(sh) {
   try { st = JSON.parse(cache.get(ck) || 'null'); } catch (e) {}
   if (!st || st.rows !== lr || st.cols !== lc) {
     st = { rows: lr, cols: lc, f: [], s: {}, m: [], w: [] };
-    var fo = rg.getFormulas(), bg = rg.getBackgrounds(), fc = rg.getFontColors(), fw = rg.getFontWeights(), ha = rg.getHorizontalAlignments();
+    var fo = rg.getFormulas();
+    if (xsHealSums_(sh, out.v, fo)) { out.v = rg.getDisplayValues(); fo = rg.getFormulas(); } // 빠진 합계 수식(예: 26년 12월) 채우고 다시 읽기
+    var bg = rg.getBackgrounds(), fc = rg.getFontColors(), fw = rg.getFontWeights(), ha = rg.getHorizontalAlignments();
     for (var r = 0; r < lr; r++) for (var c = 0; c < lc; c++) {
       if (fo[r][c]) st.f.push(r + ',' + c);
       var b = String(bg[r][c] || '').toLowerCase(), col = String(fc[r][c] || '').toLowerCase(), bold = fw[r][c] === 'bold', al = String(ha[r][c] || '').replace('general-', '').replace('general', '');
@@ -2376,6 +2378,27 @@ function xsGrid_(sh) {
   }
   out.f = st.f; out.s = st.s; out.m = st.m; out.w = st.w;
   return out;
+}
+// 합계 칸 채우기(순수 계산): 'M/D'·'합계' 머리줄 아래 사람 줄에서, 같은 블록 다른 줄엔 합계 수식이 있는데 이 줄 합계 칸만 비어 있으면 =SUM(첫날:끝날) 을 넣을 [r,c,수식].
+// 값이 들어 있는 칸(직접 적은 합계)은 건드리지 않는다
+function xsSumPlan_(v, f) {
+  var out = [], A1 = function (c) { var s = ''; c++; while (c) { var m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = (c - m - 1) / 26; } return s; };
+  for (var r = 0; r < v.length; r++) {
+    var row = v[r], dc = [], sc = -1;
+    for (var c = 0; c < row.length; c++) { var t = String(row[c]).trim(); if (/^\d{1,2}\/\d{1,2}$/.test(t)) dc.push(c); else if (t === '합계') sc = c; }
+    if (dc.length < 28 || sc < 0) continue;
+    var ppl = [];
+    for (var rr = r + 1; rr < v.length; rr++) { var nm = (v[rr] || []).slice(0, dc[0]).map(function (x) { return String(x).trim(); }).filter(String)[0] || ''; if (!nm || /^비고/.test(nm)) break; ppl.push(rr); }
+    if (!ppl.some(function (rr) { return /^=SUM\(/i.test((f[rr] || [])[sc] || ''); })) continue; // 원래 수식을 쓰는 블록만
+    ppl.forEach(function (rr) { if (!(f[rr] || [])[sc] && String((v[rr] || [])[sc] == null ? '' : v[rr][sc]).trim() === '') out.push([rr, sc, '=SUM(' + A1(dc[0]) + (rr + 1) + ':' + A1(dc[dc.length - 1]) + (rr + 1) + ')']); });
+  }
+  return out;
+}
+function xsHealSums_(sh, v, f) {
+  var plan = xsSumPlan_(v, f); if (!plan.length) return 0;
+  plan.forEach(function (x) { sh.getRange(x[0] + 1, x[1] + 1).setFormula(x[2]); });
+  try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), 'overtime', sh.getName(), plan.map(function (x) { return sh.getRange(x[0] + 1, x[1] + 1).getA1Notation(); }).join(' ').slice(0, 200), '빠진 합계 수식 자동 채움', '', plan.length + '칸', '자동']); } catch (e) {}
+  SpreadsheetApp.flush(); return plan.length;
 }
 function xsStyleKey_(sh) { return 'xsst-' + sh.getParent().getId().slice(-12) + '-' + sh.getSheetId(); }
 function xsDefaultTab_(ss) {
@@ -2457,7 +2480,7 @@ function xsheet_(b, me, audit) {
     if (!acc.edit) throw new Error('이 표는 보기 권한만 있어 수정할 수 없어요. 관리자에게 편집 권한을 요청하세요');
     var sh = ss.getSheetByName(String(b.tab || '')); if (!sh) throw new Error('탭을 찾지 못했어요');
     var r = +b.r, c = +b.c; if (!(r >= 1 && c >= 1 && r <= sh.getMaxRows() && c <= sh.getMaxColumns() && r <= sh.getLastRow() + 50)) throw new Error('칸 위치를 확인해 주세요');
-    var v = String(b.v == null ? '' : b.v).replace(/[\r\n]+/g, ' ').slice(0, 100), lk = LockService.getScriptLock(); lk.waitLock(25000);
+    var healed = 0, v = String(b.v == null ? '' : b.v).replace(/[\r\n]+/g, ' ').slice(0, 100), lk = LockService.getScriptLock(); lk.waitLock(25000);
     try {
       var cell = sh.getRange(r, c);
       if (cell.isPartOfMerge() && cell.getMergedRanges()[0].getCell(1, 1).getA1Notation() !== cell.getA1Notation()) throw new Error('합쳐진 칸은 첫 칸에만 넣을 수 있어요');
@@ -2468,11 +2491,12 @@ function xsheet_(b, me, audit) {
         cell.setValue(/^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v.trim()) : /^[=+\-@]|^\d+\s*[\/.\-]\s*\d+/.test(v) ? "'" + v : v);
         SpreadsheetApp.flush();
         if (kind === 'offsheet') try { CacheService.getScriptCache().remove('offLeaves'); } catch (e) {}
+        if (c <= 3) try { var hr = sh.getRange(1, 1, Math.min(sh.getLastRow(), 800), Math.min(sh.getLastColumn(), 80)); if ((healed = xsHealSums_(sh, hr.getDisplayValues(), hr.getFormulas()))) CacheService.getScriptCache().remove(xsStyleKey_(sh)); } catch (e) {} // 새 이름 줄 → 합계 수식
         try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, sh.getName(), cell.getA1Notation(), String(b.label || '').slice(0, 80), was, cell.getDisplayValue(), me]); } catch (e) {}
       }
     } finally { lk.releaseLock(); }
     var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80);
-    return { ok: true, v: sh.getRange(1, 1, lr, lc).getDisplayValues() }; // 값만(합계 수식 다시 계산된 값 포함). 색·합친 칸·너비는 그대로라 다시 읽지 않음
+    return { ok: true, healed: healed, v: sh.getRange(1, 1, lr, lc).getDisplayValues() }; // 값만(합계 수식 다시 계산된 값 포함). 색·합친 칸·너비는 그대로라 다시 읽지 않음
   }
   throw new Error('알 수 없는 요청');
 }

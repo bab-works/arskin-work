@@ -2829,6 +2829,7 @@
     const part = ps.filter(p => keys(p).some(q => q.length >= 2 && (k.endsWith(q) || q.endsWith(k)))); // 성이 붙은 오프표 이름(문다솜 ↔ 다솜)
     return part.length === 1 ? part[0].name : who;
   }
+  window.XsApp = { staff: n => { const a = staffAll(), m = lvWho(n, a); return a.find(p => p.name === m) || null; }, staffN: () => staffAll().length, holidays: () => state.holidays || {} }; // 오버타임·오프표(sheet-hub)용: 명단 이름 맞추기·공휴일
   const staffOf = n => { const a = staffAll(); return a.find(p => p.name === n) || a.find(p => p.name === lvWho(n, a)) || { name: n, label: disp(n), color: '#495057' }; };
   function normalizeLeaves() { // state.leaves의 이름을 직원 명단 이름으로 맞춰 요약 카드·월별 표·캘린더가 같은 기준으로 집계되게
     (state.leaves || []).forEach(l => { const n = lvWho(l.who); if (n !== l.who) { l.from = l.from || l.who; l.who = n; } });

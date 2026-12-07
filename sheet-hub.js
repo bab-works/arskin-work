@@ -47,11 +47,12 @@
   const logHtml = log => !log ? window.SKEL(5) : `<div class="lv-table-wrap"><table class="lv-table lv-logt"><thead><tr><th scope="col">시각</th><th scope="col">탭</th><th scope="col">위치</th><th scope="col">이전</th><th scope="col">이후</th><th scope="col">입력한 사람</th></tr></thead><tbody>${log.map(x => `<tr><td>${esc(x.at.slice(5, 16).replace('-', '/'))}</td><td>${esc(x.tab)}</td><td>${esc(x.label || x.a1)} <small class="muted">${esc(x.a1)}</small></td><td>${x.was ? esc(x.was) : '<span class="muted">빈칸</span>'}</td><td>${x.v ? `<b>${esc(x.v)}</b>` : '<span class="lg-act del">지움</span>'}</td><td>${esc(window.staffLabel?.(x.by) || x.by)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">아직 기록이 없어요. 이제부터 입력·수정이 여기 쌓여요.</td></tr>'}</tbody></table></div>`;
 
   function gridHtml(g, canEdit) {
-    const F = new Set(g.f), cover = new Set(), span = {};
+    const F = new Set(g.f), cover = new Set(), span = {}, dm = dayMarks(g), out = {};
+    if (S.overtime.grid[g.name] === g) blocks(g).forEach(b => b.people.forEach(p => { if (gone(p.name)) { const c = g.v[p.r].findIndex(x => String(x).trim() === p.name); if (c >= 0) out[p.r + ',' + c] = 1; } }));
     g.m.forEach(([r, c, rs, cs]) => { span[r + ',' + c] = [rs, cs]; for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) cover.add((r + i) + ',' + (c + j)); });
     // 칸 너비 = 시트 너비와 글자에 맞춘 너비 중 큰 쪽(원본 너비가 좁아 '1…'·'연…'로 잘리던 것). 긴 글은 72px에서 멈추고 …
     const tw = t => [...String(t).trim()].reduce((a, ch) => a + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(ch) ? 12 : 7.5), 0), fit = g.w.map((_, c) => tw(colName(c)) + 12);
-    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) { const k = r + ',' + c, v = g.v[r][c]; if (v !== '' && v != null && !span[k] && !cover.has(k)) fit[c] = Math.max(fit[c], Math.min(72, tw(v) + 12)); }
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) { const k = r + ',' + c, v = g.v[r][c]; if (v !== '' && v != null && !span[k] && !cover.has(k)) fit[c] = Math.max(fit[c], out[k] ? tw(v) + 40 : Math.min(72, tw(v) + 12)); }
     const cw = g.w.map((w, c) => Math.max(18, Math.round(w * 0.9), Math.ceil(fit[c]))); // 표 폭 = 칸 너비 합(긴 글자가 칸을 늘리지 않게)
     let h = `<table class="xs-grid" style="width:${34 + cw.reduce((a, b) => a + b, 0)}px"><colgroup><col class="xs-rh">${cw.map(w => `<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th></th>${g.w.map((_, c) => `<th scope="col" data-col="${c}">${colName(c)}${canEdit ? '<i class="xs-rsz" aria-hidden="true"></i>' : ''}</th>`).join('')}</tr></thead><tbody>`;
     for (let r = 0; r < g.rows; r++) {
@@ -60,7 +61,7 @@
         const k = r + ',' + c; if (cover.has(k)) continue;
         const st = g.s[k], sp = span[k], f = F.has(k), v = g.v[r][c], lg = sp && sp[1] > 3 && String(v).length > 12;
         const nt = (g.n || {})[k] || '', css = st ? `${st[0] ? `background-color:${st[0]};` : ''}${st[1] ? `color:${st[1]};` : ''}${st[2] ? 'font-weight:700;' : ''}${st[3] ? `text-align:${st[3]};` : ''}` : '';
-        h += `<td data-r="${r}" data-c="${c}"${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ''}${css ? ` style="${css}"` : ''}${nt || String(v).length > 12 ? ` title="${esc(nt || v)}"` : ''} tabindex="-1" class="${f ? 'xs-f' : canEdit ? 'xs-e' : ''}${/^-\d/.test(v) ? ' xs-neg' : ''}${lg ? ' xs-long' : ''}${nt ? ' xs-note' : ''}">${lg ? `<span>${esc(v)}</span>` : esc(v)}</td>`;
+        h += `<td data-r="${r}" data-c="${c}"${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ''}${css ? ` style="${css}"` : ''}${nt || String(v).length > 12 ? ` title="${esc(nt || v)}"` : ''} tabindex="-1" class="${f ? 'xs-f' : canEdit ? 'xs-e' : ''}${/^-\d/.test(v) ? ' xs-neg' : ''}${lg ? ' xs-long' : ''}${nt ? ' xs-note' : ''}${dm[k] ? ' xs-' + dm[k] : ''}${out[k] ? ' xs-gone' : ''}">${lg ? `<span>${esc(v)}</span>` : esc(v)}</td>`;
       }
       h += '</tr>';
     }
@@ -142,7 +143,7 @@
     for (let i = 0; i < 400; i++) { r += dr; c += dc; if (r < 0 || c < 0) return; const t = wrap.querySelector(`td[data-r="${r}"][data-c="${c}"]`); if (t) { t.focus(); return; } if (!wrap.querySelector(`td[data-r="${r}"]`)) return; }
   }
   // 저장 뒤 서버가 돌려준 값만 바꾼다(색·합친 칸·너비는 그대로). 예전 서버(grid 전체)도 받는다
-  function applySaved(s, tab, j) { const g = s.grid[tab]; if (j.grid) { s.grid[tab] = j.grid; return; } if (!g || !j.v) return; g.v = j.v; g.rows = Math.max(g.rows, j.v.length); delete g._b; delete g._l; for (const k in s.pend || {}) { const [r, c] = k.split(','); if (g.v[r]) g.v[r][c] = s.pend[k]; } }
+  function applySaved(s, tab, j) { const g = s.grid[tab]; if (j.grid) { s.grid[tab] = j.grid; return; } if (!g || !j.v) return; g.v = j.v; g.rows = Math.max(g.rows, j.v.length); delete g._b; delete g._l; delete g._dm; for (const k in s.pend || {}) { const [r, c] = k.split(','); if (g.v[r]) g.v[r][c] = s.pend[k]; } }
   const patchV = (g, r, c, val) => { const v = g.v.map(x => x.slice()); if (v[r]) v[r][c] = val; return v; };
   const showV = (td, v) => { if (td.classList.contains('xs-long')) td.innerHTML = `<span>${esc(v)}</span>`; else td.textContent = v; td.classList.toggle('xs-neg', /^-\d/.test(v)); };
   // 복사·붙여넣기(Ctrl/⌘+C·X·V): 숨은 글상자로 브라우저 기본 클립보드를 그대로 씀(권한 창 없음). 엑셀에서 여러 칸 복사한 것도 칸마다 나눠 붙임
@@ -162,7 +163,7 @@
     s.pend = s.pend || {}; s.pend[k] = v; g.v[r][c] = v; showV(td, v); td.classList.add('xs-saving');
     try {
       const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was, label: cellLabel(g, r, c) }); delete s.pend[k];
-      if (j.conflict) { toast(j.msg); g.v = patchV(g, r, c, j.was); } else { applySaved(s, tab, j); if (!quiet) toast(`${lb} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
+      if (j.conflict) { toast(j.msg); g.v = patchV(g, r, c, j.was); } else { applySaved(s, tab, j); if (j.healed) { s.grid = { [tab]: s.grid[tab] }; load(kind, tab, true); } if (!quiet) toast(`${lb} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
     } catch (er) { delete s.pend[k]; g.v[r][c] = was; toast(er.message); }
     td.classList.remove('xs-saving'); const w = td.closest('.xs-wrap');
     if (w && S[kind].grid[tab] === g) { showV(td, g.v[r][c]); w.querySelectorAll('td.xs-f').forEach(f => { const x = g.v[f.dataset.r]?.[f.dataset.c] ?? ''; if (f.textContent !== x) showV(f, x); }); }
@@ -217,6 +218,15 @@
   // ---------- 보기 좋은 화면: 엑셀 블록을 읽어 월별 표·연차 현황으로 (입력은 원래 칸에 그대로) ----------
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
   const todayK = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+  // 공휴일·일요일 칸(진한 음영)과 퇴사자(최근 직원 명단에 없는 이름)
+  const ymd = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const holOf = (y, m, d) => (window.XsApp?.holidays?.() || {})[ymd(y, m, d)] || null;
+  const gone = name => { const X = window.XsApp; return !!X && X.staffN() >= 3 && !X.staff(name); }; // 명단이 비어 있으면 표시 안 함
+  function dayMarks(g) {
+    if (g._dm) return g._dm; const out = {};
+    blocks(g).forEach(b => b.dc.forEach((c, i) => { const wd = new Date(b.y, b.mo - 1, i + 1).getDay(), k = holOf(b.y, b.mo, i + 1) ? 'hol' : wd === 0 ? 'sun' : ''; if (k) [b.r, ...b.people.map(p => p.r)].forEach(r => { out[r + ',' + c] = k; }); }));
+    return (g._dm = out);
+  }
   function blocks(g) {
     if (g._b) return g._b; const out = [], yTab = +((g.name.match(/20\d\d/) || [])[0] || 0);
     for (let r = 0; r < g.rows; r++) {
@@ -261,19 +271,19 @@
     if (/연차|대휴/.test(g.name) || (!blocks(g).length && leaveSecs(g).length)) { const ls = leaveSecs(g); if (ls.length) return leaveHtml(g, ls, canEdit); }
     const bs = blocks(g); if (!bs.length) return '';
     const b = pickBlock(s, bs), t = todayK(), ot = kind === 'overtime';
-    const days = b.dc.map((c, i) => { const d = `${b.y}-${String(b.mo).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`, wd = new Date(b.y, b.mo - 1, i + 1).getDay(); return { c, i: i + 1, wd, today: d === t }; });
+    const days = b.dc.map((c, i) => { const d = `${b.y}-${String(b.mo).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`, wd = new Date(b.y, b.mo - 1, i + 1).getDay(), h = holOf(b.y, b.mo, i + 1); return { c, i: i + 1, wd, today: d === t, h, cls: h ? 'hol' : wd === 0 ? 'sun' : wd === 6 ? 'sat' : '' }; });
     const head = `<div class="xn-months" role="tablist" aria-label="월">${bs.map(x => `<button type="button" role="tab" data-blk="${x.r}" aria-selected="${x.r === b.r}">${x.mo}월</button>`).join('')}</div>`;
     let summary = '';
-    if (ot) { const tot = b.people.reduce((a, p) => a + (+p.sum || 0), 0); summary = `<div class="xn-cards">${b.people.filter(p => +p.sum).sort((a, c) => (+c.sum) - (+a.sum)).map(p => `<div class="xn-card"><span>${esc(p.name)}</span><b class="${+p.sum < 0 ? 'neg' : ''}">${mins(p.sum)}</b>${Math.abs(+p.sum) >= 60 ? `<small>${esc(p.sum)}분</small>` : ''}</div>`).join('') || '<p class="muted">이번 달 기록이 아직 없어요</p>'}</div><p class="xn-total muted">${b.mo}월 합계 <b>${mins(tot) || '0분'}</b> · 숫자는 분 단위예요</p>`; }
+    if (ot) { const tot = b.people.reduce((a, p) => a + (+p.sum || 0), 0); summary = `<div class="xn-cards">${b.people.filter(p => +p.sum).sort((a, c) => (+c.sum) - (+a.sum)).map(p => `<div class="xn-card"><span>${esc(p.name)}${gone(p.name) ? '<em class="xn-out">(퇴)</em>' : ''}</span><b class="${+p.sum < 0 ? 'neg' : ''}">${mins(p.sum)}</b>${Math.abs(+p.sum) >= 60 ? `<small>${esc(p.sum)}분</small>` : ''}</div>`).join('') || '<p class="muted">이번 달 기록이 아직 없어요</p>'}</div><p class="xn-total muted">${b.mo}월 합계 <b>${mins(tot) || '0분'}</b> · 숫자는 분 단위예요</p>`; }
     const kinds = ['off', 'sub', 'half', 'leave'], KL = { off: 'OFF', sub: '대휴', half: 'Half', leave: '연차' };
     const rows = b.people.map(p => {
       const cnt = {}; let cells = '';
       days.forEach(d => { const v = String(g.v[p.r][d.c] ?? '').trim(), k = v ? chipCls(v) : ''; if (k) cnt[k] = (cnt[k] || 0) + 1; const f = g.f.includes(p.r + ',' + d.c);
-        cells += `<td class="${d.wd === 0 ? 'sun' : d.wd === 6 ? 'sat' : ''}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}" data-r="${p.r}" data-c="${d.c}">${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''}</td>`; });
+        cells += `<td class="${d.cls}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}" data-r="${p.r}" data-c="${d.c}">${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v)}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>` : ''}</td>`; });
       const side = ot ? `<td class="xn-sum${+p.sum < 0 ? ' neg' : ''}">${p.sum && p.sum !== '0' ? esc(p.sum) : '<span class="muted">-</span>'}</td>` : `<td class="xn-cnt">${kinds.filter(k => cnt[k]).map(k => `<i class="${k}">${KL[k]} ${cnt[k]}</i>`).join('') || '<span class="muted">-</span>'}</td>`;
-      return `<tr><th scope="row"><span>${esc(p.name)}</span>${p.memo ? `<small title="${esc(p.memo)}">${esc(p.memo)}</small>` : ''}</th>${cells}${side}</tr>`; }).join('');
+      return `<tr><th scope="row"><span>${esc(p.name)}${ot && gone(p.name) ? '<em class="xn-out">(퇴)</em>' : ''}</span>${p.memo ? `<small title="${esc(p.memo)}">${esc(p.memo)}</small>` : ''}</th>${cells}${side}</tr>`; }).join('');
     const legend = ot ? '' : `<div class="xn-legend">${['OFF', '대휴', 'Half', '연차', '출근', '퇴사'].map(v => `<span class="xn-chip ${chipCls(v)}">${v}</span>`).join('')}</div>`;
-    return `<div class="xn-bar">${head}${legend}</div>${summary}<div class="xn-wrap"><table class="xn-tbl${ot ? ' ot' : ''}"><thead><tr><th scope="col" class="xn-name">${b.y}.${b.mo}월</th>${days.map(d => `<th scope="col" class="${d.wd === 0 ? 'sun' : d.wd === 6 ? 'sat' : ''}${d.today ? ' tdy' : ''}"><b>${d.i}</b><small>${WD[d.wd]}</small></th>`).join('')}<th scope="col" class="xn-side">${ot ? '합계(분)' : '이번 달'}</th></tr></thead><tbody>${rows}</tbody></table></div>${b.notes.length ? `<ul class="xn-notes">${b.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
+    return `<div class="xn-bar">${head}${legend}</div>${summary}<div class="xn-wrap"><table class="xn-tbl${ot ? ' ot' : ''}"><thead><tr><th scope="col" class="xn-name">${b.y}.${b.mo}월</th>${days.map(d => `<th scope="col" class="${d.cls}${d.today ? ' tdy' : ''}"${d.h ? ` title="${esc(d.h.name)}"` : ''}><b>${d.i}</b><small>${d.h ? esc(d.h.name.slice(0, 3)) : WD[d.wd]}</small></th>`).join('')}<th scope="col" class="xn-side">${ot ? '합계(분)' : '이번 달'}</th></tr></thead><tbody>${rows}</tbody></table></div>${b.notes.length ? `<ul class="xn-notes">${b.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
   }
   function leaveHtml(g, secs, canEdit) {
     return secs.map(sec => `<section class="xn-lsec"><h3>${esc(sec.title)}</h3><div class="xn-wrap"><table class="xn-tbl xn-ltbl"><thead><tr><th scope="col" class="xn-name">이름</th>${sec.hired != null ? '<th scope="col">입사</th>' : ''}${sec.carry != null ? '<th scope="col">이월</th>' : ''}${sec.months.map((c, i) => `<th scope="col"><b>${i + 1}월</b></th>`).join('')}<th scope="col" class="xn-side">남은 ${esc(sec.kind)}</th><th scope="col" class="xn-side">누적 사용</th></tr></thead><tbody>
@@ -381,7 +391,7 @@
       <div class="ot-legend"><span><i class="a"></i>1.5배 대상</span><span><i></i>대휴 대상</span></div>
       <h3 class="ot-sub">인원별 <small class="muted">1.5배 칸을 체크하면 대상에 넣어요</small></h3>
       <div class="xn-wrap"><table class="xn-tbl ot-tbl"><thead><tr><th scope="col" class="xn-name">이름</th><th scope="col">1.5배</th>${A.months.map(m => `<th scope="col"><b>${m}월</b></th>`).join('')}<th scope="col" class="xn-side">합계</th><th scope="col">월평균</th><th scope="col">일수</th><th scope="col">차감</th><th scope="col">${wage ? '예상 비용' : '환산'}</th></tr></thead><tbody>
-      ${ppl.map(p => { const on = p15.has(p.name), mcount = Object.keys(p.m).filter(k => p.m[k] > 0).length; return `<tr><th scope="row"><span>${esc(window.staffLabel?.(p.name) || p.name)}</span></th><td><label class="ot-chk"><input type="checkbox" data-p15="${esc(p.name)}"${on ? ' checked' : ''} aria-label="${esc(p.name)} 1.5배 급여 대상"></label></td>
+      ${ppl.map(p => { const on = p15.has(p.name), mcount = Object.keys(p.m).filter(k => p.m[k] > 0).length; return `<tr><th scope="row"><span>${esc(p.name)}${gone(p.name) ? '<em class="xn-out">(퇴)</em>' : ''}</span></th><td><label class="ot-chk"><input type="checkbox" data-p15="${esc(p.name)}"${on ? ' checked' : ''} aria-label="${esc(p.name)} 1.5배 급여 대상"></label></td>
         ${A.months.map(m => { const v = p.m[m] || 0; return `<td class="ot-heat${v < 0 ? ' neg' : ''}" style="--a:${v > 0 ? (0.08 + 0.6 * v / maxC).toFixed(2) : 0}" title="${m}월 ${hm(v)}">${v ? (Math.abs(v) >= 60 ? (v / 60).toFixed(1).replace(/\.0$/, '') + 'h' : v + '분') : ''}</td>`; }).join('')}
         <td class="xn-side ot-sum">${hm(p.plus)}</td><td>${hm(mcount ? p.plus / mcount : 0)}</td><td>${p.days}</td><td class="${p.minus ? 'neg' : 'muted'}">${p.minus ? hm(p.minus) : '-'}</td><td>${on ? (wage ? won(p.plus / 60 * 1.5 * wage) : hm(p.plus * 1.5)) : `<span class="muted">대휴 ${(p.plus / 480).toFixed(1)}일</span>`}</td></tr>`; }).join('') || `<tr><td colspan="${A.months.length + 7}" class="muted">기록이 아직 없어요</td></tr>`}</tbody></table></div></section>`;
   }
