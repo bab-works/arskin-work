@@ -7,12 +7,11 @@
     @page{size:A4 portrait;margin:16mm}*{box-sizing:border-box}body{margin:0;background:#fff;color:#000;font:14px/1.6 "Malgun Gothic","Noto Sans CJK KR",sans-serif}
     main{width:100%;max-width:178mm;margin:auto}header{display:flex;align-items:center;justify-content:space-between;margin:10mm 0 9mm}h1{font-size:28px;letter-spacing:.15em;margin:0;text-align:center;flex:1}
     table{border-collapse:collapse;table-layout:fixed;width:100%}td,th{border:1px solid #111;padding:3mm;overflow-wrap:anywhere;font-weight:400;white-space:pre-wrap}
-    .approval{width:73mm;font-size:12px;text-align:center}.approval td{height:16mm}.approval th{height:8mm}.approval .vertical{width:9mm}
     .fields th{width:22mm;text-align:center;background:#fafafa}.fields td{height:15mm}.fields .reason td{height:28mm}.fields .delegate td{height:24mm}
     .tail{border:1px solid #111;border-top:0;padding:12mm 5mm 10mm;text-align:center;min-height:88mm}.tail p{margin:0 0 9mm}.tail .signature{text-align:right;padding-right:5mm}.tail h2{font-size:22px;font-weight:500;margin:13mm 0 0}
-    @media screen{body{padding:12px}main{min-width:0}header{gap:8px}h1{font-size:23px}.approval{width:43%}}
+    @media screen{body{padding:12px}main{min-width:0}header{gap:8px}h1{font-size:23px}}
     @media print{main{max-width:none}header,.fields,.tail{break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-    </style></head><body><main><header><h1>연 차 신 청 서</h1><table class="approval" aria-label="결재"><tr><th rowspan="2" class="vertical">결<br>재</th><th>담 당</th><th>대 표</th></tr><tr><td></td><td></td></tr></table></header>
+    </style></head><body><main><header><h1>연 차 신 청 서</h1></header>
     <table class="fields"><colgroup><col style="width:22mm"><col><col style="width:22mm"><col></colgroup><tbody>
     <tr><th>부 서</th><td colspan="3">${esc(v.team)}</td></tr>
     <tr><th>직 위</th><td>${esc(v.position)}</td><th>성 명</th><td>${esc(v.name)}</td></tr>
