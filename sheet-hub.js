@@ -49,15 +49,18 @@
   function gridHtml(g, canEdit) {
     const F = new Set(g.f), cover = new Set(), span = {};
     g.m.forEach(([r, c, rs, cs]) => { span[r + ',' + c] = [rs, cs]; for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) cover.add((r + i) + ',' + (c + j)); });
-    const cw = g.w.map(w => Math.max(18, Math.round(w * 0.9))); // 표 폭 = 칸 너비 합(긴 글자가 칸을 늘리지 않게, 넘치면 … 하고 마우스 올리면 전체)
+    // 칸 너비 = 시트 너비와 글자에 맞춘 너비 중 큰 쪽(원본 너비가 좁아 '1…'·'연…'로 잘리던 것). 긴 글은 72px에서 멈추고 …
+    const tw = t => [...String(t).trim()].reduce((a, ch) => a + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(ch) ? 12 : 7.5), 0), fit = g.w.map((_, c) => tw(colName(c)) + 12);
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) { const k = r + ',' + c, v = g.v[r][c]; if (v !== '' && v != null && !span[k] && !cover.has(k)) fit[c] = Math.max(fit[c], Math.min(72, tw(v) + 12)); }
+    const cw = g.w.map((w, c) => Math.max(18, Math.round(w * 0.9), Math.ceil(fit[c]))); // 표 폭 = 칸 너비 합(긴 글자가 칸을 늘리지 않게)
     let h = `<table class="xs-grid" style="width:${34 + cw.reduce((a, b) => a + b, 0)}px"><colgroup><col class="xs-rh">${cw.map(w => `<col style="width:${w}px">`).join('')}</colgroup><thead><tr><th></th>${g.w.map((_, c) => `<th scope="col" data-col="${c}">${colName(c)}${canEdit ? '<i class="xs-rsz" aria-hidden="true"></i>' : ''}</th>`).join('')}</tr></thead><tbody>`;
     for (let r = 0; r < g.rows; r++) {
       h += `<tr><th scope="row">${r + 1}</th>`;
       for (let c = 0; c < g.cols; c++) {
         const k = r + ',' + c; if (cover.has(k)) continue;
-        const st = g.s[k], sp = span[k], f = F.has(k), v = g.v[r][c];
+        const st = g.s[k], sp = span[k], f = F.has(k), v = g.v[r][c], lg = sp && sp[1] > 3 && String(v).length > 12;
         const nt = (g.n || {})[k] || '', css = st ? `${st[0] ? `background-color:${st[0]};` : ''}${st[1] ? `color:${st[1]};` : ''}${st[2] ? 'font-weight:700;' : ''}${st[3] ? `text-align:${st[3]};` : ''}` : '';
-        h += `<td data-r="${r}" data-c="${c}"${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ''}${css ? ` style="${css}"` : ''}${nt || String(v).length > 12 ? ` title="${esc(nt || v)}"` : ''} tabindex="-1" class="${f ? 'xs-f' : canEdit ? 'xs-e' : ''}${/^-\d/.test(v) ? ' xs-neg' : ''}${nt ? ' xs-note' : ''}">${esc(v)}</td>`;
+        h += `<td data-r="${r}" data-c="${c}"${sp ? ` rowspan="${sp[0]}" colspan="${sp[1]}"` : ''}${css ? ` style="${css}"` : ''}${nt || String(v).length > 12 ? ` title="${esc(nt || v)}"` : ''} tabindex="-1" class="${f ? 'xs-f' : canEdit ? 'xs-e' : ''}${/^-\d/.test(v) ? ' xs-neg' : ''}${lg ? ' xs-long' : ''}${nt ? ' xs-note' : ''}">${lg ? `<span>${esc(v)}</span>` : esc(v)}</td>`;
       }
       h += '</tr>';
     }
@@ -141,7 +144,7 @@
   // 저장 뒤 서버가 돌려준 값만 바꾼다(색·합친 칸·너비는 그대로). 예전 서버(grid 전체)도 받는다
   function applySaved(s, tab, j) { const g = s.grid[tab]; if (j.grid) { s.grid[tab] = j.grid; return; } if (!g || !j.v) return; g.v = j.v; g.rows = Math.max(g.rows, j.v.length); delete g._b; delete g._l; for (const k in s.pend || {}) { const [r, c] = k.split(','); if (g.v[r]) g.v[r][c] = s.pend[k]; } }
   const patchV = (g, r, c, val) => { const v = g.v.map(x => x.slice()); if (v[r]) v[r][c] = val; return v; };
-  const showV = (td, v) => { td.textContent = v; td.classList.toggle('xs-neg', /^-\d/.test(v)); };
+  const showV = (td, v) => { if (td.classList.contains('xs-long')) td.innerHTML = `<span>${esc(v)}</span>`; else td.textContent = v; td.classList.toggle('xs-neg', /^-\d/.test(v)); };
   // 복사·붙여넣기(Ctrl/⌘+C·X·V): 숨은 글상자로 브라우저 기본 클립보드를 그대로 씀(권한 창 없음). 엑셀에서 여러 칸 복사한 것도 칸마다 나눠 붙임
   function clipKey(e, text, paste) {
     const k = e.key.toLowerCase(); if (!(e.ctrlKey || e.metaKey) || e.altKey || !['c', 'x', 'v'].includes(k)) return false;
