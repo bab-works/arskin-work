@@ -63,6 +63,10 @@ with sync_playwright() as p:
             assert page.locator('#sharedcal').is_visible() and page.locator('#timeline').is_visible()
             assert page.locator('#sharedcal').bounding_box()['y'] < page.locator('#report').bounding_box()['y']
         else:
+            strip = page.locator('#datestrip')
+            active = strip.locator('button.active')
+            assert strip.bounding_box()['width'] >= 220, width
+            assert active.evaluate("(e)=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return a.left>=b.left-1 && a.right<=b.right+1}"), width
             assert page.locator('#sharedcal').is_hidden() and page.locator('#timeline').is_hidden()
             assert page.locator('#donePage').is_hidden()
             assert page.locator('.daily-panes [data-pane=report]').get_attribute('aria-pressed') == 'true'

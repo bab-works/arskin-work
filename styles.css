@@ -2506,6 +2506,10 @@ thead .pm-who{z-index:3}
 .daily-shared-pane,.daily-report-pane{display:contents}
 .shared-add-submit{min-height:44px;flex:none;background:var(--blue-weak);color:var(--blue-text);font-weight:700;padding-inline:12px}
 @media screen and (max-width:900px){
+  .main>.topbar:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 0 6px}
+  .topbar .datestrip{margin-left:48px;gap:4px;scrollbar-width:none;scroll-snap-type:x proximity}
+  .topbar .datestrip>:is(button,.ds-pick){flex:1 0 44px;min-width:44px;min-height:44px;padding:4px;scroll-snap-align:center}
+  .topbar .actions{width:100%;justify-content:flex-end;margin:0}
   #viewDaily .daily:not([data-daily-pane="shared"]) .daily-shared-pane,
   #viewDaily .daily:not([data-daily-pane="report"]) .daily-report-pane,
   #viewDaily .daily:not([data-daily-pane="timeline"])>.side-col,
