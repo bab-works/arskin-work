@@ -16,7 +16,7 @@
 <script>try{if(!localStorage.accessCode)document.documentElement.classList.add('gated');else if(sessionStorage.lgIn){sessionStorage.removeItem('lgIn');document.documentElement.classList.add('entering')}}catch(e){document.documentElement.classList.add('gated')}
 window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li class="skel-li"><span class="skel" style="width:'+(88-i*9%30)+'%"></span><span class="skel skel-s"></span></li>':k==='grid'?'<div class="skel skel-card"></div>':'<div class="skel skel-row" style="width:'+(100-i*7%28)+'%"></div>';return k==='li'?r:'<div class="skel-wrap'+(k==='grid'?' skel-grid':'')+'" role="status" aria-label="불러오는 중">'+r+'</div>'}</script>
 <style>html.gated body>*:not(.lg-wrap):not(.toast){display:none!important}html.gated body,html.entering body{background:#fff}html.entering body>*:not(.toast){visibility:hidden}html.entering body::before{content:"";position:fixed;inset:0;margin:auto;width:min(64vw,360px);aspect-ratio:1022/304;background:#1d1d1f;-webkit-mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;animation:lgPulse 1.2s ease-in-out infinite alternate}@keyframes lgPulse{from{opacity:1}to{opacity:.35}}</style>
-<link rel="stylesheet" href="styles.css?v=20261207-trial-intake">
+<link rel="stylesheet" href="styles.css?v=20261207-daily-mobile">
 <link rel="stylesheet" href="cal-kit.css?v=20261207-datetop">
 <link rel="stylesheet" href="ui-kit.css?v=20261205-mobile">
 <link rel="stylesheet" href="leave-form.css?v=20261207-form-balances">
@@ -84,18 +84,23 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
 
     <section id="viewDaily" class="view hidden">
       <div class="people mobile-only" id="peopleM"></div>
-      <div class="seg mobile-only">
-        <button data-pane="report" class="active">보고서</button>
-        <button data-pane="timeline">타임라인</button>
+      <div class="seg mobile-only daily-panes" role="group" aria-label="일간보고서 화면">
+        <button type="button" data-pane="report" class="active" aria-pressed="true" aria-controls="dailyReportPane">보고서</button>
+        <button type="button" data-pane="shared" aria-pressed="false" aria-controls="dailySharedPane">공통 업무</button>
+        <button type="button" data-pane="timeline" aria-pressed="false" aria-controls="dailyTimelinePane">타임라인</button>
       </div>
-      <div class="daily">
+      <div class="daily" data-daily-pane="report">
         <div class="report-col">
-          <section class="sharedcal" id="sharedcal"></section>
-          <section class="sec" id="sharedtasks"></section>
-          <article class="report" id="report"></article>
-          <div class="card-edit-bar"><button type="button" id="cardEdit" aria-pressed="false">카드 배치 편집</button><button type="button" id="widthEdit" aria-pressed="false" aria-controls="widthBox">본문 폭 조절</button><div id="widthBox" class="width-box" hidden><label for="mainW">본문 폭 <b id="mainWv"></b></label><input type="range" id="mainW" min="560" max="1240" step="20"><button type="button" id="mainWreset">기본값</button></div></div>
+          <div class="daily-shared-pane" id="dailySharedPane">
+            <section class="sharedcal" id="sharedcal"></section>
+            <section class="sec" id="sharedtasks"></section>
+          </div>
+          <div class="daily-report-pane" id="dailyReportPane">
+            <article class="report" id="report"></article>
+            <div class="card-edit-bar"><button type="button" id="cardEdit" aria-pressed="false">카드 배치 편집</button><button type="button" id="widthEdit" aria-pressed="false" aria-controls="widthBox">본문 폭 조절</button><div id="widthBox" class="width-box" hidden><label for="mainW">본문 폭 <b id="mainWv"></b></label><input type="range" id="mainW" min="560" max="1240" step="20"><button type="button" id="mainWreset">기본값</button></div></div>
+          </div>
         </div>
-        <div class="side-col"><aside class="timeline" id="timeline"></aside><article class="done-page" id="donePage" aria-label="완료 업무 모아보기"></article></div>
+        <div class="side-col" id="dailyTimelinePane"><aside class="timeline" id="timeline"></aside><article class="done-page" id="donePage" aria-label="완료 업무 모아보기"></article></div>
       </div>
     </section>
 
@@ -158,7 +163,7 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
 <script src="ui-kit.js?v=20261205-mobile"></script>
 <!-- 콘텐츠·매출·메모·콜 DB·오프표/오버타임 화면 js 는 app.js 가 메뉴를 열 때 받음(버전은 app.js 의 ?v= 를 따라감) -->
 <script src="leave-form.js?v=20261207-no-approval"></script>
-<script src="app.js?v=20261207-trial-intake"></script>
+<script src="app.js?v=20261207-daily-mobile"></script>
 <script src="gestures.js?v=20261205-ipad"></script>
 </body>
 </html>

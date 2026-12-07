@@ -2501,3 +2501,43 @@ thead .pm-who{z-index:3}
 .tc-scheduled{min-width:0}.tc-scheduled .tc-list{max-height:560px;overflow:auto;margin-top:12px}.tc-scheduled .tc-card{gap:10px;padding:10px}.tc-scheduled .tc-date{flex-shrink:0}
 @media(max-width:1000px){.tc-workspace{grid-template-columns:1fr}.tc-scheduled .tc-list{max-height:none}.tc-intake-grid{grid-template-columns:1fr}.tc-intake-grid ul{grid-template-columns:1fr 1fr}}
 @media(max-width:480px){.tc-intake-grid ul{grid-template-columns:1fr}.tc-intake-grid>section{padding:10px}.tc-workspace .ck-week{min-height:68px}}
+
+/* 일간보고서: 데스크톱 배치는 그대로, 모바일은 보고서부터 한 화면씩. */
+.daily-shared-pane,.daily-report-pane{display:contents}
+.shared-add-submit{min-height:44px;flex:none;background:var(--blue-weak);color:var(--blue-text);font-weight:700;padding-inline:12px}
+@media screen and (max-width:900px){
+  .main>.topbar:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 0 6px}
+  .topbar .datestrip{margin-left:48px;gap:4px;scrollbar-width:none;scroll-snap-type:x proximity}
+  .topbar .datestrip>:is(button,.ds-pick){flex:1 0 44px;min-width:44px;min-height:44px;padding:4px;scroll-snap-align:center}
+  .topbar .actions{width:100%;justify-content:flex-end;margin:0}
+  #viewDaily .daily:not([data-daily-pane="shared"]) .daily-shared-pane,
+  #viewDaily .daily:not([data-daily-pane="report"]) .daily-report-pane,
+  #viewDaily .daily:not([data-daily-pane="timeline"])>.side-col,
+  #viewDaily .daily[data-daily-pane="timeline"]>.report-col{display:none}
+  #viewDaily .daily-panes{background:var(--card);border:1px solid var(--line);gap:4px;padding:4px;margin:4px 0 12px}
+  #viewDaily .daily-panes button{min-width:0;padding-inline:4px;font-weight:650;font-size:14px;white-space:nowrap}
+  #viewDaily .daily-panes button[aria-pressed="true"]{background:var(--blue-weak);color:var(--blue-text)}
+  #viewDaily .titlebar{align-items:flex-start;flex-direction:column;gap:4px;padding:3px 2px 8px}
+  #viewDaily .titlebar>span:first-child{font-size:clamp(19px,5vw,23px);line-height:1.25}
+  #viewDaily .titlebar .meta{font-size:13px;white-space:normal;overflow-wrap:anywhere}
+  #viewDaily .sec-chips{overscroll-behavior-inline:contain;scroll-snap-type:x proximity}
+  #viewDaily .sec-chips button{scroll-snap-align:start}
+  #sharedtasks{padding:12px}
+  #sharedtasks h3{margin-bottom:6px}
+  #sharedtasks .shared-task-grid{grid-template-columns:minmax(0,1fr);gap:6px}
+  #sharedtasks .shared-task-grid>.row:not(.collapsed){display:grid;grid-template-columns:28px 44px minmax(0,1fr) 44px;gap:2px 2px;align-items:center;padding:5px 4px}
+  #sharedtasks .row>.drag{grid-area:1 / 1 / span 2;width:28px;min-height:44px;margin:0}
+  #sharedtasks .row>.drag::after,#sharedtasks .row>.del::after{content:none}
+  #sharedtasks .row>.st{grid-area:1 / 2 / span 2;margin:0}
+  #sharedtasks .row>.cat{grid-area:1 / 3;justify-self:start;max-width:100%;margin-top:4px}
+  #sharedtasks .row>.tx{grid-area:2 / 3;padding:3px 2px;font-size:16px;line-height:1.4}
+  #sharedtasks .row:not(:has(>.cat:not([hidden])))>.tx{grid-row:1 / span 2}
+  #sharedtasks .row>.del{grid-area:1 / 4 / span 2;min-width:44px;min-height:44px;visibility:visible}
+  #sharedtasks .row>.done-date{grid-area:3 / 3 / auto / 5;justify-self:start}
+  #sharedtasks .cat-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-top:10px}
+  #sharedtasks .cat-add .cat-in{grid-column:1 / -1;width:min(100%,148px)}
+  #sharedtasks .cat-add input{font-size:16px}
+  #viewDaily .report .task-list .row:has(>.tx):not(.reel)>.tx{flex:1 1 110px;overflow-wrap:anywhere}
+  #viewDaily .sharedcal{margin-bottom:0}
+  #viewDaily .report [id^="sec-"]{scroll-margin-block-start:12px}
+}
