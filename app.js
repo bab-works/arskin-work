@@ -3213,5 +3213,5 @@
   // 잔디 링크는 사이드바에서 제거됨
 
   load();
-  setView('clinic');
+  setView(location.hash === '#notice' ? 'notice' : 'clinic'); // 잔디 공지 알림 링크(#notice)는 원내 공지로 바로
 })();

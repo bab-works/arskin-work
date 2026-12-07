@@ -1404,7 +1404,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.42'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-07.43'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -1993,6 +1993,7 @@ function notice_(b, me, audit) {
       var title = String(b.title || '').trim().slice(0, 80), body = String(b.body || '').trim().slice(0, 3000); if (!title) throw new Error('제목을 넣어 주세요');
       var dt = function (v) { v = String(v || ''); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? "'" + v : ''; }, f = dt(b.from), t = dt(b.to) || f;
       sh.appendRow(['n' + Utilities.getUuid().slice(0, 8), "'" + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), me, "'" + title, "'" + body, b.pin ? '1' : '', f, t, String(b.country || '').slice(0, 10), b.event ? '1' : '', b.always ? '1' : '']);
+      var added = title;
     } else {
       var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(function (r) { return r[0]; }), i = ids.indexOf(String(b.id));
       if (i < 1) throw new Error('없는 공지입니다');
@@ -2002,7 +2003,19 @@ function notice_(b, me, audit) {
       else if (b.op === 'period') { var ok = function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }; sh.getRange(i + 1, 7, 1, 2).setValues([[ok(b.from) ? "'" + b.from : '', ok(b.to) ? "'" + b.to : (ok(b.from) ? "'" + b.from : '')]]); }
     }
   } finally { lk.releaseLock(); }
+  if (added) noticeJandi_(added, me); // 새 글만(수정·고정·삭제는 안 보냄)
   return { notices: noticeList_(), can: true };
+}
+// 새 공지 → 잔디 전체공지방. 웹훅 주소는 스크립트 속성 NOTICE_JANDI_WEBHOOK(공개 저장소라 코드에 두지 않음). 실패해도 공지 저장은 그대로
+var DASHBOARD_URL = 'https://bab-works.github.io/arskin-work/';
+function noticeJandi_(title, me) {
+  try {
+    var url = String(PropertiesService.getScriptProperties().getProperty('NOTICE_JANDI_WEBHOOK') || '').trim();
+    if (!/^https:\/\/wh\.jandi\.com\/connect-api\/webhook\//.test(url)) return false;
+    UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: { Accept: 'application/vnd.tosslab.jandi-v2+json' }, muteHttpExceptions: true,
+      payload: JSON.stringify({ body: '원내공지가 올라왔습니다. 확인해주시면 감사하겠습니다!\n[원내 공지 보러 가기](' + DASHBOARD_URL + '#notice)', connectColor: '#F04452', connectInfo: [{ title: title, description: (me ? me + ' · ' : '') + DASHBOARD_URL + '#notice' }] }) });
+    return true;
+  } catch (e) { console.error('noticeJandi', e); return false; }
 }
 
 /* ---------- 수가표: 시트 '수가표(수정-병원용)'의 '수가'·'수가(중국어)' 탭(같은 셀 배치)을 읽기만. 수정은 시트에서 PRICE_EDITORS 만(대시보드엔 링크만) ---------- */
