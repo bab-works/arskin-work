@@ -3,15 +3,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => window.toast?.(m);
   const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'trial', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
-  const privateData = new Map();
-  const mem = (k, v) => {
-    if (/^(sheets|ev|d:)/.test(k)) {
-      if (v === undefined) return privateData.get(k) ?? null;
-      if (privateData.size >= 12) privateData.delete(privateData.keys().next().value);
-      privateData.set(k, v); return;
-    }
-    try { if (v === undefined) return JSON.parse(localStorage.getItem('trial:' + k) || 'null'); localStorage.setItem('trial:' + k, JSON.stringify(v)); } catch { return null; }
-  };
+  const mem = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('trial:' + k) || 'null'); localStorage.setItem('trial:' + k, JSON.stringify(v)); } catch { return null; } };
   const S = { sheets: mem('sheets') || [], admin: false, agency: mem('agency') ?? '', id: '', tab: {}, data: null, q: '', seq: 0, view: mem('view') === 'table' ? 'table' : 'list', when: 'soon', month: '' };
   let host;
 
@@ -90,22 +82,10 @@
   const agColor = a => { const i = agencies().indexOf(a); return PAL[(i < 0 ? [...String(a)].reduce((h, c) => h + c.charCodeAt(0), 0) : i) % PAL.length]; };
   const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
   const TE = {
-    list: null, intake: [], sources: [], at: 0, p: null, seq: 0, subs: new Set(),
-    load(fresh) {
-      if (this.p && !fresh) return this.p;
-      const seq = ++this.seq, code = localStorage.accessCode || '';
-      this.p = call({ op: 'events', fresh: !!fresh }).then(j => {
-        if (seq !== this.seq || code !== (localStorage.accessCode || '')) return this.list || [];
-        const next = [j.events || [], j.intake || [], j.sources || []];
-        const changed = JSON.stringify([this.list, this.intake, this.sources]) !== JSON.stringify(next);
-        [this.list, this.intake, this.sources] = next; this.at = Date.now();
-        if (changed) this.subs.forEach(f => f());
-        return this.list;
-      }).finally(() => { if (seq === this.seq) this.p = null; });
-      return this.p;
-    },
+    list: mem('ev'), intake: [], sources: [], at: 0, p: null, subs: new Set(),
+    load(fresh) { if (this.p && !fresh) return this.p; this.p = call({ op: 'events', fresh: !!fresh }).then(j => { this.list = j.events || []; this.intake = j.intake || []; this.sources = j.sources || []; this.at = Date.now(); mem('ev', this.list); this.subs.forEach(f => f()); return this.list; }).catch(e => { this.p = null; throw e; }); return this.p; },
     get(maxAge = 3e5) { if (this.list && Date.now() - this.at < maxAge) return Promise.resolve(this.list); return this.load(false); },
-    dirty() { this.at = 0; this.p = null; this.seq++; privateData.clear(); S.listAt = 0; }
+    dirty() { this.at = 0; this.p = null; }
   };
   window.TrialEvents = TE;
   const STATUS_TONE = s => /완료|업로드\s*o|^o$|발행|게시/i.test(s) ? 'done' : /취소|노쇼|불참/.test(s) ? 'off' : s ? 'wait' : '';
@@ -219,18 +199,10 @@
   }
 
   window.TrialHub = {
-    reload() { TE.dirty(); return this.open(true); },
-    async open(force = false) {
-      host = document.getElementById('trialHub'); if (!host.firstElementChild) { frame(); show(); }
-      if (S.listP) return S.listP;
-      if (!force && Date.now() - (S.listAt || 0) < 120000) return;
-      S.listP = call({ op: 'list' }).then(j => {
-        const changed = JSON.stringify(S.sheets) !== JSON.stringify(j.sheets || []) || S.admin !== !!j.admin;
-        S.sheets = j.sheets || []; S.admin = !!j.admin; S.listAt = Date.now();
-        if (changed && !host.closest('.hidden')) { frame(); show(); }
-        else if (force && !host.closest('.hidden')) show();
-      }).catch(e => toast(e.message)).finally(() => { S.listP = null; });
-      return S.listP;
+    reload() { return this.open(); },
+    async open() {
+      host = document.getElementById('trialHub'); frame(); show();
+      try { const j = await call({ op: 'list' }); S.sheets = j.sheets || []; S.admin = !!j.admin; mem('sheets', S.sheets); frame(); show(); } catch (e) { toast(e.message); }
     }
   };
 })();

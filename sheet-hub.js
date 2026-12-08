@@ -3,121 +3,47 @@
 (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => window.toast?.(m);
-  const call = async body => {
-    const s = S[body.kind];
-    const mutates = !['load', 'download', 'log'].includes(body.op);
-    if (mutates) { s.epoch++; s.writing++; }
-    const code = localStorage.accessCode || '';
-    try {
-      const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code, action: 'xsheet', ...body }) })).json();
-      if (code !== localStorage.accessCode || S[body.kind] !== s) throw new DOMException('Session changed', 'AbortError');
-      if (j.error) { if (j.error === 'unauthorized') window.XsApp?.authError?.(j); throw new Error(j.error); }
-      return j;
-    } finally { if (mutates) { s.writing--; s.epoch++; s.updated.clear(); } }
-  };
+  const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'xsheet', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
   const colName = c => { let s = ''; c++; while (c) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = (c - m - 1) / 26; } return s; };
   const KINDS = {
     overtime: { title: '오버타임', host: 'overtimeHub', sub: '월별 초과 근무(분)', ro: '보기 전용이에요. 수정 권한은 관리자가 설정 → 메뉴 권한에서 줄 수 있어요.' },
     offsheet: { title: '오프표 · 연차', host: 'offsheetHub', sub: '월별 휴무 · 칸을 눌러 입력해요', ro: '보기 전용이에요. 수정 권한은 관리자가 설정 → 메뉴 권한에서 줄 수 있어요.' },
   };
-  const empty = () => ({ d: null, grid: Object.create(null), tab: '', err: '', log: null, logOpen: false, at: 0,
-    epoch: 0, writing: 0, flights: new Map(), updated: new Map() });
-  const S = Object.fromEntries(Object.keys(KINDS).map(k => [k, empty()])), TTL = 60000;
-  const hostOf = k => document.getElementById(KINDS[k].host);
-  const visible = k => { const h = hostOf(k); return h && !h.closest('.hidden'); };
-  const canRead = k => !!localStorage.accessCode && (window.XsApp?.canRead?.(k) ?? false);
-  const editorOpen = k => !!document.querySelector('.xn-pop,.xs-pop,.xs-saving,.xn-inline') || !!hostOf(k)?.querySelector('.xn-wrap input,.xs-wrap input,.xs-clip');
-  const changedGrid = (a, b) => !a || ['name','rows','cols','part','v','f','s','m','w','n'].some(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-  const meta = ({ grid, ...rest }) => rest;
-  function read(kind, tab, { partial = false, force = false } = {}) {
-    if (!canRead(kind)) return Promise.resolve(null);
-    const s = S[kind], key = JSON.stringify([tab, partial, force]), code = localStorage.accessCode, epoch = s.epoch;
-    const pending = s.flights.get(key); if (pending) return pending;
-    const request = call({ kind, op: 'load', tab, fresh: force, part: partial ? 'month' : '' }).then(j => {
-      if (S[kind] !== s || epoch !== s.epoch || code !== localStorage.accessCode || !canRead(kind)) return null;
-      return j;
-    }).finally(() => { if (s.flights.get(key) === request) s.flights.delete(key); });
-    s.flights.set(key, request); return request;
-  }
-  function accept(kind, j, { select = false } = {}) {
-    const s = S[kind], g = j.grid, prev = s.d, old = g && s.grid[g.name];
-    if (s.writing || s.qn || editorOpen(kind)) return false; // 읽은 응답으로 입력 중인 셀을 교체하지 않는다
-    if (g && !(g.part && old && !old.part)) {
-      if (changedGrid(old, g)) {
-        s.grid[g.name] = g;
-        if (/연차/.test(g.name)) Object.values(s.grid).forEach(x => delete x._lm);
-      }
-      s.updated.set(g.name, Date.now());
-    }
-    if (select) { s.d = meta(j); s.at = Date.now(); if (g) s.tab = g.name; }
-    return (prev !== s.d && JSON.stringify(prev) !== JSON.stringify(s.d)) || (!!g && old !== s.grid[g.name]);
-  }
-  function continueYear(kind, tab) {
-    const s = S[kind];
-    clearTimeout(s.yearTimer);
-    s.yearTimer = setTimeout(async () => {
-      if (S[kind] !== s || s.tab !== tab || !visible(kind) || !s.grid[tab]?.part || !canRead(kind)) return;
-      if (s.qn || s.writing || editorOpen(kind)) return continueYear(kind, tab);
-      // 첫 표를 그린 뒤 나머지 달을 읽는다. 연차 탭을 먼저 눌렀으면 이 요청은 시작하지 않는다.
-      try {
-        const j = await read(kind, tab);
-        if (j && accept(kind, j) && s.tab === tab) paint(kind);
-        if (s.tab === tab && s.grid[tab]?.part) continueYear(kind, tab);
-      }
-      catch { if (S[kind] !== s || s.tab !== tab || !s.grid[tab]?.part) return;
-        const label = hostOf(kind)?.querySelector('.xn-more'); if (label) label.textContent = '다른 달은 새로고침으로 다시 불러올 수 있어요'; }
-    }, kind === 'offsheet' ? 450 : 100);
-  }
-  function load(kind, tab = '', fresh = false) {
-    const s = S[kind];
-    if (!canRead(kind)) return Promise.resolve();
-    const key = JSON.stringify([tab, fresh]); if (s.loadingKey === key && s.loadingTask) return s.loadingTask;
-    const run = s.run = (s.run || 0) + 1;
-    const old = s.grid[tab], partial = !fresh && !s.raw && (!old || old.part) && !/연차|대휴/.test(tab);
-    s.loadingKey = key; s.loading = true; s.err = '';
-    const task = (async () => {
-      const current = () => S[kind] === s && s.run === run && s.tab === tab && canRead(kind);
-      try {
-        const j = await read(kind, tab, { partial, force: fresh }); if (!j || !current()) return;
-        const change = accept(kind, j, { select: true });
-        s.loading = false;
-        if (!old || change || !hostOf(kind)?.querySelector('.xs-panel')) { s.anim = !old; s.jump = !old; paint(kind); }
-        if (s.grid[s.tab]?.part) continueYear(kind, s.tab);
-      } catch (e) {
-        if (!current()) return;
-        s.loading = false; s.err = e.message;
-        if (old && visible(kind)) (window.toast.err || toast)('표를 갱신하지 못했어요. 기존 표를 표시합니다.');
-        else paint(kind);
-      } finally { if (S[kind] === s && s.run === run) { s.loading = false; s.loadingTask = null; } }
-    })();
-    s.loadingTask = task; return task;
+  const S = {}; Object.keys(KINDS).forEach(k => { S[k] = { d: null, grid: {}, tab: '', err: '', busy: false, log: null, logOpen: false, at: 0 }; });
+
+  async function load(kind, tab, fresh) {
+    const s = S[kind]; if (s.busy) return; s.busy = true; if (tab) s.tab = tab; if (s.d) { s.loading = true; paint(kind); }
+    const part = !fresh && !s.raw && !s.grid[s.tab]; // 처음엔 이번 달 블록만 받아 먼저 보여 주고, 전체는 뒤에서
+    try {
+      const j = await call({ kind, op: 'load', tab: s.tab || '', fresh: !!fresh, part: part ? 'month' : '' }); s.d = j; s.err = ''; s.at = Date.now();
+      if (j.grid) { s.grid[j.grid.name] = j.grid; s.tab = j.grid.name; }
+      if (!fresh) s.jump = true;
+    } catch (e) { s.err = e.message; if (s.d) (window.toast.err || toast)(e.message); }
+    s.busy = false; s.loading = false; s.anim = true; paint(kind);
+    const g0 = s.grid[s.tab]; if (g0?.part) call({ kind, op: 'load', tab: g0.name }).then(j => { if (!j.grid || s.grid[g0.name] !== g0) return; s.grid[g0.name] = j.grid; applySaved(s, g0.name, { v: j.grid.v }); if (s.tab === g0.name) paint(kind); }).catch(() => {});
   }
 
   function paint(kind) {
-    const K = KINDS[kind], s = S[kind], host = document.getElementById(K.host); if (!host || !visible(kind) || !canRead(kind)) return;
+    const K = KINDS[kind], s = S[kind], host = document.getElementById(K.host); if (!host || host.closest('.hidden')) return;
     const d = s.d, head = `<header class="lv-head"><div><h1>${K.title}</h1><p>${K.sub}</p></div>`;
-    host.dataset.sheetTab = s.tab;
-    if (!d) { host.innerHTML = head + '</header>' + (s.err ? `<p class="muted">${esc(s.err)} <button type="button" class="xs-retry">다시 시도</button></p>` : window.SKEL(8)); const retry = host.querySelector('.xs-retry'); if (retry) retry.onclick = () => load(kind, s.tab); return; }
+    if (!d) { host.innerHTML = head + '</header>' + (s.err ? `<p class="muted">${esc(s.err)}</p>` : window.SKEL(8)); return; }
     if (!d.ready) {
       host.innerHTML = head + `</header><section class="lv-panel xs-empty">${d.up ? `<h2>처음 한 번, 원래 엑셀 파일을 올려 주세요</h2><p class="muted">올린 파일이 구글 시트로 바뀌어 저장되고, 이 화면에 같은 모양으로 보여요. 직원 정보가 있어 서버(구글 시트)에만 두고 공개 저장소에는 남기지 않아요.</p><label class="primary xs-up">엑셀 파일 고르기<input type="file" accept=".xlsx,.xls" hidden></label>` : '<p class="muted">관리자가 양식을 올리면 여기서 볼 수 있어요.</p>'}</section>`;
       wireUpload(kind, host); return;
     }
-    const g = s.grid[s.tab], nice = g && !s.raw ? niceHtml(kind, s, g, d.canEdit) : '';
-    const ow = host.querySelector('.xs-wrap,.xn-wrap'), keep = ow?.dataset.tab === s.tab ? [ow.scrollTop, ow.scrollLeft] : null;
+    const g = s.grid[s.tab], nice = g && !s.raw ? niceHtml(kind, s, g, d.canEdit) : '', ow = host.querySelector('.xs-wrap'), keep = ow && ow.dataset.tab === s.tab ? [ow.scrollTop, ow.scrollLeft] : null;
     host.innerHTML = head + `<span class="sk-acts">${d.mgr ? '<button type="button" class="tc-refresh xs-logbtn" aria-expanded="' + s.logOpen + '">히스토리</button>' : ''}${d.mgr ? '<button type="button" class="tc-refresh xs-dl"><i class="xs-spin" aria-hidden="true"></i><span>엑셀 내려받기</span></button>' : ''}<details class="xs-more"><summary class="tc-refresh" aria-label="더 보기">⋯</summary><div class="xs-menu"><button type="button" class="xs-reload">${s.loading ? '불러오는 중…' : '새로고침'}</button>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">원본 구글 시트 ↗</a>` : ''}${d.up ? '<label>엑셀 양식 다시 올리기<input type="file" accept=".xlsx,.xls" hidden></label>' : ''}</div></details></span></header>
       ${s.logOpen ? `<section class="lv-panel lv-log xs-log"><h2>히스토리 <small>누가 언제 입력·수정했는지 · 최근 300건 · 관리자만</small></h2><div class="xs-log-body">${logHtml(s.log)}</div></section>` : ''}
       <section class="lv-panel xs-panel"><div class="xs-tools"><div class="tr-tabs" role="tablist" aria-label="탭">${(d.tabs || []).map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === s.tab}">${esc(/^20\d\d$/.test(t) ? t + '년' : t.replace(/^(20\d\d)(\S+)$/, '$1 $2'))}</button>`).join('')}</div>
         <span class="xs-sv muted" aria-live="polite"></span>${d.canEdit ? `<span class="xs-fills" role="group" aria-label="칸 색"><button type="button" data-fill="r" class="xs-fill r">빨강</button><button type="button" data-fill="g" class="xs-fill g">초록</button><button type="button" data-fill="y" class="xs-fill y">노랑</button><button type="button" data-fill="" class="xs-fill">색 없음</button>${s.raw || !nice ? '<button type="button" data-merge="1" class="xs-fill">셀 합치기</button><button type="button" data-merge="0" class="xs-fill">합치기 풀기</button>' : ''}</span>` : ''}<button type="button" class="xn-raw" aria-pressed="${!!s.raw || !nice}">${s.raw || !nice ? '간단히 보기' : '엑셀 모양으로 보기'}</button></div>
-        ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : s.err ? `<p class="muted">${esc(s.err)} <button type="button" class="xs-retry">다시 시도</button></p>` : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
+        ${!nice ? `<div class="xs-wrap" data-tab="${esc(s.tab)}" tabindex="0" aria-label="${esc(K.title)} ${esc(s.tab)} 표">${g ? gridHtml(g, d.canEdit) : window.SKEL(8)}</div>` : `<div class="xn-body${s.anim ? ' xn-enter' : ''}">${nice}</div>`}
         <p class="muted xs-note">${d.canEdit && kind === 'overtime' ? '<b>입력</b>: 칸을 누르면 바로 입력 · 분(예: 30) 또는 퇴근 시각 4자리(2130 → 21:30, 기준 퇴근과의 차이를 분으로 계산) · <b>더블클릭</b> = 출근 시각(늦으면 지각 빨강, 일찍이면 초록, 비고 칸에 자동 기록) · ' + (nice ? '오른쪽 클릭 = 색 · ' : '오른쪽 클릭 = 메모 · ') + '기준: 마케팅팀 09:00~19:00(토요일 미출근), 그 외 10:15~20:30, 토요일 16:30 퇴근. ' : ''}${d.canEdit ? (nice ? '칸을 누르면 입력 창이 열려요(방향키·Tab 이동, 바로 타자 가능). 원래 엑셀 칸에 그대로 저장돼요.' : (matchMedia('(pointer:coarse)').matches ? '칸을 누르면 바로 입력돼요. 길게 누르면 메모. ' : '엑셀처럼: 칸 고르고 바로 타자 · =SUM(C3:E3) 같은 수식 · Ctrl+D 아래로·Ctrl+R 오른쪽으로 채우기 · 셀 합치기 버튼 · F2 고치기 · 방향키·Tab·Enter 이동 · Shift+방향키·끌기로 여러 칸 · Ctrl+C/V 복사·붙여넣기 · Delete 지우기 · ' + (kind === 'overtime' ? '오른쪽 클릭' : '더블클릭') + ' 메모 · 머리글 끝을 끌어 칸 너비. ') + '회색 합계 칸은 자동 계산이에요.') : esc(K.ro)}</p></section>${kind === 'overtime' && d.mgr && g && !s.raw ? otStatsHtml(s, g) : ''}`;
     s.anim = false; host.querySelector('.xs-panel')?.classList.toggle('is-loading', !!s.loading);
-    const retry = host.querySelector('.xs-retry'); if (retry) retry.onclick = () => load(kind, s.tab);
-    const table = host.querySelector('.xs-wrap,.xn-wrap'); if (table) table.dataset.tab = s.tab;
     wire(kind, host); wireNice(kind, host); wireStats(kind, host); sv(kind);
     if (nice) { const mc = host.querySelector('.xn-months'), on = mc?.querySelector('[aria-selected=true]'); if (on) mc.scrollLeft = on.offsetLeft - mc.clientWidth / 2 + on.offsetWidth / 2;
       const w = host.querySelector('.xn-wrap'), td = w?.querySelector('thead th.tdy'); if (td && w.scrollWidth > w.clientWidth) w.scrollLeft = Math.max(0, td.offsetLeft - 120); }
     const rb = host.querySelector('.xn-raw'); if (rb) rb.onclick = () => { s.raw = !s.raw; s.jump = true; paint(kind); };
-    if (keep && !s.jump) { const w = host.querySelector('.xs-wrap,.xn-wrap'); if (w) { w.scrollTop = keep[0]; w.scrollLeft = keep[1]; } }
+    if (keep && !s.jump) { const w = host.querySelector('.xs-wrap'); w.scrollTop = keep[0]; w.scrollLeft = keep[1]; }
     if (g && s.jump) { s.jump = false; jumpToMonth(host, g); }
   }
   const logHtml = log => !log ? window.SKEL(5) : `<div class="lv-table-wrap"><table class="lv-table lv-logt"><thead><tr><th scope="col">시각</th><th scope="col">탭</th><th scope="col">위치</th><th scope="col">이전</th><th scope="col">이후</th><th scope="col">입력한 사람</th></tr></thead><tbody>${log.map(x => `<tr><td>${esc(x.at.slice(5, 16).replace('-', '/'))}</td><td>${esc(x.tab)}</td><td>${esc(x.label || x.a1)} <small class="muted">${esc(x.a1)}</small></td><td>${x.was ? esc(x.was) : '<span class="muted">빈칸</span>'}</td><td>${x.v ? `<b>${esc(x.v)}</b>` : '<span class="lg-act del">지움</span>'}</td><td>${esc(window.staffLabel?.(x.by) || x.by)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">아직 기록이 없어요. 이제부터 입력·수정이 여기 쌓여요.</td></tr>'}</tbody></table></div>`;
@@ -157,8 +83,8 @@
   }
   function wire(kind, host) {
     const s = S[kind];
-    host.querySelector('.xs-reload').onclick = () => { host.querySelector('.xs-more')?.removeAttribute('open'); s.epoch++; s.updated.clear(); s.flights.clear(); s.loadingKey = null; load(kind, s.tab, true); };
-    host.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { clearTimeout(s.yearTimer); s.tab = b.dataset.tab; s.err = ''; s.jump = true; paint(kind); if (!s.grid[s.tab] || Date.now() - (s.updated.get(s.tab) || 0) > TTL) load(kind, s.tab); else if (s.grid[s.tab].part) continueYear(kind, s.tab); });
+    host.querySelector('.xs-reload').onclick = () => { host.querySelector('.xs-more')?.removeAttribute('open'); s.grid = { [s.tab]: s.grid[s.tab] }; load(kind, s.tab, true); };
+    host.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { s.tab = b.dataset.tab; if (s.grid[s.tab]) { s.jump = true; s.anim = true; paint(kind); } else { paint(kind); s.d && load(kind, s.tab); } });
     const dl = host.querySelector('.xs-dl'); if (dl) dl.onclick = async e => {
       const b = e.currentTarget; if (b.classList.contains('is-busy')) return; b.classList.add('is-busy'); b.querySelector('span').textContent = '만드는 중…';
       const bz = window.toast.busy ? window.toast.busy('엑셀 파일을 만드는 중이에요…') : null;
@@ -469,23 +395,11 @@
     return days.filter((d, i) => d.h && d.wd !== 0 && (st < 0 || i >= st) && (en < 0 || i < en) && !OFFK.test(vals[i])).map(d => ({ d, n: /half|반차/i.test(String(g.v[p.r][d.c])) ? 0.5 : 1 }));
   }
   // 연차를 몇 월분으로 썼는지: 연차 탭(YYYY연차)의 이월·월별 발생을 앞 달부터 차례로, 오프표의 연차·Half 칸에 날짜 순으로 매김
-  function auxLoad(kind, tab) {
-    const s = S[kind];
-    const fresh = () => s.grid[tab] && Date.now() - (s.updated.get(tab) || 0) <= TTL;
-    if (s.auxTimer || s.auxPending || fresh() || !(s.d.tabs || []).includes(tab)) return;
-    s.auxTimer = setTimeout(async () => {
-      s.auxTimer = null;
-      if (S[kind] !== s || !visible(kind) || fresh() || s.tab !== tab.replace(/연차$/, '') || s.writing || s.qn) return;
-      s.auxPending = true;
-      try { const j = await read(kind, tab); if (j && accept(kind, j)) paint(kind); }
-      catch {} finally { s.auxPending = false; }
-    }, 0);
-  }
+  function auxLoad(kind, tab) { const s = S[kind]; s.aux = s.aux || {}; if (s.aux[tab] || s.grid[tab] || !(s.d.tabs || []).includes(tab)) return; s.aux[tab] = 1;
+    call({ kind, op: 'load', tab }).then(j => { if (j.grid) { s.grid[j.grid.name] = j.grid; Object.values(s.grid).forEach(x => delete x._lm); paint(kind); } }).catch(() => {}); }
   function leaveMemo(kind, g) {
-    const s = S[kind], lt = s.grid[(g.name.match(/20\d\d/) || [''])[0] + '연차'];
-    auxLoad(kind, (g.name.match(/20\d\d/) || [''])[0] + '연차');
-    if (!lt) return {};
-    if (g._lm) return g._lm;
+    if (g._lm) return g._lm; const s = S[kind], lt = s.grid[(g.name.match(/20\d\d/) || [''])[0] + '연차'];
+    if (!lt) { auxLoad(kind, (g.name.match(/20\d\d/) || [''])[0] + '연차'); return {}; }
     const out = {}, sec = leaveSecs(lt).find(x => /연차/.test(x.kind) || /연차/.test(x.title)); if (!sec) return (g._lm = out);
     const num = (r, c) => c == null ? 0 : +String((lt.v[r] || [])[c] ?? '').replace(/,/g, '') || 0, bs = blocks(g).slice().sort((a, b) => a.mo - b.mo);
     sec.people.forEach(p => {
@@ -513,10 +427,9 @@
     const lm = ot ? {} : leaveMemo(kind, g), p15 = new Set(s.d.pay15 || []), hw = {}, holNote = [];
     if (!ot) b.people.forEach(p => { const w = holWork(g, b, p, days); if (w.length) hw[p.r] = w; });
     days.filter(d => d.h && d.wd !== 0).forEach(d => { const who = b.people.filter(p => (hw[p.r] || []).some(x => x.d === d)); if (!ot) holNote.push(`${b.mo}/${d.i} ${d.h.name} 근무 → ${who.length ? who.map(p => p.name + ([...p15].some(n => sameName(n, p.name)) ? '(1.5배)' : '')).join(', ') : '없음'}`); });
-    const formulas = new Set(g.f);
     const rows = ppl.map(p => {
       const cnt = {}; let cells = '';
-      days.forEach(d => { const v = String(g.v[p.r][d.c] ?? '').trim(), k = v ? chipCls(v) : ''; if (k) cnt[k] = (cnt[k] || 0) + 1; const f = formulas.has(p.r + ',' + d.c);
+      days.forEach(d => { const v = String(g.v[p.r][d.c] ?? '').trim(), k = v ? chipCls(v) : ''; if (k) cnt[k] = (cnt[k] || 0) + 1; const f = g.f.includes(p.r + ',' + d.c);
         const css = cellCss(g.s[p.r + ',' + d.c]);
         cells += `<td class="${d.cls}${d.today ? ' tdy' : ''}${canEdit && !f ? ' xn-e' : ''}${css ? ' xn-col' : ''}${s.cur && s.cur[0] === p.r && s.cur[1] === d.c ? ' xn-cur' : ''}" data-r="${p.r}" data-c="${d.c}"${css ? ` style="${css}"` : ''}>${v ? ot ? `<span class="xn-n${/^-/.test(v) ? ' neg' : ''}">${esc(v)}</span>` : `<span class="xn-chip ${k}" title="${esc(v + (lm[p.r + ',' + d.c] ? ' · ' + lm[p.r + ',' + d.c] : ''))}">${esc(v.length > 4 ? v.slice(0, 3) + '…' : v)}</span>${lm[p.r + ',' + d.c] ? `<small class="xn-from">${esc(lm[p.r + ',' + d.c].replace(/분$/, ''))}</small>` : ''}` : ''}</td>`; });
       const hn = (hw[p.r] || []).reduce((a, x) => a + x.n, 0), is15 = [...p15].some(n => sameName(n, p.name));
@@ -619,12 +532,7 @@
     };
   }
 
-  addEventListener('leavechange', () => {
-    const s = S.offsheet; s.epoch++; s.at = 0; s.updated.clear(); s.flights.clear(); s.loadingKey = null;
-    // 기존 화면을 보존하되 연차 집계·편집 데이터는 다음 열기 때 다시 읽는다.
-    Object.values(s.grid).forEach(g => delete g._lm);
-    if (visible('offsheet')) load('offsheet', s.tab);
-  }); // 연월차 캘린더에서 바꾸면 오프표도 다시 불러오기
+  addEventListener('leavechange', () => { S.offsheet.at = 0; S.offsheet.grid = {}; }); // 연월차 캘린더에서 바꾸면 오프표도 다시 불러오기
   // ---------- 오버타임 관리자 분석: 연간·월별·인원별 통계, 1.5배 급여 대상 환산 ----------
   const hm = n => mins(Math.round(n)) || '0분';
   function otAgg(g) {
@@ -670,24 +578,6 @@
 
   window.SheetHub = {
     reload(kind) { const s = S[kind]; return load(kind, s.tab, true); },
-    async prepare(kind, stillIdle) {
-      const s = S[kind];
-      if (!canRead(kind) || s.d) return;
-      await load(kind, s.tab);
-      // 같은 메뉴의 연차 장부만 한 번 준비한다. 연간 오프표는 메뉴를 실제로 열기 전에는 읽지 않는다.
-      if (S[kind] !== s || kind !== 'offsheet' || !stillIdle?.() || !s.d?.ready) return;
-      const tab = (s.tab.match(/^20\d\d/) || [''])[0] + '연차';
-      if (!(s.d.tabs || []).includes(tab) || s.grid[tab]) return;
-      try { const j = await read(kind, tab); if (j && accept(kind, j)) paint(kind); } catch {}
-    },
-    clear(kind) { for (const k of kind ? [kind] : Object.keys(KINDS)) { clearTimeout(S[k].yearTimer); clearTimeout(S[k].auxTimer); S[k] = empty(); hostOf(k)?.replaceChildren(); } },
-    open(kind) {
-      if (!canRead(kind)) return;
-      const s = S[kind], h = hostOf(kind);
-      if (!h.firstElementChild || h.dataset.sheetTab !== s.tab || !h.querySelector('.xs-panel,.xs-empty')) paint(kind);
-      const at = s.grid[s.tab] ? s.updated.get(s.tab) || 0 : s.at;
-      if (!s.d || Date.now() - at > TTL) return load(kind, s.tab);
-      if (s.grid[s.tab]?.part) continueYear(kind, s.tab);
-    },
+    open(kind) { paint(kind); const s = S[kind]; if (!s.d || Date.now() - s.at > 6e4) load(kind, s.tab); else s.jump = false; },
   };
 })();
