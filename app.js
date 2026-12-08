@@ -1264,18 +1264,38 @@
   const setPref = (k, v) => { try { localStorage[prefKey(k)] = JSON.stringify(v); } catch {} };
   const doneRange = () => pref('doneRange', null) || { from: weekStart(todayKst()), to: todayKst() };
   const DONE_SECS = new Set([...TASK_KEYS, '원장님리스트', '원장님숙제']);
-  async function loadDone() {
-    const { from, to } = doneRange(), key = [state.person, from, to].join('|');
-    if (state.doneKey === key) return renderDone();
-    state.doneKey = key; state.doneRows = null; state.doneSlow = false; renderDone();
-    clearTimeout(loadDone.t); loadDone.t = setTimeout(() => { if (state.doneKey === key && !state.doneRows) { state.doneSlow = true; renderDone(); } }, 8000); // 오래 걸리면 안내·다시 시도
-    try { const j = await api.get({ from: shiftDate(from, -7), to }); if (state.doneKey === key) { state.doneRows = j.rows; renderDone(); } } // 완료일 기준이라 조금 앞 날짜부터 읽는다
-    catch (e) { if (state.doneKey === key) { state.doneRows = []; renderDone(); toast('완료 업무를 불러오지 못했습니다: ' + e.message); } }
+  const doneScope = (person, from, to) => JSON.stringify([person, from, to]);
+  let doneRequest = 0, doneController;
+  async function loadDone(force = false) {
+    const { from, to } = doneRange(), who = state.person, code = accessCode();
+    if (!code) return;
+    const key = doneScope(who, from, to), same = state.doneKey === key;
+    if (same && (state.doneStatus === 'loading' || (!force && state.doneStatus === 'ready'))) return renderDone();
+    const request = ++doneRequest;
+    const current = () => {
+      const range = doneRange();
+      return request === doneRequest && code === accessCode() && key === doneScope(state.person, range.from, range.to);
+    };
+    if (!same) state.doneRows = null;
+    state.doneKey = key; state.doneStatus = 'loading'; state.doneSlow = false; renderDone();
+    doneController?.abort();
+    const controller = doneController = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(() => { if (current()) { state.doneSlow = true; renderDone(); } }, 8000);
+    try {
+      const j = await api.get({ who, from: shiftDate(from, -7), to }, 0, { force, signal: controller.signal }); // 자체 요청: 다른 카드 저장으로 취소되지 않음
+      if (!Array.isArray(j.rows)) throw new Error('완료 업무 응답 형식이 올바르지 않습니다');
+      if (current()) { state.doneRows = j.rows; state.doneStatus = 'ready'; renderDone(); }
+    } catch {
+      if (current()) { state.doneStatus = 'error'; renderDone(); }
+    } finally { clearTimeout(timer); clearTimeout(deadline); if (doneController === controller) doneController = null; }
   }
   function renderDone() {
     const box = $('donePage'); if (!box) return;
     const { from, to } = doneRange(), printOn = pref('printDone', false);
-    const src = [...(state.doneRows || []), ...state.rows], parentOf = r => src.find(x => x.id === r.col); // 하위 업무도 완료 목록에 (부모 제목과 함께)
+    const same = state.doneKey === doneScope(state.person, from, to);
+    const rows = same ? state.doneRows : null, status = same ? state.doneStatus : 'loading';
+    const src = [...(rows || []), ...state.rows], parentOf = r => src.find(x => x.id === r.col); // 하위 업무도 완료 목록에 (부모 제목과 함께)
     const all = src.filter(r => (DONE_SECS.has(r.section) || isTaskSec(r.section) || r.section === '하위업무') && isDone(r));
     // 같은 업무(원본id)가 여러 날에 복사돼 있으면: 완료일이 적힌 줄(가장 최근 것)을 쓰고, 없으면 처음 완료로 보인 날
     const pick = new Map(); all.forEach(r => { const k = r.origin || r.id, c = String(r.completed || '').slice(0, 10), cur = pick.get(k);
@@ -1284,14 +1304,19 @@
     const byDay = {}; [...latest.values()].forEach(r => (byDay[r._c] = byDay[r._c] || []).push(r));
     const days = Object.keys(byDay).sort().reverse();
     box.innerHTML = `<div class="titlebar" style="--tb-bg:${C.PEOPLE.find(p => p.name === state.person)?.color || '#191f28'}"><span>완료 업무</span><span class="meta">${esc(disp(state.person))}</span></div>
-      <div class="done-bar"><button type="button" class="done-range" aria-haspopup="dialog" aria-label="완료일 범위 ${fmtDate(from)} ~ ${fmtDate(to)}">📅 ${+from.slice(5, 7)}.${+from.slice(8)} ~ ${+to.slice(5, 7)}.${+to.slice(8)}</button><span class="sec-count">${latest.size}건</span>
+      <div class="done-bar"><button type="button" class="done-range" aria-haspopup="dialog" aria-label="완료일 범위 ${fmtDate(from)} ~ ${fmtDate(to)}">📅 ${+from.slice(5, 7)}.${+from.slice(8)} ~ ${+to.slice(5, 7)}.${+to.slice(8)}</button><span class="sec-count">${status === 'ready' ? `${latest.size}건` : days.length ? `표시 ${latest.size}건` : status === 'error' ? '미확인' : '조회 중'}</span>
       <label class="print-pick" title="인쇄 버튼을 누를 때 이 페이지도 함께 출력"><input type="checkbox"${printOn ? ' checked' : ''}><span class="dot-check" aria-hidden="true"></span>인쇄에 포함</label></div>`;
     box.querySelector('.print-pick input').onchange = e => { setPref('printDone', e.target.checked); box.classList.toggle('print-on', e.target.checked); };
     box.classList.toggle('print-on', printOn);
     box.querySelector('.done-range').onclick = e => openRangePicker(e.currentTarget);
-    if (!state.doneRows) { const n = el(`<div class="empty-note" role="status">${state.doneSlow ? '응답이 늦어지고 있어요. <button type="button" class="link-btn">다시 시도</button>' : SKEL(3)}</div>`);
-      n.querySelector('button')?.addEventListener('click', () => { state.doneKey = ''; loadDone(); }); return box.append(n); }
-    if (!days.length) return box.append(el('<div class="empty-note">이 기간에 완료한 업무가 없습니다.</div>'));
+    if (status === 'error') {
+      const note = el('<div class="empty-note" role="status"><div>완료 업무를 불러오지 못했어요.</div><button type="button" class="primary">다시 시도</button></div>');
+      note.querySelector('button').onclick = () => loadDone(true);
+      box.append(note);
+    } else if (status === 'loading' && (state.doneSlow || !days.length)) {
+      box.append(el(`<div class="empty-note" role="status">${state.doneSlow ? '완료 업무를 아직 불러오는 중이에요.' : SKEL(3)}</div>`));
+    }
+    if (!days.length && status === 'ready') return box.append(el('<div class="empty-note">이 기간에 완료한 업무가 없습니다.</div>'));
     days.forEach(d => {
       const g = el(`<section class="sec done-day"><h3>${fmtDate(d)} <small class="sec-count">${byDay[d].length}건</small></h3></section>`);
       byDay[d].forEach(r0 => { const pr = r0.section === '하위업무' && parentOf(r0), r = pr ? { ...r0, text: `${pr.text} -> ${r0.text}` } : r0; // 하위 업무: '상위 항목 -> 하위 항목'
