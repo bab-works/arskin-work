@@ -4,7 +4,7 @@ from urllib.parse import urlparse,parse_qs
 TODAY=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime('%Y-%m-%d')
 PEOPLE=[{'name':'박선희','team':'마케팅'},{'name':'전성환','team':'마케팅'},{'name':'양욱정','team':'마케팅'},{'name':'테스트 간호','team':'간호'},{'name':'테스트 상담','team':'상담'},{'name':'테스트 피부','team':'피부'}]
 
-def install(context, identity=None, leaves=None, hospital=None):
+def install(context, identity=None, leaves=None, hospital=None, calendar_perms=None):
     context.add_init_script("localStorage.accessCode='local-browser-fixture';")
     requests=[]
     def route(r):
@@ -38,6 +38,7 @@ def install(context, identity=None, leaves=None, hospital=None):
         if a in ['boot','leaves'] and leaves is not None: j['leaves']=leaves
         if a=='hospitalLeaves' and hospital is not None: j=hospital() if callable(hospital) else hospital
         if a=='leaveAdd' and leaves is not None: j['leaves']=leaves
+        if a=='calendarPermissionSave' and calendar_perms is not None: j={'leavePerms':[x|{'mode':next((y['mode'] for y in b['changes'] if y['name']==x['name']),x['mode'])} for x in calendar_perms]}
         r.fulfill(status=200,content_type='application/json',body=json.dumps(j),headers={'Access-Control-Allow-Origin':'*'})
     context.route('**/*',route)
     return requests
