@@ -1265,7 +1265,7 @@
   const doneRange = () => pref('doneRange', null) || { from: weekStart(todayKst()), to: todayKst() };
   const DONE_SECS = new Set([...TASK_KEYS, '원장님리스트', '원장님숙제']);
   const doneScope = (person, from, to) => JSON.stringify([person, from, to]);
-  let doneRequest = 0, doneTimer;
+  let doneRequest = 0, doneController;
   async function loadDone(force = false) {
     const { from, to } = doneRange(), who = state.person, code = accessCode();
     if (!code) return;
@@ -1278,15 +1278,17 @@
     };
     if (!same) state.doneRows = null;
     state.doneKey = key; state.doneStatus = 'loading'; state.doneSlow = false; renderDone();
-    clearTimeout(doneTimer);
-    const timer = doneTimer = setTimeout(() => { if (current()) { state.doneSlow = true; renderDone(); } }, 8000);
+    doneController?.abort();
+    const controller = doneController = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(() => { if (current()) { state.doneSlow = true; renderDone(); } }, 8000);
     try {
-      const j = await api.get({ who, from: shiftDate(from, -7), to }, 0, { force }); // 완료일 기준이라 앞 날짜도 읽는다
+      const j = await api.get({ who, from: shiftDate(from, -7), to }, 0, { force, signal: controller.signal }); // 자체 요청: 다른 카드 저장으로 취소되지 않음
       if (!Array.isArray(j.rows)) throw new Error('완료 업무 응답 형식이 올바르지 않습니다');
       if (current()) { state.doneRows = j.rows; state.doneStatus = 'ready'; renderDone(); }
     } catch {
       if (current()) { state.doneStatus = 'error'; renderDone(); }
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); clearTimeout(deadline); if (doneController === controller) doneController = null; }
   }
   function renderDone() {
     const box = $('donePage'); if (!box) return;
@@ -1302,13 +1304,13 @@
     const byDay = {}; [...latest.values()].forEach(r => (byDay[r._c] = byDay[r._c] || []).push(r));
     const days = Object.keys(byDay).sort().reverse();
     box.innerHTML = `<div class="titlebar" style="--tb-bg:${C.PEOPLE.find(p => p.name === state.person)?.color || '#191f28'}"><span>완료 업무</span><span class="meta">${esc(disp(state.person))}</span></div>
-      <div class="done-bar"><button type="button" class="done-range" aria-haspopup="dialog" aria-label="완료일 범위 ${fmtDate(from)} ~ ${fmtDate(to)}">📅 ${+from.slice(5, 7)}.${+from.slice(8)} ~ ${+to.slice(5, 7)}.${+to.slice(8)}</button><span class="sec-count">${status === 'ready' ? `${latest.size}건` : days.length ? `현재 표시 ${latest.size}건` : '확인 중이거나 조회하지 못했어요'}</span>
+      <div class="done-bar"><button type="button" class="done-range" aria-haspopup="dialog" aria-label="완료일 범위 ${fmtDate(from)} ~ ${fmtDate(to)}">📅 ${+from.slice(5, 7)}.${+from.slice(8)} ~ ${+to.slice(5, 7)}.${+to.slice(8)}</button><span class="sec-count">${status === 'ready' ? `${latest.size}건` : days.length ? `표시 ${latest.size}건` : status === 'error' ? '미확인' : '조회 중'}</span>
       <label class="print-pick" title="인쇄 버튼을 누를 때 이 페이지도 함께 출력"><input type="checkbox"${printOn ? ' checked' : ''}><span class="dot-check" aria-hidden="true"></span>인쇄에 포함</label></div>`;
     box.querySelector('.print-pick input').onchange = e => { setPref('printDone', e.target.checked); box.classList.toggle('print-on', e.target.checked); };
     box.classList.toggle('print-on', printOn);
     box.querySelector('.done-range').onclick = e => openRangePicker(e.currentTarget);
     if (status === 'error') {
-      const note = el('<div class="empty-note" role="status">완료 업무를 불러오지 못했어요. <button type="button" class="link-btn">다시 시도</button></div>');
+      const note = el('<div class="empty-note" role="status"><div>완료 업무를 불러오지 못했어요.</div><button type="button" class="primary">다시 시도</button></div>');
       note.querySelector('button').onclick = () => loadDone(true);
       box.append(note);
     } else if (status === 'loading' && (state.doneSlow || !days.length)) {

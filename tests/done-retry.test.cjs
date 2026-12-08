@@ -5,7 +5,7 @@ const source=require('node:fs').readFileSync('app.js','utf8');
 function fixture(get) {
   const state={person:'A',rows:[]}, range={from:'2026-12-01',to:'2026-12-08'}, session={code:'session-a'}, renders=[];
   const requests=[];
-  const scopes={state,doneRange:()=>range,accessCode:()=>session.code,shiftDate:x=>x,api:{get:(...args)=>{requests.push(args);return get(...args);}},setTimeout:()=>1,clearTimeout(){},renderDone:()=>renders.push([state.doneStatus,state.doneRows])};
+  const scopes={AbortController,state,doneRange:()=>range,accessCode:()=>session.code,shiftDate:x=>x,api:{get:(...args)=>{requests.push(args);return get(...args);}},setTimeout:()=>1,clearTimeout(){},renderDone:()=>renders.push([state.doneStatus,state.doneRows])};
   vm.createContext(scopes);
   vm.runInContext(source.slice(source.indexOf('  const doneScope ='),source.indexOf('  function renderDone()'))+'\nthis.load=loadDone;',scopes);
   return {state,range,session,renders,requests,load:scopes.load};
