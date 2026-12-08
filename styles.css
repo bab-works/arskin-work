@@ -2541,3 +2541,12 @@ thead .pm-who{z-index:3}
   #viewDaily .sharedcal{margin-bottom:0}
   #viewDaily .report [id^="sec-"]{scroll-margin-block-start:12px}
 }
+
+/* 병원 연월차: 개인 등록 및 월별 직원 일정 */
+.ac-status{margin:8px 0;color:var(--text-2);font-size:14px}
+.ac-status button{min-height:44px;color:var(--accent,#2166ca);text-decoration:underline}
+.ac-history{margin:12px 0 0}
+.ac-history summary{cursor:pointer;font-weight:650;min-height:44px;align-content:center}
+.ac-history summary small{color:var(--text-2);margin-inline-start:4px}
+.ac-history .lv-item{grid-template-columns:54px minmax(0,1fr) auto}
+.hosp-self{font-size:14px;color:var(--text-2)}
