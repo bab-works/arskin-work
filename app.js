@@ -1869,14 +1869,26 @@
   function loadMarketingLeaves(anchor, fresh = false) {
     if (!anchor || !state.marketer || !can('daily') || state.revOnly || isDirector()) return;
     const [from, to] = mktMonthBounds(anchor), key = state.dir.me + '|' + from;
-    if (loadMarketingLeaves.pending === key || (!fresh && state.mktOfficial?.key === key && Date.now() - state.mktOfficial.at < 55000)) return;
+    if (loadMarketingLeaves.pending === key) {
+      if (fresh) loadMarketingLeaves.queued = true;
+      return;
+    }
+    if (!fresh && state.mktOfficial?.key === key && Date.now() - state.mktOfficial.at < 55000) return;
     const generation = loadMarketingLeaves.generation = (loadMarketingLeaves.generation || 0) + 1;
     loadMarketingLeaves.pending = key;
+    loadMarketingLeaves.queued = false;
     api.get({ action: 'marketingLeaves', from, to }, 20000).then(j => {
       if (generation !== loadMarketingLeaves.generation || state.dir.me + '|' + mktMonthBounds(state.sharedAnchor || state.sel || anchor)[0] !== key || !Array.isArray(j.leaves)) return;
       state.mktOfficial = { key, at: Date.now(), leaves: j.leaves.map(l => ({ who: l.who, date: l.date, kind: l.kind })) };
       whenIdle('shared', renderShared);
-    }).catch(() => {}).finally(() => { if (generation === loadMarketingLeaves.generation) loadMarketingLeaves.pending = null; });
+    }).catch(() => {}).finally(() => {
+      if (generation !== loadMarketingLeaves.generation) return;
+      const queued = loadMarketingLeaves.queued, current = state.sharedAnchor || state.sel;
+      loadMarketingLeaves.pending = null;
+      loadMarketingLeaves.queued = false;
+      // Coalesce changes during a read into one follow-up for the calendar still on screen.
+      if (queued && current && state.dir.me + '|' + mktMonthBounds(current)[0] === key) loadMarketingLeaves(current, true);
+    });
   }
   addEventListener('leavechange', () => loadMarketingLeaves(state.sharedAnchor || state.sel, true));
   addEventListener('offchange', () => loadMarketingLeaves(state.sharedAnchor || state.sel, true));

@@ -17,6 +17,9 @@ shared_rows = [
 official = [{'who': colleague, 'date': TODAY, 'kind': '오전 반차'}]
 writes = []
 failed = [True]
+official_reads = []
+held_official = []
+hold_next_official = [False]
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'], args=['--no-sandbox', '--no-zygote', '--single-process', '--disable-dev-shm-usage'])
@@ -32,7 +35,12 @@ with sync_playwright() as p:
         if not b.get('action') and b.get('who') == '공통':
             data = {'rows': shared_rows}
         elif b.get('action') == 'marketingLeaves':
-            data = {'leaves': official}
+            official_reads.append(b)
+            data = {'leaves': list(official)}
+            if hold_next_official[0]:
+                hold_next_official[0] = False
+                held_official.append((route, data))
+                return
         elif post and b.get('action') == 'upsert' and b.get('who') == '공통':
             writes.append(b)
             if failed[0]:
@@ -91,10 +99,24 @@ with sync_playwright() as p:
     expect(manual).to_have_count(1)
     assert writes[4]['rows'][0]['order'] == 'mkl:pm' and writes[4]['rows'][0]['col'] == identity
 
-    official.append({'who': identity, 'date': TODAY, 'kind': '오후반차'})
+    # Hold the old snapshot, then signal a change while that month is already loading.
+    reads_before = len(official_reads)
+    hold_next_official[0] = True
     page.evaluate("window.dispatchEvent(new Event('leavechange'))")
+    for _ in range(40):
+        if held_official:
+            break
+        page.wait_for_timeout(50)
+    assert held_official, 'expected an in-flight read'
+    official.append({'who': identity, 'date': TODAY, 'kind': '오후반차'})
+    page.evaluate("for (const key of ['leavechange', 'offchange', 'leavechange']) window.dispatchEvent(new Event(key))")
+    old_route, old_data = held_official.pop()
+    old_route.fulfill(status=200, content_type='application/json', body=json.dumps(old_data),
+                      headers={'Access-Control-Allow-Origin': '*'})
+
     expect(manual).to_have_count(0)
     expect(cal.locator('.sc-leave[title*="연월차 캘린더"]')).to_have_count(2)
+    assert len(official_reads) == reads_before + 2, 'must coalesce changes into exactly one new read'
     assert any(r.get('order') == 'mkl:pm' for r in shared_rows)  # no deletes on replacement
     cal.locator('[data-mode=month]').click()
     expect(cal.locator('.sc-ck')).to_be_visible()
