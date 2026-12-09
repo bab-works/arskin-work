@@ -896,11 +896,12 @@ html.printing .tl-now{display:none}
 .home-links svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--text-2);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .home-links span{flex:1}.home-links i{font-style:normal;color:var(--text-2);font-size:17px}
 @media(max-width:600px){.clock-time{font-size:48px}.clock-hero{margin:32px 0 20px}.nudge-hero{font-size:17px;min-height:56px;padding:0 28px}}
-/* 업무 행: 숨은 '+ 하위 업무'가 폭을 먹지 않게, 행간 1.5 */
+/* 업무 제목과 하위 업무 버튼은 각자 자리에서 배치한다. 긴 제목은 버튼 앞에서 줄바꿈. */
 .task-list .row{position:relative}
 .task-list .row .tx{line-height:22px}
-@media(hover:hover){.task-list .row .project-start{position:absolute;right:36px;top:50%;transform:translateY(-50%);box-shadow:-8px 0 8px var(--card)}
-.task-list .row:not(:hover):not(:focus-within) .project-start{pointer-events:none}}
+.task-list .row:has(>.project-start)>.tx{flex-grow:1;overflow-wrap:anywhere}
+.task-list .row:has(>.project-start)>.done-date input{inset-inline:0;width:100%!important}
+@media(hover:hover){.task-list .row:not(:hover):not(:focus-within) .project-start{pointer-events:none}}
 /* 사이드바 아이콘 · 하단 정리 */
 .nav>button{display:flex;align-items:center;gap:10px;letter-spacing:-.15px}
 .nav-ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
