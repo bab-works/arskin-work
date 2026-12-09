@@ -2551,3 +2551,13 @@ thead .pm-who{z-index:3}
 .ac-history summary small{color:var(--text-2);margin-inline-start:4px}
 .ac-history .lv-item{grid-template-columns:54px minmax(0,1fr) auto}
 .hosp-self{font-size:14px;color:var(--text-2)}
+
+#beError{margin:2px 0;color:var(--danger,#c43232);font-size:13px;overflow-wrap:anywhere}
+#beError:empty{display:none}
+#blockEditor{max-height:calc(100dvh - 16px);overflow:auto}
+#blockEditor>*{flex-shrink:0}
+@media(max-width:600px){
+  #sharedcal>.sc-who{display:flex;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain;margin:0 0 8px;padding-block:2px}
+  #sharedcal>.sc-who button{flex:none;min-height:44px}
+  #sharedcal>.sc-who button::after{content:none}
+}

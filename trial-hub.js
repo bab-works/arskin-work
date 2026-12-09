@@ -6,6 +6,29 @@
   const mem = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('trial:' + k) || 'null'); localStorage.setItem('trial:' + k, JSON.stringify(v)); } catch { return null; } };
   const S = { sheets: mem('sheets') || [], admin: false, agency: mem('agency') ?? '', id: '', tab: {}, data: null, q: '', seq: 0, view: mem('view') === 'table' ? 'table' : 'list', when: 'soon', month: '' };
   let host;
+  const composing = new WeakSet();
+  const fragment = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
+  // 바뀐 콘텐츠만 갈아 끼우고, 입력 중인 요소는 DOM에서 분리하지 않는다.
+  function paintAround(parent, next, keep, slot) {
+    if (!keep || !slot) { parent.replaceChildren(next); return; }
+    const children = [...next.childNodes], at = children.indexOf(slot);
+    [...parent.childNodes].forEach(n => { if (n !== keep) n.remove(); });
+    keep.before(...children.slice(0, at)); keep.after(...children.slice(at + 1));
+  }
+  function paintSearch(body, html, repaint) {
+    const next = fragment(html), tools = body.querySelector(':scope > .tr-tools'), nextTools = next.querySelector('.tr-tools');
+    const q = tools?.querySelector('.tr-q'), nextQ = nextTools.querySelector('.tr-q');
+    if (q) {
+      paintAround(tools, nextTools, q, nextQ); paintAround(body, next, tools, nextTools);
+      if (!composing.has(q) && q.value !== S.q) q.value = S.q;
+      return;
+    }
+    body.replaceChildren(next);
+    const commit = () => { if (S.q !== nextQ.value) { S.q = nextQ.value; repaint(); } };
+    nextQ.addEventListener('compositionstart', () => composing.add(nextQ));
+    nextQ.addEventListener('compositionend', () => { composing.delete(nextQ); commit(); });
+    nextQ.addEventListener('input', e => { if (!e.isComposing && !composing.has(nextQ)) commit(); });
+  }
 
   // 머리글 = 위쪽 8줄 중 채워진 칸이 가장 많은 줄 (대행사마다 양식이 달라서)
   const headerIdx = rows => { let best = 0, n = -1; rows.slice(0, 8).forEach((r, i) => { const c = r.filter(String).length; if (c > n) { n = c; best = i; } }); return best; };
@@ -14,14 +37,17 @@
   const agencies = () => [...new Set(S.sheets.map(s => s.agency))];
   const mine = () => S.sheets.filter(s => s.agency === S.agency);
 
-  function frame() {
+  function frame(keepPanel = false) {
+    const oldAgency = S.agency, oldId = S.id;
     const ags = agencies(); if (S.view === 'table' ? !ags.includes(S.agency) : S.agency && !ags.includes(S.agency)) S.agency = S.view === 'table' ? ags[0] || '' : '';
     const list = mine(); if (!list.some(s => s.id === S.id)) S.id = list[0]?.id || '';
-    host.innerHTML = `<header class="lv-head"><div><h1>체험단</h1><p>방문 일정을 누르면 바로 고칠 수 있어요. 구글 시트와 마케팅 공용 캘린더에 함께 반영돼요.</p></div><div class="seg tc-views" role="group" aria-label="보기">${[['list', '일정'], ['table', '원본 표']].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}" class="${S.view === k ? 'active' : ''}">${l}</button>`).join('')}</div>${S.admin ? '<button type="button" class="tr-add-btn" aria-expanded="false">시트 추가</button>' : ''}</header>
+    const next = fragment(`<header class="lv-head"><div><h1>체험단</h1><p>방문 일정을 누르면 바로 고칠 수 있어요. 구글 시트와 마케팅 공용 캘린더에 함께 반영돼요.</p></div><div class="seg tc-views" role="group" aria-label="보기">${[['list', '일정'], ['table', '원본 표']].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}" class="${S.view === k ? 'active' : ''}">${l}</button>`).join('')}</div>${S.admin ? '<button type="button" class="tr-add-btn" aria-expanded="false">시트 추가</button>' : ''}</header>
       ${S.admin ? `<form class="tr-add lv-form" hidden><input name="agency" placeholder="대행사 이름 (예: 메디힌트)" required maxlength="30" aria-label="대행사 이름"><input name="url" placeholder="구글 시트 주소" required aria-label="구글 시트 주소"><button class="primary">추가</button></form>` : ''}
       <div class="sc-who tr-agencies" role="group" aria-label="대행사">${S.view === 'table' || !ags.length ? '' : `<button type="button" data-ag="" aria-pressed="${!S.agency}">전체</button>`}${ags.map(a => `<button type="button" data-ag="${esc(a)}" aria-pressed="${a === S.agency}" style="--pc:${agColor(a)}"><i class="lv-dot"></i>${esc(a)}</button>`).join('') || '<p class="muted">등록된 체험단 시트가 없어요</p>'}</div>
       ${S.view === 'table' && list.length > 1 ? `<div class="tr-sheets" role="group" aria-label="시트">${list.map(s => `<button type="button" data-id="${esc(s.id)}" aria-pressed="${s.id === S.id}">${esc(s.title)}</button>`).join('')}</div>` : ''}
-      <section class="lv-panel tr-panel"><div class="tr-body">${window.SKEL(5)}</div></section>`;
+      <section class="lv-panel tr-panel"><div class="tr-body">${window.SKEL(5)}</div></section>`);
+    const keep = keepPanel && oldAgency === S.agency && oldId === S.id ? host.querySelector(':scope > .tr-panel') : null;
+    paintAround(host, next, keep, next.querySelector('.tr-panel'));
     host.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { S.agency = b.dataset.ag; mem('agency', S.agency); S.id = ''; S.q = ''; frame(); show(); });
     host.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.view = b.dataset.v; mem('view', S.view); S.q = ''; frame(); show(); });
     host.querySelectorAll('.tr-sheets [data-id]').forEach(b => b.onclick = () => { S.id = b.dataset.id; S.q = ''; frame(); load(); });
@@ -46,13 +72,12 @@
     const items = rows.map((r, i) => ({ r, i })).slice(h + 1).filter(({ r }) => r.some(String) && (!q || r.join(' ').toLowerCase().includes(q)));
     const blank = { r: [], i: rows.length, blank: true }; // 맨 아래 빈 줄 = 새로 적기
     const evTabs = new Set((TE.list || []).filter(e => e.sheet === S.id).map(e => e.tab)), tabs = evTabs.size ? d.tabs.filter(t => evTabs.has(t) || t === d.tab) : d.tabs; // 체험단 일정이 있는 탭만(바이럴·리뷰 탭 등은 숨김)
-    body.innerHTML = `<div class="tr-tools">${tabs.length > 1 ? `<div class="tr-tabs" role="tablist" aria-label="탭">${tabs.map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === d.tab}">${esc(t)}</button>`).join('')}</div>` : ''}
+    paintSearch(body, `<div class="tr-tools">${tabs.length > 1 ? `<div class="tr-tabs" role="tablist" aria-label="탭">${tabs.map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === d.tab}">${esc(t)}</button>`).join('')}</div>` : ''}
         <input type="search" class="tr-q" placeholder="이름·시술·날짜 검색" value="${esc(S.q)}" aria-label="검색"><span class="muted tr-count">${items.length}건</span>
         <a class="tr-open" href="${esc(d.url)}" target="_blank" rel="noopener">구글 시트</a>${S.admin && cur ? '<button type="button" class="tr-del">목록에서 빼기</button>' : ''}</div>
       <div class="tr-wrap"><table class="tr-table"><thead><tr>${Array.from({ length: cols }, (_, c) => `<th scope="col">${esc((head[c] || '').replace(/\n/g, ' '))}</th>`).join('')}</tr></thead>
-      <tbody>${[...items, ...(q ? [] : [blank])].map(({ r, i, blank }) => `<tr${blank ? ' class="tr-new"' : ''}>${Array.from({ length: cols }, (_, c) => `<td data-r="${i + 1}" data-c="${c + 1}" tabindex="0"${blank && c === 0 ? ' data-ph="+ 새 줄"' : ''}>${esc(r[c] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      <tbody>${[...items, ...(q ? [] : [blank])].map(({ r, i, blank }) => `<tr${blank ? ' class="tr-new"' : ''}>${Array.from({ length: cols }, (_, c) => `<td data-r="${i + 1}" data-c="${c + 1}" tabindex="0"${blank && c === 0 ? ' data-ph="+ 새 줄"' : ''}>${esc(r[c] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`, table);
     body.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === d.tab) return; S.q = ''; body.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === b)); body.querySelector('.tr-wrap').classList.add('loading'); load(b.dataset.tab); });
-    const qi = body.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; table(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(pos, pos); };
     const del = body.querySelector('.tr-del'); if (del) del.onclick = () => window.ask?.(`${cur.agency} · ${cur.title}`, { title: '체험단 목록에서 뺄까요?', ok: '빼기', danger: true }).then(async ok => { if (!ok) return; try { S.sheets = (await call({ op: 'sheetRemove', id: S.id })).sheets; mem('sheets', S.sheets); TE.load(true); frame(); show(); } catch (e) { toast(e.message); } });
     const tb = body.querySelector('tbody');
     tb.onclick = e => { const td = e.target.closest('td'); if (td) edit(td); };
@@ -106,18 +131,17 @@
     const sourceRows = (TE.sources || []).filter(x => !S.agency || x.agency === S.agency);
     const labels = { ready: '읽기 연결됨', unavailable: '읽기 실패 · 공유 권한 또는 파일 확인 필요', format: '이름 머리글을 찾지 못함', empty: '읽을 데이터 없음' };
     const intakeCard = (e,i,type) => `<li><button type="button" class="tc-intake-card" data-${type}="${i}"><b>${esc(e.name)}</b><span>${esc([e.agency,e.proc,e.status].filter(Boolean).join(' · '))}</span><small>${esc(e.date || e.rawDate || '날짜 미정')} · ${esc(e.tab)} ${e.r}행</small><em>${e.cols?.date ? (e.date ? '확인·수정' : '일정 잡기') : '정보 확인'}</em></button></li>`;
-    body.innerHTML = `<div class="tr-tools tc-listtools"><input type="search" class="tr-q" placeholder="이름·시술·SNS 검색" value="${esc(S.q)}" aria-label="검색"><button type="button" class="tc-refresh" aria-label="시트에서 다시 불러오기">새로고침</button></div>
+    paintSearch(body, `<div class="tr-tools tc-listtools"><input type="search" class="tr-q" placeholder="이름·시술·SNS 검색" value="${esc(S.q)}" aria-label="검색"><button type="button" class="tc-refresh" aria-label="시트에서 다시 불러오기">새로고침</button></div>
       <div class="tc-intake-grid"><section><h2>일정 잡기 <small>${pending.length}</small></h2><p class="muted">방문일이 비어 있거나 날짜 확인이 필요한 원본 행이에요.</p><ul>${pending.slice(0,S.pendingAll ? pending.length : 6).map((e,i)=>intakeCard(e,i,'pending')).join('') || '<li class="muted">일정 미정인 항목이 없어요.</li>'}</ul>${pending.length>6 ? `<button type="button" class="tc-pending-more">${S.pendingAll?'접기':'전체 '+pending.length+'건 보기'}</button>` : ''}</section>
       <section><h2>원본 표 하단 항목</h2><p class="muted">원본 행 번호가 큰 항목부터 표시해요. 등록 시각 순서는 아니에요.</p><ul>${recent.map((e,i)=>intakeCard(e,i,'recent')).join('') || '<li class="muted">표시할 정보가 없어요.</li>'}</ul></section></div>
       <details class="tc-sources" ${sourceRows.some(x=>x.status!=='ready')?'open':''}><summary>시트 연결 상태</summary><ul>${sourceRows.map(x=>`<li><b>${esc(x.agency)}</b> · ${esc(labels[x.status]||x.status)} <a href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(x.sheet)}/edit" target="_blank" rel="noopener">원본 열기</a></li>`).join('')}</ul><p class="muted">읽기 실패는 서버 실행 계정의 공유 권한·파일 주소를 확인해 주세요. 메디힌트는 기존 수동 이관 시트이며, 포털의 새 정보가 자동으로 들어오는 연결은 아직 없어요.</p></details>
       <div class="tc-workspace"><div class="tc-calbox"></div><section class="tc-scheduled"><div class="tr-tabs" role="group" aria-label="기간">${[['soon','다가오는'],['past','지난'],['all','전체']].map(([k,l])=>`<button type="button" data-when="${k}" aria-pressed="${when===k}">${l} <small>${cnt(k)}</small></button>`).join('')}</div>
-      <ul class="tc-list">${rows.map(card).join('') || '<li class="muted tc-empty">잡힌 방문 일정이 없어요</li>'}</ul></section></div>`;
+      <ul class="tc-list">${rows.map(card).join('') || '<li class="muted tc-empty">잡힌 방문 일정이 없어요</li>'}</ul></section></div>`, paintEv);
     body.querySelector('.tc-pending-more')?.addEventListener('click',()=>{S.pendingAll=!S.pendingAll;paintEv();});
     body.querySelectorAll('[data-pending]').forEach(b=>b.onclick=()=>window.TrialEditor(pending[+b.dataset.pending],paintEv));
     body.querySelectorAll('[data-recent]').forEach(b=>b.onclick=()=>window.TrialEditor(recent[+b.dataset.recent],paintEv));
     body.querySelectorAll('[data-when]').forEach(b => b.onclick = () => { S.when = b.dataset.when; paintEv(); });
     paintCal(body.querySelector('.tc-calbox'), found);
-    const qi = body.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; paintEv(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(pos, pos); };
     const rf = body.querySelector('.tc-refresh'); rf.onclick = () => { rf.disabled = true; TE.load(true).then(paintEv).catch(e => toast(e.message)).finally(() => { rf.disabled = false; }); };
     body.querySelectorAll('[data-i]').forEach(b => b.onclick = () => window.TrialEditor(rows[+b.dataset.i], paintEv));
   }
@@ -202,7 +226,7 @@
     reload() { return this.open(); },
     async open() {
       host = document.getElementById('trialHub'); frame(); show();
-      try { const j = await call({ op: 'list' }); S.sheets = j.sheets || []; S.admin = !!j.admin; mem('sheets', S.sheets); frame(); show(); } catch (e) { toast(e.message); }
+      try { const j = await call({ op: 'list' }); S.sheets = j.sheets || []; S.admin = !!j.admin; mem('sheets', S.sheets); frame(true); show(); } catch (e) { toast(e.message); }
     }
   };
 })();
