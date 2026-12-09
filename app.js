@@ -2247,9 +2247,11 @@
     const mine = C.PEOPLE.find(p => p.name === state.dir.me && !p.director); // 접속한 사람의 일일보고를 먼저
     if (mine && !boot.moved && state.person !== mine.name && !isDirector()) { boot.moved = true; state.person = mine.name; state.rows = []; state.sel = null; renderPeople(); load(); }
     if (state.view === 'home') renderHome(); if (state.view === 'team') renderTeam();
+    if (state.notices && state.view === 'notice') paintNotices();
+    if (state.notices && state.view === 'clinic') renderClinic();
   }
   // 화면 개인 설정을 접속 계정에 저장(서버): 기기(윈도우·맥)를 오가도 같은 설정. 서버가 비어 있으면 윈도우 PC 설정을 먼저 올림
-  const PREF_SKIP = /^(accessCode|revenueKey|revenueAdminKey|rvLast)$|^c:|^profile@@|^prefs@@/;
+  const PREF_SKIP = /^(accessCode|revenueKey|revenueAdminKey|rvLast)$|^c:|^profile@@|^prefs@@|^nt-read:/;
   const prefSnap = () => { const o = {}; try { Object.keys(localStorage).filter(k => !PREF_SKIP.test(k)).sort().forEach(k => { o[k] = localStorage[k]; }); } catch {} return o; };
   const prefSig = o => { let h = 5381; const t = JSON.stringify(o); for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(36); };
   const prefMeta = () => { try { return JSON.parse(localStorage['prefs@@sync'] || '{}'); } catch { return {}; } };
@@ -2588,6 +2590,29 @@
     box.append(grid);
   }
   // 아르스킨 캘린더: 병원 전 직원 연월차만 (마케팅 공용 캘린더 월간 보기와 같은 모양)
+  // 기존 공지에 일괄 NEW를 붙이지 않는다. 작성 시각은 서버에서 KST 날짜로 내려온다.
+  const NOTICE_NEW_FROM = '2026-12-09';
+  const noticeReadKey = () => state.dir.me ? 'nt-read:' + encodeURIComponent(state.dir.me) : '';
+  const noticeReadState = new Map();
+  function readNotices(key) {
+    if (!noticeReadState.has(key)) {
+      let old; try { old = JSON.parse(localStorage.getItem(key)); } catch {}
+      noticeReadState.set(key, new Set(Array.isArray(old) ? old.filter(id => typeof id === 'string') : []));
+    }
+    return noticeReadState.get(key);
+  }
+  function noticeNew(x) {
+    const key = noticeReadKey(), day = String(x.at || '').slice(0, 10);
+    return key && can('notice') && x.id && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= NOTICE_NEW_FROM && !readNotices(key).has(x.id)
+      ? `<i class="nt-new" data-nt-unread="${esc(x.id)}"><span class="nt-new-label">NEW</span></i>` : '';
+  }
+  function noticeRead(id) {
+    const key = noticeReadKey();
+    if (!key || !can('notice') || !id || readNotices(key).has(id)) return;
+    const ids = readNotices(key); ids.add(id);
+    try { localStorage.setItem(key, JSON.stringify([...ids])); } catch {}
+    document.querySelectorAll(`[data-nt-unread="${CSS.escape(id)}"]`).forEach(b => b.remove());
+  }
   // 원내 공지: 모두 보고, 작성은 관리자 6명(서버 NOTICE_WRITERS)
   async function loadNotices() { try { const j = await api.post({ action: 'notice', op: 'list' }); state.notices = j; } catch {} paintNotices(); gsItems.repaint?.(); }
   async function noticeEdit(body) { try { state.notices = await api.post({ action: 'notice', ...body }); } catch (e) { toast(e.message); } paintNotices(); }
@@ -2670,7 +2695,7 @@
     const shown = inC.filter(x => !ty || (ty === 'p') === perm(x)).map(x => ({ x, s: st(x) })).sort((a, b) => a.s.k - b.s.k || (a.x.to || '9').localeCompare(b.x.to || '9'));
     const live = shown.filter(e => e.s.k < 2), ended = shown.filter(e => e.s.k === 2);
     const card = ({ x, s }) => { const img = (x.body || '').match(/!\[[^\]]*\]\(((?:assets\/|https:\/\/)[^)\s]+)\)/); const pct = !perm(x) && s.k === 0 ? Math.min(100, Math.max(3, (dd(x.from, today) + 1) / (dd(x.from, x.to || x.from) + 1) * 100)) : s.k === 2 ? 100 : 0;
-      return `<button type="button" class="nte-card ${s.c}" data-nid="${esc(x.id)}">${img ? `<img src="${esc(img[1])}" alt="" loading="lazy">` : ''}<span class="nte-body"><span class="nte-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}<span class="nte-st">${esc(s.t)}</span></span><b>${esc(x.title.replace(/^\[이벤트\]\s*/, ''))}</b>${!perm(x) ? `<small>${esc((x.from || x.to).slice(5).replace('-', '/'))} ~ ${esc(x.to.slice(5).replace('-', '/'))}</small><span class="nte-bar"><i style="width:${pct}%"></i></span>` : `<small>${x.from ? esc(x.from.slice(5).replace('-', '/')) + '부터 ' : ''}상시 진행</small>`}</span></button>`; };
+      return `<button type="button" class="nte-card ${s.c}" data-nid="${esc(x.id)}">${img ? `<img src="${esc(img[1])}" alt="" loading="lazy">` : ''}<span class="nte-body"><span class="nte-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}<span class="nte-st">${esc(s.t)}</span></span><b>${noticeNew(x)}${esc(x.title.replace(/^\[이벤트\]\s*/, ''))}</b>${!perm(x) ? `<small>${esc((x.from || x.to).slice(5).replace('-', '/'))} ~ ${esc(x.to.slice(5).replace('-', '/'))}</small><span class="nte-bar"><i style="width:${pct}%"></i></span>` : `<small>${x.from ? esc(x.from.slice(5).replace('-', '/')) + '부터 ' : ''}상시 진행</small>`}</span></button>`; };
     const nLive = f => inC.filter(x => f(x) && st(x).k < 2).length;
     host.innerHTML = `<div class="nte-head"><h2 class="nte-h">이벤트 <small>${live.length}</small></h2></div>
       <div class="nte-type" role="group" aria-label="프로모션 종류">${[['', '전체', () => true], ['t', '기간제 프로모션', x => !perm(x)], ['p', '상시 프로모션', perm]].map(([k, t, f]) => `<button type="button" data-ty="${k}" aria-pressed="${ty === k}">${t} <small>${nLive(f)}</small></button>`).join('')}</div>
@@ -2685,10 +2710,10 @@
   }
   // 공지 팝업: 이벤트 카드·캘린더 막대를 누르면 본문을 바로 띄움
   function noticeDlg(id) {
-    const x = (state.notices?.notices || []).find(n => n.id === id); if (!x) return;
+    const x = (state.notices?.notices || []).find(n => n.id === id); if (!x || !can('notice')) return;
     const per = x.from ? (!isPermN(x) ? `${x.from.slice(5).replace('-', '/')} ~ ${x.to.slice(5).replace('-', '/')}` : `${x.from.slice(5).replace('-', '/')}부터 상시`) : (isEventN(x) ? '상시' : '');
     const d = el(`<dialog class="nt-dlg" aria-labelledby="ntdT"><div class="ntd-head"><div><p class="ntd-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}${isEventN(x) ? `<span>${isPermN(x) ? '상시 프로모션' : '기간제 프로모션'}</span>` : ''}${per ? `<span>${esc(per)}</span>` : ''}</p><h2 id="ntdT">${esc(x.title)}</h2><small>${esc(disp(x.by))} · ${esc(x.at.slice(0, 10).replace(/-/g, '. '))}</small></div><button type="button" class="ntd-x" aria-label="닫기">✕</button></div><div class="nt-body ntd-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}</div></dialog>`);
-    document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('.ntd-x').onclick = () => d.close(); d.onclick = e => { if (e.target === d) d.close(); };
+    document.body.append(d); d.showModal(); noticeRead(id); d.onclose = () => d.remove(); d.querySelector('.ntd-x').onclick = () => d.close(); d.onclick = e => { if (e.target === d) d.close(); };
   }
   // 공지 기간 캘린더: 일~토 달력 위에 공지 기간을 막대로. 막대를 누르면 그 공지를 펼침
   function paintNoticeCal(list) {
@@ -2704,7 +2729,7 @@
     const n = state.notices || { notices: [], can: false }, open = state.ntOpen || new Set(); state.ntOpen = open;
     box.innerHTML = `<div class="nt-head"><h2>원내 공지 <small>${n.notices.length}</small></h2>${n.can ? '<button type="button" class="nt-write" aria-expanded="false">공지 쓰기</button>' : ''}</div>
       ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-period">기간 <input type="date" name="from" aria-label="기간 시작"> ~ <input type="date" name="to" aria-label="기간 끝"></label><label class="nt-period">국가 <select name="country" aria-label="국가">' + ['', ...NT_COUNTRIES].map(c => '<option value="' + c + '">' + (c || '없음') + '</option>').join('') + '</select></label><label class="nt-pin"><input type="checkbox" name="event"> 이벤트</label><label class="nt-pin"><input type="checkbox" name="always"> 상시</label><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}
-      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${n.can && state.ntEditId === x.id ? `<form class="nt-form nt-edit" data-eid="${esc(x.id)}"><input name="title" maxlength="80" required value="${esc(x.title)}" aria-label="공지 제목"><textarea name="body" rows="5" maxlength="3000" aria-label="공지 내용">${esc(x.body)}</textarea><button type="button" data-ecancel>취소</button><button class="primary">저장</button></form>` : ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><span class="nt-period">기간 <input type="date" data-pf="${esc(x.id)}" value="${esc(x.from || '')}" aria-label="기간 시작"> ~ <input type="date" data-pt="${esc(x.id)}" value="${esc(x.to || '')}" aria-label="기간 끝"></span><span class="nt-period">국가 <select data-pc="${esc(x.id)}" aria-label="국가">${['', ...NT_COUNTRIES].map(c => `<option value="${c}"${c === (x.country || '') ? ' selected' : ''}>${c || '없음'}</option>`).join('')}</select></span><label class="nt-period"><input type="checkbox" data-pe="${esc(x.id)}"${isEventN(x) ? ' checked' : ''}> 이벤트</label><label class="nt-period"><input type="checkbox" data-pa="${esc(x.id)}"${x.always ? ' checked' : ''}> 상시</label><button type="button" data-edit="${esc(x.id)}">수정</button><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || (state.notices ? '<li class="muted nt-empty">아직 공지가 없어요</li>' : SKEL(4, 'li'))}</ul>
+      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${noticeNew(x)}${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${n.can && state.ntEditId === x.id ? `<form class="nt-form nt-edit" data-eid="${esc(x.id)}"><input name="title" maxlength="80" required value="${esc(x.title)}" aria-label="공지 제목"><textarea name="body" rows="5" maxlength="3000" aria-label="공지 내용">${esc(x.body)}</textarea><button type="button" data-ecancel>취소</button><button class="primary">저장</button></form>` : ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><span class="nt-period">기간 <input type="date" data-pf="${esc(x.id)}" value="${esc(x.from || '')}" aria-label="기간 시작"> ~ <input type="date" data-pt="${esc(x.id)}" value="${esc(x.to || '')}" aria-label="기간 끝"></span><span class="nt-period">국가 <select data-pc="${esc(x.id)}" aria-label="국가">${['', ...NT_COUNTRIES].map(c => `<option value="${c}"${c === (x.country || '') ? ' selected' : ''}>${c || '없음'}</option>`).join('')}</select></span><label class="nt-period"><input type="checkbox" data-pe="${esc(x.id)}"${isEventN(x) ? ' checked' : ''}> 이벤트</label><label class="nt-period"><input type="checkbox" data-pa="${esc(x.id)}"${x.always ? ' checked' : ''}> 상시</label><button type="button" data-edit="${esc(x.id)}">수정</button><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || (state.notices ? '<li class="muted nt-empty">아직 공지가 없어요</li>' : SKEL(4, 'li'))}</ul>
       ${n.notices.length > 5 ? `<button type="button" class="nt-more">${state.ntAll ? '접기' : `전체 ${n.notices.length}개 보기`}</button>` : ''}`;
     const f = box.querySelector('.nt-form'), w = box.querySelector('.nt-write');
     if (w) w.onclick = () => { f.hidden = !f.hidden; w.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.title.focus(); };
@@ -2713,7 +2738,14 @@
     box.onclick = e => {
       const ed = e.target.closest('[data-edit]'); if (ed) { state.ntEditId = ed.dataset.edit; paintNotices(); return box.querySelector('.nt-edit textarea')?.focus(); }
       if (e.target.closest('[data-ecancel]')) { state.ntEditId = null; return paintNotices(); }
-      const t = e.target.closest('.nt-title'); if (t) { open.has(t.dataset.id) ? open.delete(t.dataset.id) : open.add(t.dataset.id); return paintNotices(); }
+      const t = e.target.closest('.nt-title'); if (t) {
+        const id = t.dataset.id;
+        if (open.has(id)) open.delete(id);
+        else { open.add(id); noticeRead(id); }
+        paintNotices();
+        box.querySelector(`.nt-title[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+        return;
+      }
       const pin = e.target.closest('[data-pin]'); if (pin) { const x = n.notices.find(y => y.id === pin.dataset.pin); return noticeEdit({ op: 'pin', id: x.id, pin: !x.pin }); }
       const del = e.target.closest('[data-del]'); if (del) return ask(n.notices.find(y => y.id === del.dataset.del)?.title || '', { title: '공지를 삭제할까요?', ok: '삭제', danger: true }).then(ok => ok && noticeEdit({ op: 'delete', id: del.dataset.del }));
       if (e.target.closest('.nt-more')) { state.ntAll = !state.ntAll; paintNotices(); }
@@ -2806,7 +2838,7 @@
     box.innerHTML = `<header class="lv-head"><div><h1>아르스킨 대시보드</h1><p>${fmtDate(today)} · 오늘 병원 전체 현황</p></div></header>
       <div class="cl-grid">
         <section class="home-card cl-card"><div class="cl-h"><h2>원내 공지</h2><button type="button" class="cl-more" data-go="notice">전체 ›</button></div>
-          <ul class="cl-list">${nts.map(x => `<li${x.pin ? ' class="pin"' : ''}>${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><small>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</small></li>`).join('') || (state.notices ? '<li class="muted">아직 공지가 없어요</li>' : SKEL(3, 'li'))}</ul></section>
+          <ul class="cl-list">${nts.map(x => `<li${x.pin ? ' class="pin"' : ''}>${noticeNew(x)}${x.pin ? '<em>고정</em>' : ''}${can('notice') ? `<button type="button" class="cl-notice-link" data-nt-open="${esc(x.id)}">${esc(x.title)}</button>` : `<b>${esc(x.title)}</b>`}<small>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</small></li>`).join('') || (state.notices ? '<li class="muted">아직 공지가 없어요</li>' : SKEL(3, 'li'))}</ul></section>
         <section class="home-card cl-card"><div class="cl-h"><h2>오늘 휴무 <small>${state.dir.ok ? off.length + '명' : ''}</small></h2><button type="button" class="cl-more" data-go="hospital">캘린더 ›</button></div>
           <ul class="cl-chips">${off.map(l => `<li style="--pc:${esc(ppl(l.who).color)}"><i class="lv-dot"></i>${esc(ppl(l.who).label)} <small>${esc(l.kind)}</small></li>`).join('') || (state.dir.ok ? '<li class="muted">모두 출근해요</li>' : SKEL(2, 'li'))}</ul></section>
         ${can('stock') ? (sk => `<section class="home-card cl-card cl-stock"><div class="cl-h"><h2>재고 부족 <small>${sk ? sk.length + '개' : ''}</small></h2><button type="button" class="cl-more" data-go="stock">재고 ›</button></div>
@@ -2822,6 +2854,7 @@
         ${state.offboard ? '<section class="home-card cl-team cl-staff"><h2>직원 관리</h2><nav class="home-links cl-links"><button type="button" class="cl-edit"><span>직원 정보 · 권한 수정</span><i aria-hidden="true">›</i></button><button type="button" class="cl-off"><span>퇴사 처리 · 로그인 차단</span><i aria-hidden="true">›</i></button></nav></section>' : ''}
       </div>`;
     box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => b.dataset.go === 'sheet' ? openDirSheet() : setView(b.dataset.go)); applyPerms();
+    box.querySelectorAll('[data-nt-open]').forEach(b => b.onclick = () => noticeDlg(b.dataset.ntOpen));
     box.querySelectorAll('.cl-team').forEach(c => { c.hidden = !c.querySelector('.cl-links > :not(.perm-off)'); }); box.querySelector('.cl-off')?.addEventListener('click', offboardPanel); box.querySelector('.cl-edit')?.addEventListener('click', staffPicker); // 열 수 있는 메뉴가 없는 팀 카드는 숨김
     const missing = (can('trial') && !state.trialEv) || (!state.notices && !renderClinic.ntFail); // 아직 못 받은 값이 있으면 60초 쿨다운 대신 바로 다시 불러온다
     if (renderClinic.busy || (!missing && Date.now() - (renderClinic.at || 0) < 6e4)) return; renderClinic.busy = true; renderClinic.at = Date.now();
