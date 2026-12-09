@@ -2551,3 +2551,11 @@ thead .pm-who{z-index:3}
 .ac-history summary small{color:var(--text-2);margin-inline-start:4px}
 .ac-history .lv-item{grid-template-columns:54px minmax(0,1fr) auto}
 .hosp-self{font-size:14px;color:var(--text-2)}
+
+/* Per-notice NEW; theme colors keep the badge readable in light and dark mode. */
+.nt-new{display:inline-flex;flex:none;align-items:center;padding:2px 6px;border-radius:999px;background:var(--blue-weak);color:var(--blue-text);font-size:10px;font-weight:750;font-style:normal;line-height:1.2;letter-spacing:.02em;vertical-align:middle}
+.nt-title .nt-new-label,.nt-new .nt-new-label{font:inherit;color:inherit}
+.nte-body b .nt-new{margin-inline-end:5px}
+.cl-list .cl-notice-link{flex:1;min-width:0;padding:5px 2px;background:none;text-align:start;font:inherit;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-list .cl-notice-link:hover{text-decoration:underline}
+@media(pointer:coarse){.cl-list .cl-notice-link{min-height:44px}}
