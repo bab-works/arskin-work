@@ -1342,19 +1342,79 @@
   const evColor = r => String(r.order || '').split(' ').find(t => t.startsWith('c:'))?.slice(2) || ''; // 일정 색 (순서 칸에 c:색)
   const nextDate = (d, rule) => { if (rule !== 'm') return shiftDate(d, REPEAT[rule]); const t = new Date(d + 'T00:00:00'); t.setMonth(t.getMonth() + 1); return iso(t); };
   // 반복 일정을 완료하면 다음 회차를 만든다(이미 있으면 만들지 않음)
-  function spawnNext(r) {
-    if (!ruleOf(r) || !isDone(r)) return;
+  function nextOccurrence(r) {
+    if (!ruleOf(r) || !isDone(r)) return null;
     const d = nextDate(r.date, ruleOf(r)), key = r.origin || r.id;
-    if (state.shared.some(x => x.section === r.section && x.date === d && (x.origin || x.id) === key)) return;
-    const { id, ...rest } = r;
-    addRow({ ...rest, date: d, status: '', completed: '', origin: key });
-    toast(`다음 일정(${d.slice(5).replace('-', '/')})을 만들었습니다`);
+    const rows = r._who === SHARED && isDirector() ? state.mktEvents || [] : state.shared;
+    if (rows.some(x => x.section === r.section && x.date === d && (x.origin || x.id) === key)) return null;
+    return { ...r, id: d.replace(/-/g, '') + '-repeat-' + key, date: d, status: '', completed: '', origin: key };
+  }
+  const togglingEvents = new Set();
+  async function toggleEventDone(r, box) {
+    const owner = r._who, key = owner + '|' + r.id;
+    if (togglingEvents.has(key)) { box.checked = isDone(r); return; }
+    const row = { ...r, status: box.checked ? 'done' : '' }, next = nextOccurrence(row);
+    togglingEvents.add(key); box.disabled = true;
+    try {
+      await eventWrite(next ? [row, next] : row, owner);
+      rememberEvent(row, owner, r);
+      if (next) { rememberEvent(next, owner); toast(`다음 일정(${next.date.slice(5).replace('-', '/')})을 만들었습니다`); }
+      if (isDone(row) && box.isConnected) confetti(box);
+    } catch (e) { toast('일정 완료 상태 저장 실패: ' + e.message); }
+    finally {
+      togglingEvents.delete(key); renderShared(); renderTimeline();
+    }
   }
   // 새 일정 기본 시각: 지금과 가장 가까운 30분 단위부터 1시간
   const nearSlot = () => { const k = new Date(Date.now() + 9 * 36e5), m = Math.min(23 * 60, Math.round((k.getUTCHours() * 60 + k.getUTCMinutes()) / 30) * 30); return { start: toTime(m), end: toTime(m + 60) }; };
-  let editing = null;
+  const canEditMarketingCal = () => !!state.marketer && canEdit('daily') && !state.revOnly;
+  const canEditEvent = r => r._who === SHARED ? canEdit('daily') : r._who === DIRECTOR_WHO ? canEdit('director') : !readOnly();
+  let editing = null, sharedWriteEpoch = 0;
+  const eventWrite = async (row, owner) => {
+    const rows = Array.isArray(row) ? row : [row];
+    for (let n = 0; ; n++) {
+      try {
+        const j = await api.post({ action: 'upsert', rows, who: owner });
+        if (j.ok !== true) throw new Error('서버에서 저장 완료를 확인하지 못했어요');
+        if (owner === SHARED || owner === DIRECTOR_WHO) sharedWriteEpoch++;
+        return;
+      } catch (e) {
+        if (n >= 1 || !NET_ERR.test(e.message)) throw e;
+        await new Promise(r => setTimeout(r, 1000));
+      }
+    }
+  };
+  // 서버 확인 뒤 화면에 반영. 실패해도 같은 ID와 입력값으로 안전하게 다시 저장할 수 있다.
+  async function submitEvent(ed, work, button = 'beSave') {
+    if (ed.pending) return;
+    ed.pending = true;
+    const actions = ['beSave', 'beCopy', 'beDelete', 'beCancel'];
+    actions.forEach(id => $(id).disabled = true);
+    $(button).setAttribute('aria-busy', 'true');
+    try { await work(); }
+    catch (e) { if (editing === ed) { $('beError').textContent = '저장 실패: ' + e.message; alignEventEditor(ed.top); } else toast('저장 실패: ' + e.message); }
+    finally {
+      ed.pending = false;
+      $(button).removeAttribute('aria-busy');
+      actions.forEach(id => $(id).disabled = false);
+    }
+  }
+  function rememberEvent(r, owner, target) {
+    const shared = owner === SHARED || owner === DIRECTOR_WHO, key = owner === SHARED && isDirector() ? 'mktEvents' : shared ? 'shared' : 'rows', prev = target && { ...target };
+    if (shared ? owner === SHARED || isDirector() : owner === state.person && r.date === state.sel) {
+      state[key] ||= [];
+      const current = state[key].find(x => x.id === r.id && x.date === r.date && (!shared || x._who === r._who));
+      if (current) Object.assign(current, r); else state[key].push(r);
+    }
+    if (target) { Object.assign(target, r); record('수정', () => { Object.assign(target, prev); const x = state[key]?.find(y => y.id === target.id && y.date === target.date); if (x) Object.assign(x, prev); save([target], owner); }); }
+    else record('추가', () => { state[key] = (state[key] || []).filter(x => x.id !== r.id); removeIds([r.date + '|' + r.id], owner); });
+  }
+  function alignEventEditor(top) { const p = $('blockEditor'); p.style.top = Math.max(8, Math.min(innerHeight - p.offsetHeight - 8, top)) + 'px'; }
   function openEditor(r, anchor, isNew) {
-    editing = { r, isNew };
+    if (editing?.pending) return;
+    if (!canEditEvent(r)) return toast('보기 전용이라 일정을 수정할 수 없어요');
+    editing = { r, isNew, draftId: isNew ? newId(r.date) : r.id, owner: r._who || state.person };
+    $('beError').textContent = '';
     const p = $('blockEditor'); p.classList.remove('hidden');
     $('beTitle').value = r.text; $('beStart').value = r.start; $('beEnd').value = r.end;
     $('beDelete').classList.toggle('hidden', !!isNew);
@@ -1364,30 +1424,43 @@
     $('beRepeatWrap').hidden = !isEv; $('beExtWrap').hidden = !isEv; $('beRepeat').value = isEv ? ruleOf(r) : ''; $('beExt').checked = isEv && isExt(r); $('beInt').checked = isEv && isInt(r);
     $('beWhoWrap').hidden = r.section !== '일정'; if (r.section === '일정') $('beWho').innerHTML = ['공용', ...marketers().map(p => p.name)].map(n => `<option value="${esc(n)}"${n === (r.col || '공용') ? ' selected' : ''}>${n === '공용' ? '마케팅 공용 (모두)' : esc(disp(n))}</option>`).join(''); // 공용은 모든 담당자 필터에 보임
     { const on = r.section === '일정' && !isNew && !isDirector(); $('beAlarmWrap').hidden = !on; if (on) { $('beAlarm').checked = !calMuted().has(String(r.id)); $('beAlarm').disabled = calMuteAll(); $('beAlarmNote').textContent = calMuteAll() ? '캘린더 오른쪽 위에서 전체 알림이 꺼져 있어요' : '아침 요약·30분 전 알림 · 나에게만 적용'; } }
-    $('beCopyWrap').hidden = !!isNew; $('beCopyDate').value = shiftDate(r.date, 7);
+    const copyTo = $('beCopyTo'), allowed = [canEdit('daily'), canEdit('director'), state.person === state.dir.me && !readOnly()];
+    Array.from(copyTo.options).forEach((o, i) => { o.disabled = o.hidden = !allowed[i]; });
+    copyTo.selectedIndex = isDirector() && allowed[1] ? 1 : allowed.findIndex(Boolean);
+    $('beCopyWrap').hidden = !!isNew || copyTo.selectedIndex < 0; $('beCopyDate').value = shiftDate(r.date, 7);
     const a = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2 - 130, top: innerHeight / 2 - 80, width: 0 };
     p.style.left = Math.max(8, Math.min(innerWidth - 350, a.left - 350)) + 'px';
-    p.style.top = Math.max(8, Math.min(innerHeight - 170, a.top)) + 'px';
+    editing.top = a.top; alignEventEditor(a.top);
     $('beTitle').focus();
   }
-  function closeEditor() { $('blockEditor').classList.add('hidden'); editing = null; }
+  function closeEditor(force = false) { if (force !== true && editing?.pending) return; $('blockEditor').classList.add('hidden'); editing = null; }
   addEventListener('pointerdown', e => { if (editing && !$('blockEditor').contains(e.target) && !e.target.closest('.sc-add,.sc-ev,.tl-block,.tl-grid')) closeEditor(); }, true);
   $('beCancel').onclick = closeEditor;
   $('beAlarm').onchange = e => { if (!editing) return; setCalMute(editing.r.id, !e.target.checked); toast(e.target.checked ? '이 일정 알림을 켰어요' : '이 일정 알림을 껐어요 (나에게만)'); renderShared(); };
   // 복제: 날짜와 대상 캘린더(마케팅 공용 / 원장님 / 내 타임라인)를 골라 같은 내용으로 새로 만든다
-  $('beCopy').onclick = async () => {
-    if (!editing) return;
-    const r = editing.r, d = $('beCopyDate').value, to = $('beCopyTo').value;
+  $('beCopy').onclick = () => {
+    const ed = editing;
+    if (!ed || ed.pending) return;
+    const r = ed.r, d = $('beCopyDate').value, to = $('beCopyTo').value;
     if (!d) return toast('복제할 날짜를 고르세요');
+    if (!$('beCopyTo').selectedOptions[0] || $('beCopyTo').selectedOptions[0].disabled) return;
     const text = $('beTitle').value.trim() || r.text, start = normTime($('beStart').value), end = normTime($('beEnd').value);
-    if (to === 'me') { if (!start || !end) return toast('타임라인은 시작·종료 시각이 필요합니다'); const row = { id: newId(d), date: d, section: '타임라인', col: '', status: '', text, start, end }; if (d === state.sel) state.rows.push(row); await save([row]); }
-    else { const who = to, section = to === '원장님' ? '원장님일정' : '일정', row = { id: newId(d), date: d, section, col: to === '원장님' ? '' : state.person, status: '', text, start, end };
-      await api.post({ action: 'upsert', rows: [row], who }); if ((to === '원장님') === isDirector()) state.shared.push({ ...row, _who: who }); }
-    toast(`${d.slice(5).replace('-', '/')} ${to === 'me' ? '내 타임라인' : to === '원장님' ? '원장님 캘린더' : '마케팅 공용'}에 복제했습니다`);
-    closeEditor(); renderShared(); renderTimeline();
+    if (to === 'me' && (!start || !end)) return toast('타임라인은 시작·종료 시각이 필요합니다');
+    const key = d + '|' + to;
+    if (ed.copyKey !== key) { ed.copyKey = key; ed.copyId = newId(d); }
+    const owner = to === 'me' ? state.dir.me : to, section = to === 'me' ? '타임라인' : to === DIRECTOR_WHO ? '원장님일정' : '일정';
+    const row = { id: ed.copyId, date: d, section, col: to === SHARED ? '공용' : '', status: '', text, start, end, ...(to === 'me' ? {} : { _who: owner }) };
+    $('beError').textContent = '';
+    return submitEvent(ed, async () => {
+      await eventWrite(row, owner); rememberEvent(row, owner);
+      toast(`${d.slice(5).replace('-', '/')} ${to === 'me' ? '내 타임라인' : to === DIRECTOR_WHO ? '원장님 캘린더' : '마케팅 공용'}에 복제했습니다`);
+      closeEditor(true); renderShared(); renderTimeline();
+    }, 'beCopy');
   };
   $('beSave').onclick = () => {
-    if (!editing) return;
+    const ed = editing;
+    if (!ed || ed.pending || !canEditEvent(ed.r)) return;
+    $('beError').textContent = '';
     const text = $('beTitle').value.trim(), start = normTime($('beStart').value), end = normTime($('beEnd').value);
     if (!text) return toast('내용을 입력하세요');
     if (['beStart', 'beEnd'].some(id => $(id).value.trim() && !normTime($(id).value))) return toast('시각은 0930, 14 처럼 24시로 입력하세요');
@@ -1399,9 +1472,14 @@
     if (editing.r.section === '타임라인') t.col = 'c:' + pick;
     if (editing.r.section === '일정') t.col = $('beWho').value;
     if (['일정', '원장님일정'].includes(editing.r.section)) t.order = [$('beRepeat').value, $('beExt').checked && 'ext', $('beInt').checked && 'int', pick !== 'blue' && 'c:' + pick].filter(Boolean).join(' ') || '-'; // shortcut: 일정 행은 '순서' 칸에 반복 규칙(w/2w/m)을 저장, 일정 정렬은 시각으로 하므로 겹치지 않음
-    if (editing.isNew) addRow({ ...editing.r, ...t }); else updateRow(editing.r, t);
-    state.ext = null; // 대시보드 외부 미팅 다시 받기
-    closeEditor(); renderTimeline(); renderShared();
+    const row = { id: ed.draftId, status: '', ...ed.r, ...t };
+    return submitEvent(ed, async () => {
+      await eventWrite(row, ed.owner);
+      rememberEvent(row, ed.owner, ed.isNew ? null : ed.r);
+      state.ext = null;
+      closeEditor(true); renderTimeline(); renderShared();
+      toast('일정을 저장했어요');
+    });
   };
   $('beDelete').onclick = () => { if (editing && !editing.isNew) deleteRow(editing.r); closeEditor(); renderTimeline(); renderShared(); };
   // 시각 직접 입력(24시): 9 → 09:00, 930 → 09:30, 1415 → 14:15, 14:5 → 14:05, 9.30·9시30분도 받음. 잘못되면 '' 
@@ -1683,18 +1761,20 @@
     api.post({ action: 'delete', ids: old.map(r => r.date + '|' + r.id), who: SHARED }).catch(() => {});
   }
   async function loadShared() {
-    const anchor = state.sharedAnchor || state.sel, ws = weekStart(anchor);
+    const anchor = state.sharedAnchor || state.sel; if (!anchor) return;
+    const ws = weekStart(anchor), writeEpoch = sharedWriteEpoch;
     const monthEnd = iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7), 0));
     const dir = isDirector(), owner = dir ? DIRECTOR_WHO : SHARED;
     const from = ['2026-10-01', shiftDate(ws, -1)].sort()[0], to = [shiftDate(weekStart(monthEnd), 6), shiftDate(ws, 6), todayKst()].sort().pop(); // 월간 보기 마지막 줄(다음 달 앞 며칠)까지
     const requested = anchor;
+    if (!dir) loadMarketingLeaves(anchor);
 
     const sk = `shared:${owner}:${from}:${to}`, sc = cacheGet(sk);
     if (sc && !state.shared.length) { state.shared = sc.map(r => ({ ...r, _who: owner })); whenIdle('shared', renderShared); }
-    try { const result = await api.get({ who: owner, from, to }); if (requested !== (state.sharedAnchor || state.sel) || dir !== isDirector()) return; const rows = result.rows.filter(r => !dir || r.section === '원장님일정'); cacheSet(sk, rows); state.shared = rows.map(r => ({ ...r, _who: owner })); }
+    try { const result = await api.get({ who: owner, from, to }); if (requested !== (state.sharedAnchor || state.sel) || dir !== isDirector()) return; if (writeEpoch !== sharedWriteEpoch) return loadShared(); const rows = result.rows.filter(r => !dir || r.section === '원장님일정'); cacheSet(sk, rows); state.shared = rows.map(r => ({ ...r, _who: owner })); }
     catch (e) { if (e.message !== 'unauthorized') toast('공통 데이터 불러오기 실패: ' + e.message); return; } // 코드 문제는 코드 입력 창이 따로 뜸
     if (!dir) weeklySharedCleanup(); // 지난주까지 끝낸 공통 변동 업무는 주 단위로 정리
-    if (dir) api.get({ who: SHARED, from, to }).then(j => { if (!isDirector()) return; state.mktEvents = j.rows.filter(r => r.section === '일정').map(r => ({ ...r, _who: SHARED })); whenIdle('shared', renderShared); }).catch(() => {}); // 원장님 캘린더에 공용 일정도 (다른 색)
+    if (dir) api.get({ who: SHARED, from, to }).then(j => { if (!isDirector() || requested !== (state.sharedAnchor || state.sel) || writeEpoch !== sharedWriteEpoch) return; state.mktEvents = j.rows.filter(r => r.section === '일정').map(r => ({ ...r, _who: SHARED })); whenIdle('shared', renderShared); }).catch(() => {}); // 원장님 캘린더에 공용 일정도 (다른 색)
     whenIdle('shared', renderShared);
   }
   // 캘린더 일정: 0.8초 꾹 누르면 들려서 다른 날짜 칸에 놓을 수 있다 (짧게 누르면 편집)
@@ -1780,14 +1860,73 @@
     cal.animate([{ height: h0 + 'px', overflow: 'hidden' }, { height: h1 + 'px', overflow: 'hidden' }], { duration: 320, easing: 'cubic-bezier(.2,0,0,1)' });
   }
   const evMin = r => { const m = r.start ? toMin(r.start) : NaN; return isFinite(m) ? m : 1e9; }; // 시간순, 시간 없는 일정은 맨 아래
-  // 전체 = 마케팅 공용 일정만, 사람 이름 = 공용 + 그 사람 일정
+  // 공식 연월차는 마케팅 팀원 정보만 읽는다. 공용 캘린더에서 만든 휴가는 별도 행으로 보존한다.
+  const MARKETING_LEAVE = { annual: '연차', am: '오전 반차', pm: '오후 반차', off: '오프' };
+  const mktLeaveType = r => String(r.order || '').split(' ').find(t => t.startsWith('mkl:'))?.slice(4);
+  const leaveKindKey = k => String(k || '').replace(/\s/g, '').replace('월차', '연차');
+  const mktLeaveKey = l => [l.who, l.date, leaveKindKey(l.kind)].join('|');
+  const mktMonthBounds = anchor => [shiftDate(anchor.slice(0, 7) + '-01', -7), shiftDate(iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7), 0)), 7)];
+  function loadMarketingLeaves(anchor, fresh = false) {
+    if (!anchor || !state.marketer || !can('daily') || state.revOnly || isDirector()) return;
+    const [from, to] = mktMonthBounds(anchor), key = state.dir.me + '|' + from;
+    if (loadMarketingLeaves.pending === key || (!fresh && state.mktOfficial?.key === key && Date.now() - state.mktOfficial.at < 55000)) return;
+    const generation = loadMarketingLeaves.generation = (loadMarketingLeaves.generation || 0) + 1;
+    loadMarketingLeaves.pending = key;
+    api.get({ action: 'marketingLeaves', from, to }, 20000).then(j => {
+      if (generation !== loadMarketingLeaves.generation || state.dir.me + '|' + mktMonthBounds(state.sharedAnchor || state.sel || anchor)[0] !== key || !Array.isArray(j.leaves)) return;
+      state.mktOfficial = { key, at: Date.now(), leaves: j.leaves.map(l => ({ who: l.who, date: l.date, kind: l.kind })) };
+      whenIdle('shared', renderShared);
+    }).catch(() => {}).finally(() => { if (generation === loadMarketingLeaves.generation) loadMarketingLeaves.pending = null; });
+  }
+  addEventListener('leavechange', () => loadMarketingLeaves(state.sharedAnchor || state.sel, true));
+  addEventListener('offchange', () => loadMarketingLeaves(state.sharedAnchor || state.sel, true));
+  function marketingLeaveItems(anchor) {
+    const feed = state.mktOfficial, key = state.dir.me + '|' + mktMonthBounds(anchor)[0];
+    // 서버 버전 교체 중에는 기존 읽기 가능한 연월차만 유지. 새 피드의 허용 범위를 넓히지 않는다.
+    const official = feed?.key === key ? feed.leaves : state.leaves;
+    const seen = new Set(), active = n => marketers().some(p => p.name === n);
+    return [...official.map(l => ({ who: lvWho(l.who), date: l.date, kind: l.kind })),
+      ...state.shared.filter(r => r.section === '일정' && MARKETING_LEAVE[mktLeaveType(r)]).map(r => ({ who: lvWho(r.col), date: r.date, kind: MARKETING_LEAVE[mktLeaveType(r)], manual: r }))]
+      .filter(l => { const k = mktLeaveKey(l); if (!active(l.who) || !l.kind || seen.has(k)) return false; seen.add(k); return true; });
+  }
+  async function addMarketingLeave(d) {
+    const kind = state.leaveMode, me = lvWho(state.dir.me);
+    if (!kind || !canEditMarketingCal() || addMarketingLeave.pending || !marketers().some(p => p.name === me)) return;
+    const key = d + '|' + me + '|' + kind;
+    if (marketingLeaveItems(state.sharedAnchor || state.sel).some(l => mktLeaveKey(l) === mktLeaveKey({ date: d, who: me, kind: MARKETING_LEAVE[kind] }))) return toast('같은 휴가가 이미 표시돼요');
+    if (addMarketingLeave.draft?.key !== key) addMarketingLeave.draft = { key, id: newId(d) };
+    const row = { id: addMarketingLeave.draft.id, date: d, section: '일정', col: me, status: '', text: `${me} ${MARKETING_LEAVE[kind]}`, start: '', end: '', order: 'mkl:' + kind, _who: SHARED };
+    const busy = toast.busy('마케팅 휴가를 저장하는 중…'); addMarketingLeave.pending = true;
+    try {
+      await eventWrite(row, SHARED); rememberEvent(row, SHARED);
+      addMarketingLeave.draft = null; if (state.leaveMode === kind) state.leaveMode = '';
+      busy.done('마케팅 공용에만 등록했어요'); renderShared();
+    } catch (e) { busy.fail('마케팅 휴가 저장 실패: ' + e.message); }
+    finally { addMarketingLeave.pending = false; }
+  }
+  function openMarketingLeave(l) {
+    if (!l?.manual || !canEditMarketingCal()) return;
+    ask(`${disp(l.who)} · ${l.date} ${l.kind} (마케팅 공용에만 등록한 일정)`, { title: '이 공유 휴가를 삭제할까요?', ok: '삭제', danger: true })
+      .then(async ok => {
+        if (!ok) return;
+        try {
+          const r = l.manual;
+          const j = await api.post({ action: 'delete', who: SHARED, ids: [r.date + '|' + r.id] });
+          if (j.ok !== true) throw new Error('삭제 완료를 확인하지 못했어요');
+          sharedWriteEpoch++; state.shared = state.shared.filter(x => x.id !== r.id);
+          toast('마케팅 공유 휴가를 삭제했어요'); renderShared();
+        } catch (e) { toast('삭제 실패: ' + e.message); }
+      });
+  }
+  // 전체는 공용 및 담당자 지정 일정, 개별 필터는 공용과 해당 담당자 일정.
   function renderShared() {
     const cal = $('sharedcal'), tasks = $('sharedtasks');
     if (!cal) return;
     if (backendOk === false) { cal.innerHTML = '<div class="sc-head"><b>공통 캘린더</b><small>Apps Script를 새 버전으로 재배포하면 켜집니다</small></div>'; tasks.hidden = true; return; }
     const dir = isDirector(), N = dir ? 7 : 5, EV = dir ? '원장님일정' : '일정', OWNER = dir ? DIRECTOR_WHO : SHARED; // 원장님: 월~일, 자기 시트의 일정
     tasks.hidden = dir;
-    const anchor = state.sharedAnchor || state.sel, cs = isDirector() ? sunStart : weekStart, ws = cs(anchor), today = todayKst(); // 원장님(7일): 일~토, 마케팅(평일): 월~금
+    const anchor = state.sharedAnchor || state.sel; if (!anchor) return;
+    const cs = isDirector() ? sunStart : weekStart, ws = cs(anchor), today = todayKst(); // 원장님(7일): 일~토, 마케팅(평일): 월~금
     const monthly = state.sharedMode === 'month', month = anchor.slice(0, 7);
     cal.classList.toggle('sc-collapsed', state.sharedCollapsed);
     cal.classList.toggle('sc-month-view', monthly);
@@ -1799,14 +1938,14 @@
     cal.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => switchCalMode(b.dataset.mode));
     const body = el('<div class="sc-body" id="sharedCalendarBody"></div>');
     // ‹ [2026년 11월] › 오늘 — 가운데 버튼을 누르면 달 고르기
-    const nav = el(`<div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" aria-label="이전 ${monthly ? '달' : '주'}">‹</button><button type="button" class="sc-month-btn" aria-haspopup="dialog" aria-label="달 고르기">${+anchor.slice(0, 4)}년 ${+anchor.slice(5, 7)}월${monthly ? '' : ` <small>${ws.slice(5).replace('-', '.')}~${shiftDate(ws, N - 1).slice(5).replace('-', '.')}</small>`} <span aria-hidden="true">▾</span></button><button type="button" class="sc-next" aria-label="다음 ${monthly ? '달' : '주'}">›</button><button type="button" class="sc-today">오늘</button></span>${dir || !canRegisterLeave() ? '' : `<button type="button" class="sc-leave-toggle" aria-expanded="${!!state.leaveOpen || !!state.leaveMode}">휴가 등록</button><span class="sc-leave-btns" role="group" aria-label="연차 등록"${state.leaveOpen || state.leaveMode ? '' : ' hidden'}>${LEAVE_KINDS.map(k => `<button type="button" data-leave="${k}" aria-pressed="${state.leaveMode === k}">${k}</button>`).join('')}</span>`}</div>`);
+    const nav = el(`<div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" aria-label="이전 ${monthly ? '달' : '주'}">‹</button><button type="button" class="sc-month-btn" aria-haspopup="dialog" aria-label="달 고르기">${+anchor.slice(0, 4)}년 ${+anchor.slice(5, 7)}월${monthly ? '' : ` <small>${ws.slice(5).replace('-', '.')}~${shiftDate(ws, N - 1).slice(5).replace('-', '.')}</small>`} <span aria-hidden="true">▾</span></button><button type="button" class="sc-next" aria-label="다음 ${monthly ? '달' : '주'}">›</button><button type="button" class="sc-today">오늘</button></span>${dir || !canEditMarketingCal() ? '' : `<button type="button" class="sc-leave-toggle" title="마케팅 공용에만 표시되며 연월차 잔여나 오프표는 바뀌지 않아요" aria-expanded="${!!state.leaveOpen || !!state.leaveMode}">마케팅 휴가 등록</button><span class="sc-leave-btns" role="group" aria-label="연차 등록"${state.leaveOpen || state.leaveMode ? '' : ' hidden'}>${Object.entries(MARKETING_LEAVE).map(([k, title]) => `<button type="button" data-leave="${k}" aria-pressed="${state.leaveMode === k}">${title}</button>`).join('')}</span>`}</div>`);
     const go = a => { state.sharedAnchor = a; renderShared(); loadShared(); };
     nav.querySelector('.sc-prev').onclick = () => go(monthly ? iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7) - 2, 1)) : shiftDate(ws, -7));
     nav.querySelector('.sc-next').onclick = () => go(monthly ? iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7), 1)) : shiftDate(ws, 7));
     nav.querySelector('.sc-today').onclick = () => go(today);
     nav.querySelector('.sc-leave-toggle')?.addEventListener('click', () => { state.leaveOpen = !state.leaveOpen; if (!state.leaveOpen) state.leaveMode = null; renderShared(); });
     nav.querySelector('.sc-month-btn').onclick = e => openMonthPicker(e.currentTarget, anchor, go);
-    nav.querySelectorAll('[data-leave]').forEach(b => b.onclick = () => { state.leaveMode = state.leaveMode === b.dataset.leave ? '' : b.dataset.leave; renderShared(); if (state.leaveMode) toast(`${state.leaveMode}: 캘린더에서 날짜를 누르세요 (다시 누르면 취소)`); });
+    nav.querySelectorAll('[data-leave]').forEach(b => b.onclick = () => { state.leaveMode = state.leaveMode === b.dataset.leave ? '' : b.dataset.leave; renderShared(); if (state.leaveMode) toast(`${MARKETING_LEAVE[state.leaveMode]}: 날짜를 누르면 마케팅 공용에만 공유돼요`); });
     body.append(nav);
     const grid = el(`<div class="sc-week${monthly ? ' sc-month' : ''}${dir ? ' sc-7' : ''}" role="group" aria-label="${monthly ? '월간' : '주간'} 평일 일정"></div>`);
     const dates = [];
@@ -1817,27 +1956,30 @@
     } else for (let i = 0; i < N; i++) dates.push(shiftDate(ws, i));
     const trialEv = !dir && can('trial') && window.TrialEvents ? (window.TrialEvents.get().catch(() => {}), window.TrialEvents.list || []) : null; // 체험단 방문(10분 캐시)
     if (trialEv && !renderShared.trialSub) { renderShared.trialSub = true; window.TrialEvents.subs.add(() => whenIdle('shared', renderShared)); }
-    const evsOf = d => [...state.shared.filter(r => r.section === EV && r.date === d && (dir || !r.col || r.col === '공용' || r.col === state.calWho)), ...(dir ? (state.mktEvents || []).filter(r => r.date === d) : [])].sort((a, b) => evMin(a) - evMin(b) || (a.text || '').localeCompare(b.text || '', 'ko'));
+    const mktLeaves = dir || !state.marketer ? [] : marketingLeaveItems(anchor);
+    const leavesOf = d => mktLeaves.filter(l => l.date === d && (!state.calWho || l.who === state.calWho));
+    const evsOf = d => [...state.shared.filter(r => r.section === EV && r.date === d && !mktLeaveType(r) && (dir || !state.calWho || !r.col || r.col === '공용' || lvWho(r.col) === state.calWho)), ...(dir ? (state.mktEvents || []).filter(r => r.date === d && !mktLeaveType(r)) : [])].sort((a, b) => evMin(a) - evMin(b) || (a.text || '').localeCompare(b.text || '', 'ko'));
     if (monthly) { // 월간: 공통 캘린더 모듈(칸 안에 ● 일정 글자). 날짜를 누르면 그 주 주간 보기(체크·끌어 옮기기), 휴가 등록 중이면 그날 등록
       const pool = [], put = (o, it) => (pool.push(o), { id: pool.length - 1, ...it });
       const items = d => [
-        ...(dir ? [] : state.leaves.filter(l => l.date === d && marketers().some(p => p.name === l.who)).map(l => put({ l }, { text: `${disp(l.who)} ${l.kind.replace(' 반차', '반차')}`, color: '#e8590c', half: /반차/.test(l.kind) }))),
+        ...leavesOf(d).map(l => put({ l }, { text: `${disp(l.who)} ${l.kind.replace(' 반차', '반차')}`, color: '#e8590c', half: /반차/.test(l.kind), title: l.manual ? '마케팅 공유 휴가' : '연월차 캘린더에서 가져온 휴가' })),
         ...(trialEv || []).filter(e => e.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(e => put({ t: e }, { text: e.name, time: e.time, color: TL_COLORS.purple[1], title: `체험단) ${e.agency || ''} ${e.name}${e.proc ? ' · ' + e.proc : ''}` })),
         ...evsOf(d).map(r => put({ r }, { text: r.text, time: r.start, color: (TL_COLORS[evColor(r)] || TL_COLORS.blue)[1], done: isDone(r), cls: isExt(r) ? 'ext' : '', title: `${r.start || ''}${r.end ? '~' + r.end : ''} ${r.text}${r.col ? ' · ' + disp(r.col) : ''}` }))];
-      const host = el(`<div class="sc-ck${state.leaveMode && !dir && canRegisterLeave() ? ' leave-pick' : ''}">${CalKit.grid({ month, sel: state.sel, holidays: state.holidays || {}, items, label: `${+month.slice(5)}월 일정` })}</div>`);
+      const host = el(`<div class="sc-ck${state.leaveMode && !dir && canEditMarketingCal() ? ' leave-pick' : ''}">${CalKit.grid({ month, sel: state.sel, holidays: state.holidays || {}, items, label: `${+month.slice(5)}월 일정` })}</div>`);
       const toWeek = d => { state.sharedAnchor = d; switchCalMode('week'); };
       CalKit.bind(host, {
-        onItem: (id, b) => { const o = pool[+id]; if (o.r) return openEditor(o.r, b); if (o.t) { closeEditor(); return window.TrialEditor(o.t, null, b); } const l = o.l; if (!canCancelLeave(l)) return; ask(`${disp(l.who)} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); },
-        onDay: d => { if (state.leaveMode && !dir && canRegisterLeave()) { leaveEdit({ action: 'leaveAdd', date: d, kind: state.leaveMode }); state.leaveMode = ''; return; } toWeek(d); },
+        onItem: (id, b) => { const o = pool[+id]; if (o.r) return openEditor(o.r, b); if (o.t) { closeEditor(); return window.TrialEditor(o.t, null, b); } return openMarketingLeave(o.l); },
+        onDay: d => { if (state.leaveMode && !dir && canEditMarketingCal()) return addMarketingLeave(d); toWeek(d); },
       });
       body.append(host);
     }
     if (!monthly) dates.forEach(d => {
       const dt = new Date(d + 'T00:00:00'), outside = monthly && !d.startsWith(month);
       const col = el(`<div class="sc-day${d === today ? ' today' : ''}${d === state.sel ? ' sel' : ''}${outside ? ' sc-outside' : ''}" data-date="${d}"><button type="button" class="sc-date" aria-label="${d} 보고서 보기"><span>${WD[dt.getDay()]}</span><b>${dt.getDate()}</b>${state.holidays[d] ? `<em class="sc-hol">${esc(state.holidays[d].name)}</em>` : ''}</button></div>`);
-      if (!dir) state.leaves.filter(l => l.date === d && marketers().some(p => p.name === l.who)).forEach(l => {
-        const chip = el(`<button type="button" class="sc-leave k-${LEAVE_KINDS.indexOf(l.kind)}" title="${esc(disp(l.who))} ${esc(l.kind)}${l.memo ? ' · ' + esc(l.memo) : ''} ${canCancelLeave(l) ? '(누르면 취소)' : ''}">${esc(disp(l.who))} ${esc(l.kind.replace(' 반차', '반차'))}</button>`);
-        chip.onclick = e => { e.stopPropagation(); if (!canCancelLeave(l)) return; ask(`${disp(l.who)} · ${d.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
+      leavesOf(d).forEach(l => {
+        const label = `${disp(l.who)} ${l.kind.replace(' 반차', '반차')}`, source = l.manual ? '마케팅 공유 휴가' : '연월차 캘린더에서 가져온 휴가';
+        const chip = el(`<button type="button" class="sc-leave k-${LEAVE_KINDS.indexOf(l.kind)}" title="${source}">${esc(label)}</button>`);
+        chip.onclick = e => { e.stopPropagation(); openMarketingLeave(l); };
         col.append(chip);
       });
       if (trialEv) trialEv.filter(e => e.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')).forEach(e => { // 체험단 방문: 대행사 시트가 원본, 누르면 그 칸을 바로 수정
@@ -1845,8 +1987,9 @@
         const wrap = el(`<div class="sc-ev-wrap sc-trial-ev"><span class="sc-ev-sp" aria-hidden="true"></span><button type="button" class="sc-ev" style="background:${bg};color:${fg}" title="${esc(t)}${e.proc ? ' · ' + esc(e.proc) : ''} (누르면 수정)"><small>${esc(e.time || '시간 미정')}</small><span>${esc(t)}</span></button></div>`);
         wrap.querySelector('.sc-ev').onclick = ev => { ev.stopPropagation(); closeEditor(); window.TrialEditor(e, null, ev.currentTarget); }; col.append(wrap);
       });
-      if (state.leaveMode && !dir && canRegisterLeave()) { col.classList.add('leave-pick'); col.onclick = e => { if (e.target.closest('.sc-leave')) return; leaveEdit({ action: 'leaveAdd', date: d, kind: state.leaveMode }); state.leaveMode = ''; }; }
+      if (state.leaveMode && !dir && canEditMarketingCal()) { col.classList.add('leave-pick'); col.onclick = e => { if (!e.target.closest('button,.sc-ev-wrap')) addMarketingLeave(d); }; }
       col.querySelector('.sc-date').onclick = () => { // 캘린더 → 그날 보고서
+        if (state.leaveMode && !dir && canEditMarketingCal()) return addMarketingLeave(d);
         if (d > todayKst()) return toast('아직 오지 않은 날짜예요');
         if (!state.dates.includes(d)) { goDay(d); return $('report').scrollIntoView({ behavior: 'smooth', block: 'start' }); } // 지난 날짜: 그날까지 근무일 5일로 열기
         state.sel = d; render(); $('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1859,20 +2002,21 @@
           if (dir && r._who === SHARED) wrap.classList.add('from-mkt'); if (ec) { Object.assign(ev.style, { background: ec[0], color: ec[1] }); ev.style.setProperty('--c', ec[1]); }
           ev.title = `${r.start || ''}${r.end ? '~' + r.end : ''} ${r.text}${r.col ? ' · ' + disp(r.col) : ''}`;
           ev.onclick = () => { if (!wrap.dragged) openEditor(r, ev); wrap.dragged = false; };
-          ev.onpointerdown = e => longPressMove(e, wrap, r);
-          wrap.querySelector('input').onchange = e => { if (e.target.checked) confetti(e.target); updateRow(r, { status: e.target.checked ? 'done' : '' }); spawnNext(r); renderShared(); renderTimeline(); };
+          if (canEditEvent(r)) ev.onpointerdown = e => longPressMove(e, wrap, r);
+          wrap.querySelector('input').disabled = !canEditEvent(r) || togglingEvents.has(r._who + '|' + r.id);
+          wrap.querySelector('input').onchange = e => toggleEventDone(r, e.target);
           col.append(wrap);
         });
         const add = el(`<button class="sc-add" title="${d} 일정 추가" aria-label="${d} 일정 추가">+</button>`);
         add.onclick = () => openEditor({ date: d, section: EV, col: dir ? '' : state.calWho || '공용', ...nearSlot(), text: '', _who: OWNER }, add, true);
-        col.append(add);
+        if (canEditEvent({ _who: OWNER })) col.append(add);
       }
       grid.append(col);
     });
     if (!renderShared.mq) { renderShared.mq = matchMedia('(max-width:600px)'); renderShared.mq.addEventListener('change', () => whenIdle('shared', renderShared)); }
     if (!monthly && CalKit.narrow()) { // 모바일 주간: 위 날짜 띠(점) + 아래 날짜별 목록(같은 칸 요소를 목록 모양으로 → 체크·끌어 옮기기·추가 그대로)
       grid.classList.add('sc-agenda'); grid.querySelectorAll('.sc-add').forEach(b => { b.textContent = '+ 추가'; });
-      const dots = d => [...(dir ? [] : state.leaves.filter(l => l.date === d && marketers().some(p => p.name === l.who)).map(() => '#e8590c')), ...(trialEv || []).filter(e => e.date === d).map(() => TL_COLORS.purple[1]), ...evsOf(d).map(r => (TL_COLORS[evColor(r)] || TL_COLORS.blue)[1])];
+      const dots = d => [...leavesOf(d).map(() => '#e8590c'), ...(trialEv || []).filter(e => e.date === d).map(() => TL_COLORS.purple[1]), ...evsOf(d).map(r => (TL_COLORS[evColor(r)] || TL_COLORS.blue)[1])];
       const strip = el(CalKit.strip({ start: ws, n: N, sel: dates.includes(state.sel) ? state.sel : dates.includes(today) ? today : '', holidays: state.holidays || {}, dots }));
       CalKit.bindStrip(strip, { onPick: d => grid.querySelector(`.sc-day[data-date="${d}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), onSwipe: n => (n > 0 ? nav.querySelector('.sc-next') : nav.querySelector('.sc-prev')).click() });
       body.append(strip);
