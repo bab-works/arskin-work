@@ -9,8 +9,9 @@ marketing={'name':'테스트 마케터','team':'마케팅'}
 own=dict(who=marketing['name'],date=TODAY,kind='오프')
 other=dict(who='테스트 상담',date=TODAY,kind='연차')
 editable=role in ['marketing','manager']
-rows=[own|({'id':'my-id'} if role=='marketing' else {}),other|({'id':'coworker-id'} if role=='manager' else {})]
-feed={'selfRegistration':editable,'managerCancellation':editable,'registerTargets':[me,'테스트 상담'] if role=='manager' else [],'leaves':rows}
+former=dict(who='퇴사 검수',date=TODAY,kind='연차')
+rows=[former,own|({'id':'my-id'} if role=='marketing' else {}),other|({'id':'coworker-id'} if role=='manager' else {})]
+feed={'selfRegistration':editable,'managerCancellation':editable,'registerTargets':[me,'테스트 상담'] if role=='manager' else [],'roster':['테스트 마케터','테스트 상담'],'rosterMonth':TODAY[:7],'leaves':rows}
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.getenv('ARS_CHROMIUM','/usr/bin/chromium'), args=['--no-sandbox','--disable-dev-shm-usage','--single-process','--no-zygote'])
  c=b.new_context(viewport={'width':width,'height':900})
@@ -27,6 +28,9 @@ with sync_playwright() as p:
   assert not host.locator('.ac-add').is_visible()
  else:
   host.locator('.ac-history').wait_for()
+  assert host.locator('.sc-who').get_by_role('button',name='테스트 상담').is_visible()
+  assert not host.locator('.sc-who').get_by_role('button',name='퇴사 검수').count()
+  assert host.locator('.ac-list').get_by_text('퇴사 검수').is_visible()
   assert host.locator('.ac-list').get_by_text('테스트 상담').is_visible()
   assert host.locator('.ac-del').count()==(1 if editable else 0)
   if not editable: assert not host.locator('.ac-add').is_visible()

@@ -2844,15 +2844,22 @@
     if (!can('hospital') || state.revOnly) { box.innerHTML = '<p class="empty-note">연월차 캘린더를 볼 권한이 없어요.</p>'; return; }
     const mgr = !!state.offboard, me = lvWho(state.dir.me), first = month + '-01';
     const feed = state.hospFeed, calendarRows = feed?.leaves || state.leaves;
-    const who = state.hospWho || '', ppl = staffAll();
-    calendarRows.forEach(l => { if (!ppl.some(p => p.name === l.who)) ppl.push(staffOf(l.who)); });
+    // The latest offsheet roster controls the filter; historical calendar records never create employee chips.
+    const known = staffAll(), ppl = [], ids = new Set();
+    (Array.isArray(feed?.roster) ? feed.roster : []).forEach(raw => {
+      if (typeof raw !== 'string' || !raw.trim()) return;
+      const name = lvWho(raw, known);
+      if (!ids.has(name)) { ids.add(name); ppl.push(known.find(p => p.name === name) || staffOf(name)); }
+    });
+    const who = ids.has(state.hospWho) ? state.hospWho : '';
+    if (Array.isArray(feed?.roster) && !who) state.hospWho = '';
     let sel = state.hospSel?.slice(0, 7) === month ? state.hospSel : (today.slice(0, 7) === month ? today : first), WD = ['일', '월', '화', '수', '목', '금', '토'];
     const dayLeaves = d => calendarRows.filter(l => l.date === d && (!who || l.who === who));
     const dayBdays = d => (state.staff || []).filter(x => x.birth && x.birth.slice(5) === d.slice(5) && (mgr || x.name === me) && (!who || x.name === who)).map(x => staffOf(x.name));
     const half = k => /반차/.test(k || '');
     const items = d => [...dayLeaves(d).map(l => { const p = staffOf(l.who); return { text: p.label, sub: l.kind.replace(' 반차', '반차'), color: p.color, half: half(l.kind), title: `${p.label} ${l.kind}${l.memo ? ' · ' + l.memo : ''}` }; }), ...dayBdays(d).map(p => ({ text: `🎂 ${p.label}`, color: p.color }))];
     box.innerHTML = head + `<section class="hosp-cal ac" aria-label="연월차 캘린더">${CalKit.head({ month, sub: feed ? '병원 전 직원' : (mgr ? '병원 전 직원' : '내 연월차') })}
-      ${state.hospPending && !feed ? '<p class="ac-status" role="status">직원 일정을 불러오는 중이에요…</p>' : ''}${state.hospError ? '<p class="ac-status" role="status">전체 직원 일정을 불러오지 못했어요. <button type="button" class="ac-retry">다시 시도</button></p>' : ''}
+      ${feed && !state.hospError ? `<p class="ac-status">${/^\d{4}-\d{2}$/.test(feed.rosterMonth || '') ? `오프표 ${feed.rosterMonth.slice(0, 4)}년 ${+feed.rosterMonth.slice(5)}월 명단 기준` : '오프표 최신 명단을 불러오지 못했어요. 전체 일정은 볼 수 있어요.'}</p>` : ''}${state.hospPending && !feed ? '<p class="ac-status" role="status">직원 일정을 불러오는 중이에요…</p>' : ''}${state.hospError ? '<p class="ac-status" role="status">전체 직원 일정을 불러오지 못했어요. <button type="button" class="ac-retry">다시 시도</button></p>' : ''}
       <div class="sc-who ac-who"${feed ? '' : ' hidden style="display:none"'} role="group" aria-label="직원 필터">${[{ name: '', label: '전체' }, ...ppl].map(p => `<button type="button" data-who="${esc(p.name)}" aria-pressed="${who === p.name}"${p.name ? ` style="--pc:${esc(p.color)}"` : ''}>${p.name ? '<i class="lv-dot"></i>' : ''}${esc(p.label)}</button>`).join('')}</div>
       <div class="ac-body"><div class="ac-month">${CalKit.grid({ month, sel, holidays: state.holidays || {}, items, label: `${+month.slice(5)}월 연월차` })}</div>
       <aside class="ac-side"><div class="ac-list" aria-live="polite"></div>${feed && canRegisterLeave() ? `<div class="ac-bar"><button type="button" class="ac-add">+ ${leaveTargets().length ? '' : '내 '}연월차·오프 등록</button></div>` : ''}</aside></div></section>`;
