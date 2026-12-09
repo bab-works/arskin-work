@@ -10,13 +10,43 @@
   "theme_color": "#f2f4f6",
   "icons": [
     {
-      "src": "assets/app-icon/icon-192.png?v=4",
+      "src": "assets/app-icon/bear-transparent-44.png",
+      "sizes": "44x44",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/app-icon/bear-transparent-55.png",
+      "sizes": "55x55",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/app-icon/bear-transparent-66.png",
+      "sizes": "66x66",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/app-icon/bear-transparent-88.png",
+      "sizes": "88x88",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/app-icon/bear-transparent-176.png",
+      "sizes": "176x176",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/app-icon/bear-transparent-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/app-icon/icon-512.png?v=4",
+      "src": "assets/app-icon/bear-transparent-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
