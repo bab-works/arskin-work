@@ -1472,7 +1472,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-10.2'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-10.3'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2736,7 +2736,9 @@ function xsResetPlan_(kind, v, f, ny) {
    토큰·계정 ID는 스크립트 속성에만 둔다: META_ADS_TOKEN(시스템 사용자 토큰, ads_read), META_AD_ACCOUNT_ID(숫자만 넣어도 됨).
    선택: META_GRAPH_VERSION(기본 v24.0). 상태는 META_ADS_STATE(JSON), 이미지 폴더 ID는 META_ADS_FOLDER 에 저장한다.
    공지는 notice_() 의 권한·잔디 경로를 거치지 않고 notices 탭을 직접 고친다(트리거 전용). 설치·설정은 META-ADS-SETUP.md 참고.
-   공지의 국가 열은 광고 세트 타겟 국가로 채운다: metaAdsCountry_() 가 app.js 의 NT_COUNTRIES 와 같은 표기로 바꾸고, 하나로 정해지지 않으면 비워 둔다 ---------- */
+   공지의 국가 열은 광고 세트 타겟 국가로 채운다: metaAdsCountry_() 가 app.js 의 NT_COUNTRIES 와 같은 표기로 바꾸고, 하나로 정해지지 않으면 비워 둔다.
+   공지는 광고 단위가 아니라 소재(크리에이티브) 단위로 1개만 만든다: 같은 소재가 여러 광고·캠페인에서 돌아도 공지 1개로 합치고, 예전 광고 단위 중복 공지도 다음 수집에서 정리한다.
+   공지의 기간 열은 광고 세트 일정(없으면 캠페인 일정)으로 채운다: 기존 공지와 같은 'YYYY-MM-DD' 텍스트 형식, 종료가 없으면 상시 열을 세운다 ---------- */
 function metaAdsProps_() { return PropertiesService.getScriptProperties(); }
 function metaAdsAccountId_() { return String(metaAdsProps_().getProperty('META_AD_ACCOUNT_ID') || '').replace(/^act_/i, '').replace(/\D/g, ''); }
 function metaAdsState_() {
@@ -2762,19 +2764,20 @@ function metaAdsRequest_(url, token) {
   return data;
 }
 // notices 탭 직접 반영(트리거 전용): 같은 noticeId 행이 있으면 제자리에서 고치고, 없으면 새 행을 붙인다. 잔디 알림은 보내지 않는다.
-function metaAdsNoticeUpsert_(noticeId, title, body, country) {
+function metaAdsNoticeUpsert_(noticeId, title, body, country, period) {
   var sh = noticeSheet_(), at = "'" + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  var from = period && period.from ? "'" + period.from : '', to = period && period.to ? "'" + period.to : '', always = period && period.to ? '' : '1'; // 기간은 기존 공지와 같은 'YYYY-MM-DD' 텍스트, 종료가 없으면 상시
   var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(function (r) { return r[0]; }), i = ids.indexOf(noticeId);
-  if (i >= 1) { sh.getRange(i + 1, 2).setValue(at); sh.getRange(i + 1, 4, 1, 2).setValues([["'" + title, "'" + body]]); sh.getRange(i + 1, 9).setValue(country || ''); return noticeId; }
-  sh.appendRow([noticeId, at, '광고 자동수집', "'" + title, "'" + body, '', '', '', country || '', '1', '']);
+  if (i >= 1) { sh.getRange(i + 1, 2).setValue(at); sh.getRange(i + 1, 4, 1, 2).setValues([["'" + title, "'" + body]]); sh.getRange(i + 1, 7, 1, 3).setValues([[from, to, country || '']]); sh.getRange(i + 1, 11).setValue(always); return noticeId; }
+  sh.appendRow([noticeId, at, '광고 자동수집', "'" + title, "'" + body, '', from, to, country || '', '1', always]);
   return noticeId;
 }
-// 국가만 제자리에서 고친다(이미지·본문이 그대로인 광고의 국가 채우기/바로잡기 전용: 시각·내용은 건드리지 않는다)
-function metaAdsNoticeCountry_(noticeId, country) {
+// 기간·국가·상시만 제자리에서 고친다(이미지·본문이 그대로인 소재의 기간·국가 채우기/바로잡기 전용: 시각·제목·본문은 건드리지 않는다)
+function metaAdsNoticeMeta_(noticeId, country, from, to) {
   if (!noticeId) return;
   var sh = noticeSheet_(); if (sh.getLastRow() < 2) return;
   var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(function (r) { return r[0]; }), i = ids.indexOf(noticeId);
-  if (i >= 1) sh.getRange(i + 1, 9).setValue(country || '');
+  if (i >= 1) { sh.getRange(i + 1, 7, 1, 3).setValues([[from ? "'" + from : '', to ? "'" + to : '', country || '']]); sh.getRange(i + 1, 11).setValue(to ? '' : '1'); }
 }
 // 광고 세트 타겟 국가 코드 → 공지 국가 표기. 표기는 프런트(app.js)의 NT_COUNTRIES = ['한국', '일본', '중화권', '영어권', '기타'] 와 같은 값을 쓴다(필터가 문자열 일치로 비교).
 // 타겟이 한 표기로만 모이면 그 표기, 여러 표기가 섞이거나 표기로 바꿀 수 없는 나라가 있으면 ''(비움 = 기존 동작)
@@ -2791,6 +2794,50 @@ function metaAdsCountry_(ad) {
   }
   var keys = Object.keys(cats);
   return keys.length === 1 ? keys[0] : '';
+}
+// 중복 판정 키: 크리에이티브 단위. creative id가 있으면 그 값, 없으면 원본 이미지 URL을 쓴다(캠페인이 달라도 같은 소재면 한 공지로 합친다)
+function metaAdsKey_(creative, imageUrl) {
+  return creative && creative.id ? 'c' + String(creative.id) : 'u' + String(imageUrl || '');
+}
+// Meta 일정(ISO 문자열) → 공지 기간 표기 'YYYY-MM-DD'(Asia/Seoul). 기존 공지의 period 처리와 같은 형식이다
+function metaAdsDate_(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (!isNaN(d.getTime())) return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
+  var m = String(iso).match(/^\d{4}-\d{2}-\d{2}/);
+  return m ? m[0] : '';
+}
+// 광고 1건의 기간: 광고 세트 일정을 우선하고, 없으면 캠페인 일정을 쓴다
+function metaAdsPeriodOf_(ad) {
+  var a = (ad && ad.adset) || {}, c = (ad && ad.campaign) || {};
+  return { from: metaAdsDate_(a.start_time || c.start_time), to: metaAdsDate_(a.end_time || c.stop_time) };
+}
+// 게재 중 광고를 소재 단위로 묶는다. 대표 이미지가 없는 광고(동영상 등)는 지금처럼 건너뛴다
+function metaAdsGroup_(ads) {
+  var groups = {}, order = [], skipped = [];
+  (ads || []).forEach(function (ad) {
+    if (!ad || !ad.id) return;
+    var creative = ad.creative || {}, imageUrl = String(creative.image_url || '');
+    if (!imageUrl) { skipped.push(String(ad.name || '(이름 없는 광고)')); return; }
+    var key = metaAdsKey_(creative, imageUrl);
+    if (!groups[key]) { groups[key] = { key: key, u: imageUrl, ads: [] }; order.push(key); }
+    groups[key].ads.push(ad);
+  });
+  return { groups: groups, order: order, skipped: skipped };
+}
+// 소재 그룹의 공지 메타: 국가는 소재를 쓰는 광고들의 타겟이 한 표기로 모일 때만, 기간은 가장 이른 시작 ~ 가장 늦은 종료(종료 없는 광고가 하나라도 있으면 상시)
+function metaAdsGroupMeta_(group) {
+  var countries = {}, camps = [], campSeen = {}, from = '', to = '', openEnd = false;
+  group.ads.forEach(function (ad) {
+    var c = metaAdsCountry_(ad); if (c) countries[c] = true;
+    var cn = ad.campaign && ad.campaign.name ? String(ad.campaign.name) : '';
+    if (cn && !campSeen[cn]) { campSeen[cn] = true; camps.push(cn); }
+    var per = metaAdsPeriodOf_(ad);
+    if (per.from && (!from || per.from < from)) from = per.from;
+    if (!per.to) openEnd = true; else if (!to || per.to > to) to = per.to;
+  });
+  var ckeys = Object.keys(countries);
+  return { country: ckeys.length === 1 ? ckeys[0] : '', camps: camps, from: from, to: openEnd ? '' : to };
 }
 function metaAdsNoticeDelete_(noticeId) {
   var sh = noticeSheet_(); if (sh.getLastRow() < 2) return;
@@ -2823,48 +2870,82 @@ function metaAdsSync_() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return { configured: true, summary: '다른 수집이 진행 중이라 이번 차례는 건너뜁니다.' };
   try {
-    var fields = 'id,name,effective_status,campaign{id,name},adset{id,targeting},creative{id,image_url,thumbnail_url,object_story_spec}';
+    var fields = 'id,name,effective_status,campaign{id,name,start_time,stop_time},adset{id,targeting,start_time,end_time},creative{id,image_url,thumbnail_url,object_story_spec}';
     var url = 'https://graph.facebook.com/' + version + '/act_' + acct + '/ads?fields=' + encodeURIComponent(fields) + '&effective_status=' + encodeURIComponent('["ACTIVE"]') + '&limit=100';
     var ads = [], pages = 0;
     while (url && pages < 3) { var batch = metaAdsRequest_(url, token); ads = ads.concat(batch.data || []); url = (batch.paging && batch.paging.next) || ''; pages++; }
-    var seen = {}, skipped = [], changed = 0, countryFixed = 0, nowMs = Date.now();
-    ads.forEach(function (ad) {
-      if (!ad || !ad.id) return;
-      seen[ad.id] = true;
-      var creative = ad.creative || {}, imageUrl = String(creative.image_url || '');
-      var name = String(ad.name || '(이름 없는 광고)').slice(0, 80), prev = state.ads[ad.id];
-      if (!imageUrl) { skipped.push(name); if (prev) prev.s = nowMs; return; } // 대표 이미지가 없는 광고(동영상 등)는 건너뛰고 상태에만 남긴다
-      var country = metaAdsCountry_(ad);
-      if (prev && prev.u === imageUrl) { // 이미지가 그대로면 공지·다운로드를 다시 하지 않는다. 국가만 다르면 국가 열만 바로잡는다
-        prev.s = nowMs;
-        if ((prev.c || '') !== country) { metaAdsNoticeCountry_(prev.n, country); prev.c = country; countryFixed++; }
+    var grouped = metaAdsGroup_(ads), nowMs = Date.now();
+    // 기존 상태를 소재 단위와 맞춘다: 새 구조(소재 키) 항목은 키로, 예전 광고 단위 항목은 이미지 URL로 모아 대표를 정한다
+    var prevByKey = {}, legacyByUrl = {}, stale = [];
+    Object.keys(state.ads).forEach(function (k) {
+      var r = state.ads[k];
+      if (!r || !r.u) { stale.push(r); return; }
+      if (r.k) prevByKey[r.k] = r; else (legacyByUrl[r.u] = legacyByUrl[r.u] || []).push(r);
+    });
+    var keptFiles = {}; // 이번 수집에서 남는 Drive 파일은 중복 정리 때 지우지 않는다
+    grouped.order.forEach(function (key) { var pv = prevByKey[key]; if (pv && pv.f) keptFiles[pv.f] = true; });
+    var newAds = {}, changed = 0, metaFixed = 0, deduped = 0, skipped = grouped.skipped.slice();
+    grouped.order.forEach(function (key) {
+      var group = grouped.groups[key], meta = metaAdsGroupMeta_(group);
+      var prev = prevByKey[key] || null, dupes = [];
+      if (legacyByUrl[group.u] && legacyByUrl[group.u].length) {
+        if (!prev) { prev = legacyByUrl[group.u][0]; dupes = legacyByUrl[group.u].slice(1); }
+        else dupes = legacyByUrl[group.u];
+        legacyByUrl[group.u] = [];
+      }
+      // 같은 소재로 이미 들어가 있던 중복 공지 정리: 대표 공지·파일만 남긴다
+      dupes.forEach(function (d) {
+        if (!d) return;
+        if (d.n && (!prev || d.n !== prev.n)) metaAdsNoticeDelete_(d.n);
+        if (d.f && (!prev || d.f !== prev.f) && !keptFiles[d.f]) metaAdsTrashFile_(d.f);
+        deduped++;
+      });
+      if (prev && prev.f) keptFiles[prev.f] = true;
+      var rep = group.ads[0], name = String(rep.name || '(이름 없는 광고)').slice(0, 80);
+      if (prev && prev.u === group.u) { // 이미지가 그대로면 공지·다운로드를 다시 하지 않는다. 기간·국가만 다르면 그 열만 바로잡는다
+        prev.k = key; prev.s = nowMs;
+        if ((prev.c || '') !== meta.country || (prev.b || '') !== meta.from || (prev.e || '') !== meta.to) {
+          metaAdsNoticeMeta_(prev.n, meta.country, meta.from, meta.to);
+          prev.c = meta.country; prev.b = meta.from; prev.e = meta.to; metaFixed++;
+        }
+        newAds[key] = prev;
         return;
       }
-      var res = UrlFetchApp.fetch(imageUrl, { muteHttpExceptions: true });
-      if (res.getResponseCode() !== 200) { skipped.push(name + ' (이미지 받기 실패 ' + res.getResponseCode() + ')'); return; }
+      var res = UrlFetchApp.fetch(group.u, { muteHttpExceptions: true });
+      if (res.getResponseCode() !== 200) { skipped.push(name + ' (이미지 받기 실패 ' + res.getResponseCode() + ')'); if (prev) { prev.k = key; prev.s = nowMs; newAds[key] = prev; } return; }
       var blob = res.getBlob(), ct = String(blob.getContentType() || '');
       var ext = /png/i.test(ct) ? '.png' : /webp/i.test(ct) ? '.webp' : /gif/i.test(ct) ? '.gif' : '.jpg';
-      blob.setName('ad_' + ad.id + ext);
+      blob.setName('ad_' + rep.id + ext);
       var file = metaAdsFolder_().createFile(blob);
       file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      keptFiles[file.getId()] = true;
       var displayUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1200';
-      var camp = ad.campaign && ad.campaign.name ? String(ad.campaign.name) : '';
-      var body = '![광고 소재](' + displayUrl + ')\n' + (camp ? camp + ' · ' : '') + '현재 게재 중인 광고입니다.';
+      var campLine = !meta.camps.length ? '' : meta.camps.length === 1 ? meta.camps[0] + ' · ' : meta.camps[0] + ' 외 ' + (meta.camps.length - 1) + '개 캠페인 · ';
+      var body = '![광고 소재](' + displayUrl + ')\n' + campLine + '현재 게재 중인 광고입니다.';
       var noticeId = prev && prev.n ? prev.n : 'm' + Utilities.getUuid().slice(0, 8);
-      metaAdsNoticeUpsert_(noticeId, name, body, country);
+      metaAdsNoticeUpsert_(noticeId, name, body, meta.country, { from: meta.from, to: meta.to });
       if (prev && prev.f && prev.f !== file.getId()) metaAdsTrashFile_(prev.f); // 바뀐 예전 소재는 휴지통으로
-      state.ads[ad.id] = { n: noticeId, f: file.getId(), u: imageUrl, t: name, c: country, s: nowMs };
+      newAds[key] = { k: key, n: noticeId, f: file.getId(), u: group.u, t: name, c: meta.country, b: meta.from, e: meta.to, s: nowMs };
       changed++;
     });
+    // 더 이상 게재 중이 아닌 소재(새 구조·예전 구조 모두)는 공지와 파일을 정리한다
     var removed = 0;
-    Object.keys(state.ads).forEach(function (adId) {
-      if (seen[adId]) return;
-      var prev = state.ads[adId];
-      if (prev) { metaAdsNoticeDelete_(prev.n); metaAdsTrashFile_(prev.f); }
-      delete state.ads[adId]; removed++;
+    Object.keys(prevByKey).forEach(function (key) {
+      if (newAds[key]) return;
+      var prev = prevByKey[key];
+      if (prev) { metaAdsNoticeDelete_(prev.n); if (!keptFiles[prev.f]) metaAdsTrashFile_(prev.f); }
+      removed++;
     });
+    Object.keys(legacyByUrl).forEach(function (u) {
+      legacyByUrl[u].forEach(function (prev) {
+        if (!prev) return;
+        metaAdsNoticeDelete_(prev.n); if (!keptFiles[prev.f]) metaAdsTrashFile_(prev.f); removed++;
+      });
+    });
+    stale.forEach(function (r) { if (r && r.n) { metaAdsNoticeDelete_(r.n); if (!keptFiles[r.f]) metaAdsTrashFile_(r.f); removed++; } });
+    state.ads = newAds;
     SpreadsheetApp.flush();
-    return finish(true, '게재 중 ' + Object.keys(seen).length + '건 중 신규·변경 ' + changed + '건 반영, 종료 ' + removed + '건 정리' + (countryFixed ? ', 국가 갱신 ' + countryFixed + '건' : '') + (skipped.length ? ', 건너뜀: ' + skipped.join(' / ') : ''));
+    return finish(true, '게재 중 소재 ' + grouped.order.length + '종(광고 ' + ads.length + '건) 중 신규·변경 ' + changed + '건 반영, 종료 ' + removed + '건 정리' + (deduped ? ', 중복 ' + deduped + '건 정리' : '') + (metaFixed ? ', 기간·국가 갱신 ' + metaFixed + '건' : '') + (skipped.length ? ', 건너뜀: ' + skipped.join(' / ') : ''));
   } catch (err) { return finish(true, '오류: ' + err.message); }
   finally { lock.releaseLock(); }
 }
