@@ -1472,7 +1472,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-10.3'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-10.4'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2131,7 +2131,7 @@ function price_(b, me) {
   }
   var res = { cats: d.cats, at: d.at, url: inList_(PRICE_EDITORS, me) ? d.url : '' };
   if (b.lang === 'en' || b.lang === 'ja') {
-    var src = {}; d.cats.forEach(function (x) { src[x.name] = 1; x.rows.forEach(function (r) { [r.note, r.item, r.opt, r.care].forEach(function (s) { if (s && /[가-힣]/.test(s)) src[s] = 1; }); }); });
+    var src = {}; d.cats.forEach(function (x) { src[x.name] = 1; x.rows.forEach(function (r) { [r.note, r.item, r.opt, r.care].forEach(function (s) { if (s && /[\uAC00-\uD7A3]/.test(s)) src[s] = 1; }); }); });
     res.tr = priceTr_(Object.keys(src), b.lang);
   }
   return res;
@@ -2738,7 +2738,8 @@ function xsResetPlan_(kind, v, f, ny) {
    공지는 notice_() 의 권한·잔디 경로를 거치지 않고 notices 탭을 직접 고친다(트리거 전용). 설치·설정은 META-ADS-SETUP.md 참고.
    공지의 국가 열은 광고 세트 타겟 국가로 채운다: metaAdsCountry_() 가 app.js 의 NT_COUNTRIES 와 같은 표기로 바꾸고, 하나로 정해지지 않으면 비워 둔다.
    공지는 광고 단위가 아니라 소재(크리에이티브) 단위로 1개만 만든다: 같은 소재가 여러 광고·캠페인에서 돌아도 공지 1개로 합치고, 예전 광고 단위 중복 공지도 다음 수집에서 정리한다.
-   공지의 기간 열은 광고 세트 일정(없으면 캠페인 일정)으로 채운다: 기존 공지와 같은 'YYYY-MM-DD' 텍스트 형식, 종료가 없으면 상시 열을 세운다 ---------- */
+   공지의 기간 열은 광고 세트 일정(없으면 캠페인 일정)으로 채운다: 기존 공지와 같은 'YYYY-MM-DD' 텍스트 형식, 종료가 없으면 상시 열을 세운다.
+   국가가 타겟으로 정해지지 않으면(반경 타겟 등) 광고 문구의 언어로 보조 판정한다: metaAdsCopyCountry_() 가 가나→일본, 한글→한국, 한자만→중화권, 라틴 문자 위주→영어권으로 바꾸고, 문구 자체는 상태·공지 어디에도 남기지 않는다 ---------- */
 function metaAdsProps_() { return PropertiesService.getScriptProperties(); }
 function metaAdsAccountId_() { return String(metaAdsProps_().getProperty('META_AD_ACCOUNT_ID') || '').replace(/^act_/i, '').replace(/\D/g, ''); }
 function metaAdsState_() {
@@ -2795,6 +2796,39 @@ function metaAdsCountry_(ad) {
   var keys = Object.keys(cats);
   return keys.length === 1 ? keys[0] : '';
 }
+// 광고 문구의 본문만 뽑는다: object_story_spec 의 link_data.message / video_data.message / photo_data.caption 중 있는 필드
+function metaAdsCopyText_(creative) {
+  var spec = (creative && creative.object_story_spec) || {};
+  var ld = spec.link_data || {}, vd = spec.video_data || {}, pd = spec.photo_data || {};
+  var parts = [];
+  [ld.message, vd.message, pd.caption].forEach(function (t) { if (t) parts.push(String(t)); });
+  return parts.join('\n');
+}
+// 광고 문구 언어 → 공지 국가 표기. 순서가 중요하다: 가나가 하나라도 있으면 일본(한자가 섞여 있어도), 한글이 있으면 한국, 한자만 있으면 중화권, 라틴 문자 위주면 영어권
+function metaAdsLangCountry_(text) {
+  var t = String(text || '');
+  if (!t) return '';
+  if (/[\u3040-\u30FF]/.test(t)) return '일본';
+  if (/[\uAC00-\uD7A3]/.test(t)) return '한국';
+  if (/[\u4E00-\u9FFF]/.test(t)) return '중화권';
+  if (/[A-Za-z]/.test(t)) return '영어권';
+  return '';
+}
+// 타겟으로 국가를 못 정한 그룹 전용 보조 판정: 그룹 광고들의 문구(object_story_spec)를 먼저 보고, 문구가 전혀 없을 때만 게시물 ID(effective_object_story_id)로 원본 게시물 문구를 그룹당 1회 조회한다. 판별에 쓴 문구는 어디에도 저장하지 않는다
+function metaAdsCopyCountry_(group, token, version) {
+  var storyId = '', hasCopy = false;
+  for (var i = 0; i < group.ads.length; i++) {
+    var creative = group.ads[i].creative || {};
+    var text = metaAdsCopyText_(creative);
+    if (text) { hasCopy = true; var c = metaAdsLangCountry_(text); if (c) return c; }
+    if (!storyId && creative.effective_object_story_id) storyId = String(creative.effective_object_story_id);
+  }
+  if (hasCopy || !storyId) return '';
+  try {
+    var data = metaAdsRequest_('https://graph.facebook.com/' + version + '/' + encodeURIComponent(storyId) + '?fields=message', token);
+    return metaAdsLangCountry_(String((data && data.message) || ''));
+  } catch (e) { return ''; }
+}
 // 중복 판정 키: 크리에이티브 단위. creative id가 있으면 그 값, 없으면 원본 이미지 URL을 쓴다(캠페인이 달라도 같은 소재면 한 공지로 합친다)
 function metaAdsKey_(creative, imageUrl) {
   return creative && creative.id ? 'c' + String(creative.id) : 'u' + String(imageUrl || '');
@@ -2837,7 +2871,7 @@ function metaAdsGroupMeta_(group) {
     if (!per.to) openEnd = true; else if (!to || per.to > to) to = per.to;
   });
   var ckeys = Object.keys(countries);
-  return { country: ckeys.length === 1 ? ckeys[0] : '', camps: camps, from: from, to: openEnd ? '' : to };
+  return { country: ckeys.length === 1 ? ckeys[0] : '', csrc: ckeys.length === 1 ? 't' : '', camps: camps, from: from, to: openEnd ? '' : to }; // csrc: 국가 결정 출처 표식('t'=타겟팅, 'x'=문구 판별). 상태에만 짧게 남긴다
 }
 function metaAdsNoticeDelete_(noticeId) {
   var sh = noticeSheet_(); if (sh.getLastRow() < 2) return;
@@ -2870,7 +2904,7 @@ function metaAdsSync_() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return { configured: true, summary: '다른 수집이 진행 중이라 이번 차례는 건너뜁니다.' };
   try {
-    var fields = 'id,name,effective_status,campaign{id,name,start_time,stop_time},adset{id,targeting,start_time,end_time},creative{id,image_url,thumbnail_url,object_story_spec}';
+    var fields = 'id,name,effective_status,campaign{id,name,start_time,stop_time},adset{id,targeting,start_time,end_time},creative{id,image_url,thumbnail_url,object_story_spec,effective_object_story_id}';
     var url = 'https://graph.facebook.com/' + version + '/act_' + acct + '/ads?fields=' + encodeURIComponent(fields) + '&effective_status=' + encodeURIComponent('["ACTIVE"]') + '&limit=100';
     var ads = [], pages = 0;
     while (url && pages < 3) { var batch = metaAdsRequest_(url, token); ads = ads.concat(batch.data || []); url = (batch.paging && batch.paging.next) || ''; pages++; }
@@ -2887,6 +2921,7 @@ function metaAdsSync_() {
     var newAds = {}, changed = 0, metaFixed = 0, deduped = 0, skipped = grouped.skipped.slice();
     grouped.order.forEach(function (key) {
       var group = grouped.groups[key], meta = metaAdsGroupMeta_(group);
+      if (!meta.country) { var cc = metaAdsCopyCountry_(group, token, version); if (cc) { meta.country = cc; meta.csrc = 'x'; } } // 타겟으로 못 정한 그룹만 문구 언어로 보조 판정
       var prev = prevByKey[key] || null, dupes = [];
       if (legacyByUrl[group.u] && legacyByUrl[group.u].length) {
         if (!prev) { prev = legacyByUrl[group.u][0]; dupes = legacyByUrl[group.u].slice(1); }
@@ -2903,7 +2938,7 @@ function metaAdsSync_() {
       if (prev && prev.f) keptFiles[prev.f] = true;
       var rep = group.ads[0], name = String(rep.name || '(이름 없는 광고)').slice(0, 80);
       if (prev && prev.u === group.u) { // 이미지가 그대로면 공지·다운로드를 다시 하지 않는다. 기간·국가만 다르면 그 열만 바로잡는다
-        prev.k = key; prev.s = nowMs;
+        prev.k = key; prev.s = nowMs; prev.cs = meta.csrc || '';
         if ((prev.c || '') !== meta.country || (prev.b || '') !== meta.from || (prev.e || '') !== meta.to) {
           metaAdsNoticeMeta_(prev.n, meta.country, meta.from, meta.to);
           prev.c = meta.country; prev.b = meta.from; prev.e = meta.to; metaFixed++;
@@ -2912,7 +2947,7 @@ function metaAdsSync_() {
         return;
       }
       var res = UrlFetchApp.fetch(group.u, { muteHttpExceptions: true });
-      if (res.getResponseCode() !== 200) { skipped.push(name + ' (이미지 받기 실패 ' + res.getResponseCode() + ')'); if (prev) { prev.k = key; prev.s = nowMs; newAds[key] = prev; } return; }
+      if (res.getResponseCode() !== 200) { skipped.push(name + ' (이미지 받기 실패 ' + res.getResponseCode() + ')'); if (prev) { prev.k = key; prev.s = nowMs; prev.cs = meta.csrc || ''; newAds[key] = prev; } return; }
       var blob = res.getBlob(), ct = String(blob.getContentType() || '');
       var ext = /png/i.test(ct) ? '.png' : /webp/i.test(ct) ? '.webp' : /gif/i.test(ct) ? '.gif' : '.jpg';
       blob.setName('ad_' + rep.id + ext);
@@ -2925,7 +2960,7 @@ function metaAdsSync_() {
       var noticeId = prev && prev.n ? prev.n : 'm' + Utilities.getUuid().slice(0, 8);
       metaAdsNoticeUpsert_(noticeId, name, body, meta.country, { from: meta.from, to: meta.to });
       if (prev && prev.f && prev.f !== file.getId()) metaAdsTrashFile_(prev.f); // 바뀐 예전 소재는 휴지통으로
-      newAds[key] = { k: key, n: noticeId, f: file.getId(), u: group.u, t: name, c: meta.country, b: meta.from, e: meta.to, s: nowMs };
+      newAds[key] = { k: key, n: noticeId, f: file.getId(), u: group.u, t: name, c: meta.country, cs: meta.csrc || '', b: meta.from, e: meta.to, s: nowMs };
       changed++;
     });
     // 더 이상 게재 중이 아닌 소재(새 구조·예전 구조 모두)는 공지와 파일을 정리한다
