@@ -90,6 +90,7 @@ function doGet_(e) {
   if (p.action === 'nudgeAcks') { try { return json({ acks: nudgeAcks_(memberFor_(p.code), p.since) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'nudges') { try { return json({ nudges: memberFor_(p.code) === DIRECTOR ? nudgeList_(p.since) : [] }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'holidays') { try { return json({ holidays: holidays_(p.fresh === '1') }); } catch (err) { return json({ error: err.message }); } }
+  if (p.action === 'metaAds') { try { return json({ metaAds: metaAdsStatus_() }); } catch (err) { return json({ error: err.message }); } } // Meta 광고 자동 수집 상태(읽기 전용, 토큰은 돌려주지 않음)
   if (!sheetIdFor(p.who)) return json({ error: 'no sheet for ' + p.who });
   var scope = readScope_(memberFor_(p.code), p.code, p.who);
   if (!scope) return json({ error: '권한이 없습니다' });
@@ -1471,7 +1472,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-07.46'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-10.1'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스토리: 켜 준 사람만(PERMS_ON). 나머지 메뉴는 끈 사람만 막힘(PERMS) // hospital = 연월차 캘린더(연월차·조직도 포함)
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
@@ -2729,4 +2730,121 @@ function xsResetPlan_(kind, v, f, ny) {
     }
   }
   return { clear: clear, set: set };
+}
+
+/* ---------- Meta 광고 자동 수집: 게재 중(ACTIVE) 광고의 소재 이미지를 Drive에 보관하고 원내 공지로 자동 등록한다.
+   토큰·계정 ID는 스크립트 속성에만 둔다: META_ADS_TOKEN(시스템 사용자 토큰, ads_read), META_AD_ACCOUNT_ID(숫자만 넣어도 됨).
+   선택: META_GRAPH_VERSION(기본 v24.0). 상태는 META_ADS_STATE(JSON), 이미지 폴더 ID는 META_ADS_FOLDER 에 저장한다.
+   공지는 notice_() 의 권한·잔디 경로를 거치지 않고 notices 탭을 직접 고친다(트리거 전용). 설치·설정은 META-ADS-SETUP.md 참고 ---------- */
+function metaAdsProps_() { return PropertiesService.getScriptProperties(); }
+function metaAdsAccountId_() { return String(metaAdsProps_().getProperty('META_AD_ACCOUNT_ID') || '').replace(/^act_/i, '').replace(/\D/g, ''); }
+function metaAdsState_() {
+  var s = {};
+  try { s = JSON.parse(metaAdsProps_().getProperty('META_ADS_STATE') || '{}') || {}; } catch (e) { s = {}; }
+  if (!s.ads || typeof s.ads !== 'object') s.ads = {};
+  return s;
+}
+function metaAdsFolder_() {
+  var P = metaAdsProps_(), id = P.getProperty('META_ADS_FOLDER'), root = null;
+  try { root = id ? DriveApp.getFolderById(id) : null; if (root && root.isTrashed()) root = null; } catch (e) { root = null; }
+  if (!root) { root = DriveApp.createFolder('아르스킨 광고 소재'); P.setProperty('META_ADS_FOLDER', root.getId()); }
+  return root;
+}
+function metaAdsRequest_(url, token) {
+  var response = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  var data;
+  try { data = JSON.parse(response.getContentText()); } catch (err) { throw new Error('Meta 응답을 읽지 못했습니다.'); }
+  if (response.getResponseCode() >= 400 || data.error) {
+    var code = data.error && data.error.code;
+    throw new Error(code === 190 ? 'Meta 토큰이 만료되었거나 유효하지 않습니다.' : 'Meta 연결 실패' + (code ? ' (코드 ' + code + ')' : ''));
+  }
+  return data;
+}
+// notices 탭 직접 반영(트리거 전용): 같은 noticeId 행이 있으면 제자리에서 고치고, 없으면 새 행을 붙인다. 잔디 알림은 보내지 않는다.
+function metaAdsNoticeUpsert_(noticeId, title, body) {
+  var sh = noticeSheet_(), at = "'" + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(function (r) { return r[0]; }), i = ids.indexOf(noticeId);
+  if (i >= 1) { sh.getRange(i + 1, 2).setValue(at); sh.getRange(i + 1, 4, 1, 2).setValues([["'" + title, "'" + body]]); return noticeId; }
+  sh.appendRow([noticeId, at, '광고 자동수집', "'" + title, "'" + body, '', '', '', '', '1', '']);
+  return noticeId;
+}
+function metaAdsNoticeDelete_(noticeId) {
+  var sh = noticeSheet_(); if (sh.getLastRow() < 2) return;
+  var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(function (r) { return r[0]; }), i = ids.indexOf(noticeId);
+  if (i >= 1) sh.deleteRow(i + 1);
+}
+function metaAdsTrashFile_(fileId) { if (!fileId) return; try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) {} }
+function metaAdsStatus_() { // GET action=metaAds 용 읽기 전용 상태. 토큰·계정 ID 값은 돌려주지 않는다.
+  var state = metaAdsState_();
+  return { configured: !!(metaAdsProps_().getProperty('META_ADS_TOKEN') && metaAdsAccountId_()), ads: Object.keys(state.ads).length, lastRun: state.lastRun || '', summary: state.summary || '' };
+}
+function metaAdsSync_() {
+  var props = metaAdsProps_(), state = metaAdsState_();
+  var finish = function (configured, summary) {
+    state.lastRun = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+    state.summary = summary;
+    // 스크립트 속성 1개 값 크기 제한(약 9KB)에 걸리지 않게 오래된 항목부터 덜어낸다
+    var keys = Object.keys(state.ads);
+    if (JSON.stringify(state).length > 8500 && keys.length > 45) {
+      keys.sort(function (a, b) { return (state.ads[b].s || 0) - (state.ads[a].s || 0); });
+      var keep = {}; keys.slice(0, 45).forEach(function (k) { keep[k] = state.ads[k]; }); state.ads = keep;
+    }
+    try { props.setProperty('META_ADS_STATE', JSON.stringify(state)); } catch (e) { console.error('metaAdsState', e); }
+    return { configured: configured, summary: summary };
+  };
+  var token = String(props.getProperty('META_ADS_TOKEN') || '').trim(), acct = metaAdsAccountId_();
+  if (!token || !acct) return finish(false, '설정 필요: 스크립트 속성에 META_ADS_TOKEN 과 META_AD_ACCOUNT_ID 를 넣어 주세요.');
+  var version = String(props.getProperty('META_GRAPH_VERSION') || 'v24.0');
+  if (!/^v\d+\.\d+$/.test(version)) return finish(true, '설정 오류: META_GRAPH_VERSION 형식을 확인해 주세요. (예: v24.0)');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return { configured: true, summary: '다른 수집이 진행 중이라 이번 차례는 건너뜁니다.' };
+  try {
+    var fields = 'id,name,effective_status,campaign{id,name},creative{id,image_url,thumbnail_url,object_story_spec}';
+    var url = 'https://graph.facebook.com/' + version + '/act_' + acct + '/ads?fields=' + encodeURIComponent(fields) + '&effective_status=' + encodeURIComponent('["ACTIVE"]') + '&limit=100';
+    var ads = [], pages = 0;
+    while (url && pages < 3) { var batch = metaAdsRequest_(url, token); ads = ads.concat(batch.data || []); url = (batch.paging && batch.paging.next) || ''; pages++; }
+    var seen = {}, skipped = [], changed = 0, nowMs = Date.now();
+    ads.forEach(function (ad) {
+      if (!ad || !ad.id) return;
+      seen[ad.id] = true;
+      var creative = ad.creative || {}, imageUrl = String(creative.image_url || '');
+      var name = String(ad.name || '(이름 없는 광고)').slice(0, 80), prev = state.ads[ad.id];
+      if (!imageUrl) { skipped.push(name); if (prev) prev.s = nowMs; return; } // 대표 이미지가 없는 광고(동영상 등)는 건너뛰고 상태에만 남긴다
+      if (prev && prev.u === imageUrl) { prev.s = nowMs; return; } // 이미지가 그대로면 공지·다운로드를 다시 하지 않는다
+      var res = UrlFetchApp.fetch(imageUrl, { muteHttpExceptions: true });
+      if (res.getResponseCode() !== 200) { skipped.push(name + ' (이미지 받기 실패 ' + res.getResponseCode() + ')'); return; }
+      var blob = res.getBlob(), ct = String(blob.getContentType() || '');
+      var ext = /png/i.test(ct) ? '.png' : /webp/i.test(ct) ? '.webp' : /gif/i.test(ct) ? '.gif' : '.jpg';
+      blob.setName('ad_' + ad.id + ext);
+      var file = metaAdsFolder_().createFile(blob);
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      var displayUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1200';
+      var camp = ad.campaign && ad.campaign.name ? String(ad.campaign.name) : '';
+      var body = '![광고 소재](' + displayUrl + ')\n' + (camp ? camp + ' · ' : '') + '현재 게재 중인 광고입니다.';
+      var noticeId = prev && prev.n ? prev.n : 'm' + Utilities.getUuid().slice(0, 8);
+      metaAdsNoticeUpsert_(noticeId, name, body);
+      if (prev && prev.f && prev.f !== file.getId()) metaAdsTrashFile_(prev.f); // 바뀐 예전 소재는 휴지통으로
+      state.ads[ad.id] = { n: noticeId, f: file.getId(), u: imageUrl, t: name, s: nowMs };
+      changed++;
+    });
+    var removed = 0;
+    Object.keys(state.ads).forEach(function (adId) {
+      if (seen[adId]) return;
+      var prev = state.ads[adId];
+      if (prev) { metaAdsNoticeDelete_(prev.n); metaAdsTrashFile_(prev.f); }
+      delete state.ads[adId]; removed++;
+    });
+    SpreadsheetApp.flush();
+    return finish(true, '게재 중 ' + Object.keys(seen).length + '건 중 신규·변경 ' + changed + '건 반영, 종료 ' + removed + '건 정리' + (skipped.length ? ', 건너뜀: ' + skipped.join(' / ') : ''));
+  } catch (err) { return finish(true, '오류: ' + err.message); }
+  finally { lock.releaseLock(); }
+}
+function metaAdsSyncNow() { return metaAdsSync_(); }
+// Apps Script에서 한 번 직접 실행: 권한 승인 + 30분 간격 자동 수집 트리거 설치.
+function installMetaAdsSync() {
+  var result = metaAdsSync_();
+  if (!result.configured) throw new Error('프로젝트 설정 → 스크립트 속성에 META_ADS_TOKEN 과 META_AD_ACCOUNT_ID 를 먼저 입력해 주세요.');
+  ScriptApp.getProjectTriggers().forEach(function (trigger) { if (trigger.getHandlerFunction() === 'metaAdsSyncNow') ScriptApp.deleteTrigger(trigger); });
+  ScriptApp.newTrigger('metaAdsSyncNow').timeBased().everyMinutes(30).create();
+  return result;
 }
