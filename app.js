@@ -2760,7 +2760,10 @@
   function gsItems() {
     const out = [], add = (k, t, s, go, find) => { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t) out.push({ k, t, s: s || '', go, find: find || t, h: (t + ' ' + (s || '')).toLowerCase() }); };
     document.querySelectorAll('.sidebar [data-view]').forEach(b => { if (b.offsetParent) add('메뉴', b.textContent, '', () => b.click(), '\u0000'); });
-    (state.rows || []).forEach(r => add('업무', r.text, `${disp(state.person)} · ${r.date} · ${r.section}`, () => { setView('daily'); if (state.sel !== r.date && state.dates?.includes(r.date)) { state.sel = r.date; render(); } return `[data-id="${CSS.escape(r.id)}"]`; }));
+    // 매일 이월되는 같은 업무(원본 id 같음)는 한 줄로: 가장 최근 날짜 기준, 처음~마지막 날짜와 지금 상태 표시
+    const gsSt = { todo: '시작 전', doing: '진행 중', done: '완료', check: '확인 필요' }, grp = new Map();
+    (state.rows || []).forEach(r => { const k = (r.origin || r.id) + '|' + r.text, g = grp.get(k); if (!g) grp.set(k, { r, first: r.date }); else { if (r.date > g.r.date) g.r = r; if (r.date < g.first) g.first = r.date; } });
+    grp.forEach(({ r, first }) => { const st = gsSt[STATUS_ALIAS[r.status] || r.status]; add('업무', r.text, [disp(state.person), first === r.date ? r.date : `${first}~${r.date}`, r.section, st].filter(Boolean).join(' · '), () => { setView('daily'); if (state.sel !== r.date && state.dates?.includes(r.date)) { state.sel = r.date; render(); } return `[data-id="${CSS.escape(r.id)}"]`; }); });
     (state.shared || []).forEach(r => add('일정', r.text, `${r.date}${r.start ? ' ' + r.start : ''} · ${disp(r._who || '공용')}`, () => { setView('daily'); if (state.sharedAnchor !== r.date) { state.sharedAnchor = r.date; renderShared(); } }));
     (state.dir?.tasks || []).forEach(t => add('원장님 숙제', t.text, t.due ? '마감 ' + t.due : '', () => setView('director')));
     (state.notices?.notices || []).forEach(x => add(isEventN(x) ? '이벤트' : '공지', x.title, `${disp(x.by)} · ${String(x.at).slice(0, 10)}`, () => { state.ntTab = 'notice'; state.ntAll = true; setView('notice'); return `.nt-title[data-id="${CSS.escape(x.id)}"]`; }));
