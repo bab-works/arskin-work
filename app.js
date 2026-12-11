@@ -1768,7 +1768,7 @@
       }
     }
   }
-  const offNote = () => ask('오프표와 연월차 캘린더는 서로 연동돼요. 여기서 취소하면 오프표 칸도 지워지고, 오프표에 적으면 여기 보여요.', { title: '오프표에서 온 연차', ok: '오프표 열기' }).then(ok => ok && setView('offsheet'));
+  const offNote = () => !can('offsheet') ? toast('오프표에서 온 연차예요') : ask('오프표와 연월차 캘린더는 서로 연동돼요. 여기서 취소하면 오프표 칸도 지워지고, 오프표에 적으면 여기 보여요.', { title: '오프표에서 온 연차', ok: '오프표 열기' }).then(ok => ok && setView('offsheet'));
   async function leaveEdit(body) { const bz = toast.busy(body.action === 'leaveAdd' ? '등록하는 중…' : '취소하는 중…'); try { const j = await api.post(body.action === 'leaveAdd' ? { ...body, who: body.who } : body); state.leaves = j.leaves || []; normalizeLeaves(); bz.done((body.action === 'leaveAdd' ? `${body.kind} 등록했어요` : '취소했어요') + (j.note ? ` · ${j.note}` : ' · 오프표에도 반영')); window.dispatchEvent(new Event('leavechange')); if (state.view === 'hospital') loadHospitalLeaves(); else state.offDirty = true; } catch (e) { bz.fail(e.message); } renderShared(); if (state.view === 'team') renderTeam(); if (state.view === 'hospital') renderHospital(); }
   // 주간↔월간: 높이를 이전 값에서 새 값으로 부드럽게 (모션 줄이기면 즉시)
   function switchCalMode(mode) {
