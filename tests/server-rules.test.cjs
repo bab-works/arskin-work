@@ -201,7 +201,7 @@ test('이번 달 먼저 불러오기: 오프표 YYYY.M월 · 오버타임 M/1 �
 test('새 공지만 잔디 전체공지방으로, 웹훅 실패해도 공지는 저장', () => {
   const sent = [], rows = [['id']];
   const { ctx } = load({ NOTICE_JANDI_WEBHOOK: 'https://wh.jandi.com/connect-api/webhook/1/x' });
-  const sh = { appendRow: r => rows.push(r), getLastRow: () => rows.length, getRange: (r) => ({ getDisplayValues: () => rows.map(x => [x[0]]), setValues() {}, setValue() {} }) };
+  const sh = { appendRow: r => rows.push(r), getLastRow: () => rows.length, getMaxColumns: () => 11, getRange: (r) => ({ getDisplayValues: () => rows.map(x => [x[0]]), setValues() {}, setValue() {} }) };
   ctx.noticeSheet_ = () => sh; ctx.noticeList_ = () => [];
   ctx.Utilities.getUuid = () => 'abcdefgh-1'; ctx.Utilities.formatDate = () => '2026-12-07 15:00';
   ctx.UrlFetchApp = { fetch: (u, o) => { sent.push(JSON.parse(o.payload)); throw new Error('잔디 꺼짐'); } };
@@ -226,4 +226,47 @@ test('연차 탭 사용 칸: 이름 아래 ━ 줄 M월 칸, 오프표 연차 1�
   const head = ['', '2026.12월'].concat(Array.from({ length: 31 }, (_, i) => String(i + 1)));
   const row = ['', '문다솜'].concat(Array(31).fill('')); row[2 + 6] = '연차'; row[2 + 21] = 'Half '; row[2 + 2] = 'OFF';
   assert.equal(ctx.offUsed_([head, row], ['문다솜'], '2026-12-07'), 1.5);
+});
+
+test('공지 보관/복원은 행·내용·고정을 보존하고 작성자만 쓸 수 있다', () => {
+  const { ctx } = load();
+  const a = ['n1','2026-12-10 09:00','테스트','보관 검사','본문과 첨부', '1','2026-12-10','2026-12-15','일본','1',''];
+  const b = ['n2','2026-12-09 09:00','테스트','남은 공지'];
+  const rows = [['id','at','by','title','body','pin','from','to','country','event','always'], a, b];
+  let columns = 11;
+  const sh = {
+    getLastRow: () => rows.length, getMaxColumns: () => columns,
+    insertColumnsAfter(from, n) { assert.equal(from, columns); columns += n; },
+    getRange(row, col, nr = 1, nc = 1) {
+      const val = (i, j) => String(rows[i]?.[j] ?? '').replace(/^'/,'');
+      return {getDisplayValues: () => Array.from({length:nr}, (_, i) => Array.from({length:nc}, (_, j) => val(row+i-1,col+j-1))),
+        getDisplayValue: () => val(row-1,col-1), setValue: x => { rows[row-1][col-1]=x; }, clearContent: () => { rows[row-1][col-1]=''; }};
+    }
+  };
+  ctx.noticeSheet_ = () => sh; ctx.SpreadsheetApp = { flush() {} };
+  ctx.Utilities.formatDate = () => '2026-12-11 09:00';
+  ctx.noticeJandi_ = () => assert.fail('보관과 복원은 새 공지 알림을 보내면 안 됨');
+  const writer = '원장님', viewer = '직원';
+  const run = (op, user = writer, audit = false) => JSON.parse(JSON.stringify(ctx.notice_({op,id:'n1'},user,audit)));
+  assert.deepEqual(run('list').notices.map(n => n.id), ['n1','n2']);
+  assert.throws(() => run('archive', viewer), /권한/);
+  assert.throws(() => run('archive', writer, true), /권한/);
+  const before = [...a];
+  const archived = run('archive');
+  assert.deepEqual(archived.notices.map(n => n.id), ['n2']);
+  assert.deepEqual(archived.archived.map(n => n.id), ['n1']);
+  assert.equal(archived.archived[0].archivedAt, '2026-12-11 09:00');
+  assert.equal(rows.length, 3);
+  assert.deepEqual(a.slice(0,11), before);
+  assert.deepEqual(run('list',viewer), {notices:archived.notices, can:false});
+  assert.throws(() => run('restore',viewer),/권한/);
+  assert.throws(() => run('delete'),/복원/);
+  assert.deepEqual(run('archive').archived, archived.archived);
+  const restored = run('restore');
+  assert.deepEqual(restored.archived, []);
+  assert.equal(restored.notices[0].pin,true);
+  assert.equal(restored.notices[0].body,'본문과 첨부');
+  assert.equal(restored.notices[0].country,'일본');
+  assert.deepEqual(a.slice(0,11), before);
+  assert.deepEqual(run('restore'),restored);
 });
