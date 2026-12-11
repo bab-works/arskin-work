@@ -2041,20 +2041,24 @@ function trial_(b, me, audit) {
   return { tabs: tabs, tab: sh.getName(), rows: rows, url: ss.getUrl() + '#gid=' + sh.getSheetId() };
 }
 
-/* ---------- 원내 공지: 공통 시트 'notices' 탭 [id, 작성시각, 작성자, 제목, 내용, 고정, 기간 시작, 기간 끝, 국가, 이벤트, 상시]. 모두 보고, 작성은 NOTICE_WRITERS 만 ---------- */
+/* ---------- 원내 공지: 공통 시트 'notices' 탭 [id, 작성시각, 작성자, 제목, 내용, 고정, 기간 시작, 기간 끝, 국가, 이벤트, 상시, 보관시각]. 모두 보고, 작성은 NOTICE_WRITERS 만 ---------- */
 var NOTICE_WRITERS = ['전성환', '박선희', '양욱정', '원장님', '차가영', '장혜린'];
 function noticeSheet_() { var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('notices'); if (!sh) { sh = ss.insertSheet('notices'); sh.appendRow(['id', 'at', 'by', 'title', 'body', 'pin']); } return sh; }
-function noticeList_() {
-  var sh = noticeSheet_(); if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 11).getDisplayValues().filter(function (r) { return r[0]; })
-    .map(function (r) { return { id: r[0], at: r[1], by: r[2], title: r[3], body: r[4], pin: r[5] === '1', from: r[6] || '', to: r[7] || r[6] || '', country: r[8] || '', event: r[9] === '1', always: r[10] === '1' }; })
+var NOTICE_ARCHIVE_COL_ = 12;
+function noticeList_(archived) {
+  var sh = noticeSheet_(), end = sh.getLastRow(); if (end < 2) return [];
+  var rows = sh.getRange(1, 1, end, Math.min(NOTICE_ARCHIVE_COL_, sh.getMaxColumns())).getDisplayValues();
+  var archiveEnabled = rows.shift()[11] === 'archivedAt';
+  return rows.filter(function (r) { return r[0] && (archived == null || ((archiveEnabled && !!r[11]) === archived)); })
+    .map(function (r) { return { id: r[0], at: r[1], by: r[2], title: r[3], body: r[4], pin: r[5] === '1', from: r[6] || '', to: r[7] || r[6] || '', country: r[8] || '', event: r[9] === '1', always: r[10] === '1', archivedAt: (archiveEnabled && r[11]) || '' }; })
     .sort(function (a, b) { return (b.pin - a.pin) || (b.at > a.at ? 1 : -1); });
 }
 function notice_(b, me, audit) {
   if (!me) throw new Error('unauthorized');
   var can = inList_(NOTICE_WRITERS, me) && !audit;
-  if ((b.op || 'list') === 'list') return { notices: noticeList_(), can: can };
+  if ((b.op || 'list') === 'list') return noticeResponse_(can);
   if (!can) throw new Error('공지 작성 권한이 없습니다');
+  if (['add', 'edit', 'delete', 'pin', 'meta', 'period', 'archive', 'restore'].indexOf(b.op) < 0) throw new Error('지원하지 않는 공지 작업입니다');
   var sh = noticeSheet_(), lk = LockService.getScriptLock(); lk.waitLock(10000);
   try {
     if (b.op === 'add') {
@@ -2065,14 +2069,40 @@ function notice_(b, me, audit) {
     } else {
       var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(function (r) { return r[0]; }), i = ids.indexOf(String(b.id));
       if (i < 1) throw new Error('없는 공지입니다');
-      if (b.op === 'delete') sh.deleteRow(i + 1); else if (b.op === 'pin') sh.getRange(i + 1, 6).setValue(b.pin ? '1' : '');
+      var archiveOp = b.op === 'archive' || b.op === 'restore';
+      var hasCol = sh.getMaxColumns() >= NOTICE_ARCHIVE_COL_;
+      var headValue = hasCol ? sh.getRange(1, NOTICE_ARCHIVE_COL_).getDisplayValue() : '';
+      var stamp = headValue === 'archivedAt' ? sh.getRange(i + 1, NOTICE_ARCHIVE_COL_).getDisplayValue() : '';
+      if (archiveOp) {
+        if (b.op === 'archive' && !stamp) {
+          if (!hasCol) sh.insertColumnsAfter(sh.getMaxColumns(), NOTICE_ARCHIVE_COL_ - sh.getMaxColumns());
+          if (headValue && headValue !== 'archivedAt') throw new Error('보관 열을 확인해 주세요');
+          if (!headValue) {
+            var marks = sh.getRange(2, NOTICE_ARCHIVE_COL_, sh.getLastRow() - 1, 1).getDisplayValues();
+            if (marks.some(function (r) { return r[0]; })) throw new Error('보관 열을 확인해 주세요');
+            sh.getRange(1, NOTICE_ARCHIVE_COL_).setValue('archivedAt');
+          }
+          sh.getRange(i + 1, NOTICE_ARCHIVE_COL_).setValue("'" + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'));
+        } else if (b.op === 'restore' && stamp) {
+          sh.getRange(i + 1, NOTICE_ARCHIVE_COL_).clearContent();
+        }
+        SpreadsheetApp.flush();
+      } else if (stamp) {
+        throw new Error('보관된 공지는 먼저 복원해 주세요');
+      } else if (b.op === 'delete') sh.deleteRow(i + 1); else if (b.op === 'pin') sh.getRange(i + 1, 6).setValue(b.pin ? '1' : '');
       else if (b.op === 'edit') { var et = String(b.title || '').trim().slice(0, 80); if (!et) throw new Error('제목을 넣어 주세요'); sh.getRange(i + 1, 4, 1, 2).setValues([["'" + et, "'" + String(b.body || '').trim().slice(0, 3000)]]); }
       else if (b.op === 'meta') sh.getRange(i + 1, 9, 1, 3).setValues([[String(b.country || '').slice(0, 10), b.event ? '1' : '', b.always ? '1' : '']]);
       else if (b.op === 'period') { var ok = function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }; sh.getRange(i + 1, 7, 1, 2).setValues([[ok(b.from) ? "'" + b.from : '', ok(b.to) ? "'" + b.to : (ok(b.from) ? "'" + b.from : '')]]); }
     }
   } finally { lk.releaseLock(); }
   if (added) noticeJandi_(added, me); // 새 글만(수정·고정·삭제는 안 보냄)
-  return { notices: noticeList_(), can: true };
+  return noticeResponse_(true);
+}
+function noticeResponse_(can) {
+  var all = noticeList_();
+  var res = { notices: all.filter(function (n) { return !n.archivedAt; }), can: can };
+  if (can) res.archived = all.filter(function (n) { return n.archivedAt; }); // 보관함은 편집 권한 보유자만. 이전 서버는 이 키를 보내지 않음.
+  return res;
 }
 // 새 공지 → 잔디 전체공지방. 웹훅 주소는 스크립트 속성 NOTICE_JANDI_WEBHOOK(공개 저장소라 코드에 두지 않음). 실패해도 공지 저장은 그대로
 var DASHBOARD_URL = 'https://bab-works.github.io/arskin-work/';
@@ -2954,6 +2984,14 @@ function metaAdsSync_() {
       g.corder.forEach(function (ck) { if (!wanted[ck]) wanted[ck] = { u: g.creatives[ck].u, name: String((g.ads[0] && g.ads[0].name) || '(이름 없는 광고)') }; });
     });
     var newRegistry = {}, keptFiles = {}, skipped = grouped.skipped.slice();
+    // 보관 처리한 자동수집 공지는 덮어쓰거나 지우지 않고, 그 이미지도 유지한다.
+    var archivedIds = Object.create(null);
+    noticeList_(true).forEach(function (x) {
+      if (x.by !== '광고 자동수집') return;
+      archivedIds[x.id] = true;
+      var re = /https:\/\/drive\.google\.com\/thumbnail\?id=([\w-]+)/g, match;
+      while ((match = re.exec(x.body || ''))) keptFiles[match[1]] = true;
+    });
     Object.keys(wanted).forEach(function (ck) {
       var u = wanted[ck].u, reg = registry[ck];
       if (reg && reg.f && reg.u === u) { newRegistry[ck] = { f: reg.f, u: u, s: nowMs }; keptFiles[reg.f] = true; return; }
@@ -2987,6 +3025,7 @@ function metaAdsSync_() {
       var title = String(g.name || '(이름 없는 캠페인)').slice(0, 80);
       var noticeId = 'm' + gk; // 캠페인 키로 정해지는 ID: 재실행·재편이 겹쳐도 같은 행을 제자리 갱신한다
       var rec = { n: noticeId, t: title, c: meta.country, cs: meta.csrc || '', b: meta.from, e: meta.to, imgs: imgs, s: nowMs };
+      if (archivedIds[noticeId]) return; // 복원하기 전에는 기존 공지와 소재를 그대로 둔다
       if (!prev) { metaAdsNoticeUpsert_(noticeId, title, metaAdsCampaignBody_(imgs), meta.country, { from: meta.from, to: meta.to }); created++; }
       else if (prev.t !== title || JSON.stringify(prev.imgs || []) !== JSON.stringify(imgs)) { metaAdsNoticeUpsert_(noticeId, title, metaAdsCampaignBody_(imgs), meta.country, { from: meta.from, to: meta.to }); changed++; }
       else if ((prev.c || '') !== meta.country || (prev.b || '') !== meta.from || (prev.e || '') !== meta.to) { metaAdsNoticeMeta_(noticeId, meta.country, meta.from, meta.to); metaFixed++; }
@@ -2997,12 +3036,12 @@ function metaAdsSync_() {
     Object.keys(prevCamps).forEach(function (gk) {
       if (newCamps[gk]) return;
       var pv = prevCamps[gk];
-      if (pv && pv.n) metaAdsNoticeDelete_(pv.n);
+      if (pv && pv.n && !archivedIds[pv.n]) metaAdsNoticeDelete_(pv.n);
       removed++;
     });
     // 마이그레이션: 예전 소재 단위 공지는 캠페인 공지와 ID 체계가 달라 전부 내려야 중복이 남지 않는다
     var migrated = 0;
-    if (migrating) legacy.notices.forEach(function (nid) { metaAdsNoticeDelete_(nid); migrated++; });
+    if (migrating) legacy.notices.forEach(function (nid) { if (!archivedIds[nid]) { metaAdsNoticeDelete_(nid); migrated++; } });
     // 이번 수집에서 쓰지 않는 예전 소재 파일은 휴지통으로(캠페인 공지가 참조하는 파일은 keptFiles 로 보호한다)
     Object.keys(registry).forEach(function (ck) { var r = registry[ck]; if (r && r.f && !keptFiles[r.f]) metaAdsTrashFile_(r.f); });
     state.v = 2;
