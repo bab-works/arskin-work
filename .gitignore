@@ -1,1 +1,2 @@
 .cowork-mem/
+tests/__pycache__/*.pyc

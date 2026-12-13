@@ -2300,10 +2300,10 @@ dialog{overscroll-behavior:contain}
 /* 공통 상태 애니메이션: 진행 중 토스트(스피너)·완료(체크)·오류(흔들림), 버튼 처리 중, 패널 새로고침 막대, 칸 저장 */
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes tShake{0%,100%{transform:translateX(-50%)}20%{transform:translateX(calc(-50% - 6px))}40%{transform:translateX(calc(-50% + 6px))}60%{transform:translateX(calc(-50% - 4px))}80%{transform:translateX(calc(-50% + 3px))}}
-@keyframes popIn{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+@keyframes popIcon{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
 .toast .t-ic{flex:none;width:18px;height:18px;border-radius:50%;position:relative}
 .toast.t-busy .t-ic{border:2px solid rgba(255,255,255,.28);border-top-color:#fff;animation:spin .8s linear infinite}
-.toast.t-ok .t-ic{background:#1baf7a;animation:popIn var(--dur) var(--ease)}.toast.t-ok .t-ic::after{content:"";position:absolute;left:6px;top:3px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.toast.t-ok .t-ic{background:#1baf7a;animation:popIcon var(--dur) var(--ease)}.toast.t-ok .t-ic::after{content:"";position:absolute;left:6px;top:3px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .toast.t-err{background:rgba(229,72,77,.96)}.toast.t-err .t-ic{background:#fff}.toast.t-err .t-ic::after{content:"!";position:absolute;inset:0;text-align:center;font:800 13px/18px Pretendard,sans-serif;color:#e5484d}
 .toast.t-err.t-in{animation:toastIn var(--dur) var(--ease),tShake .45s var(--ease) .1s}
 .toast.t-busy::after{content:"";position:absolute;left:14px;right:14px;bottom:5px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);background-size:200% 100%;animation:shimmerX 1.2s linear infinite}

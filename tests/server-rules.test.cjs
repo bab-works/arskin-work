@@ -100,8 +100,10 @@ test('오버타임·오프표 권한: 골져스차 = 차가영, 처음 한 번 �
   const acc = (k, me) => ctx.xsAccess_(k, me, false);
   assert.deepEqual({ ...acc('overtime', '골져스차') }, { read: true, edit: true, mgr: true, up: true });
   assert.deepEqual({ ...acc('overtime', '정지은') }, { read: true, edit: false, mgr: false, up: false }); // 예전처럼 보기만
-  assert.equal(acc('offsheet', '정지은').edit, true);
-  assert.equal(acc('offsheet', '원장님').mgr, true);
+  // #134(2026-12-11): 오프표·연차표는 관리자(전성환)만 — 직원·원장님은 서버 조회부터 막힌다
+  assert.equal(acc('offsheet', '정지은').read, false);
+  assert.equal(acc('offsheet', '원장님').read, false);
+  assert.deepEqual({ ...acc('offsheet', '전성환') }, { read: true, edit: true, mgr: true, up: true });
   assert.equal(ctx.leaveAdmin_('골져스차'), true); // 관리자급 이름 목록도 본명으로
   assert.ok(store.XS_PERM_MIG);
   // 권한표로 정지은에게 오버타임 편집 + 엑셀 보기만 주기
@@ -109,6 +111,7 @@ test('오버타임·오프표 권한: 골져스차 = 차가영, 처음 한 번 �
   assert.deepEqual({ ...acc('overtime', '정지은') }, { read: true, edit: true, mgr: true, up: false });
   ctx.permsSave_({ 골져스차: [], 정지은: ['overtime:dl'], 원장님: [] }, {});
   assert.equal(acc('overtime', '정지은').mgr, false);
+  assert.equal(acc('offsheet', '정지은').read, false); // 권한표에서 켜도 관리자 전용이라 안 열린다
 });
 
 test('새 해 탭: 오프표 입력·주차·연도, 오버타임 분, 연차 이월', () => {
