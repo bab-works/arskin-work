@@ -1739,6 +1739,8 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .nt-title em{font-style:normal;font-size:11px;font-weight:700;color:var(--blue-dark);background:var(--blue-weak);border-radius:999px;padding:2px 8px}
 .nt-body{padding:4px 4px 12px;font-size:14px;line-height:1.6;color:var(--text-1);animation:popIn 160ms var(--ease)}
 .nt-acts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.nt-acts button{min-height:32px;padding:0 10px;font-size:12px;border-radius:6px;background:var(--grey100)}
+.nt-acts .nt-period{white-space:nowrap} /* 기간 글자가 '기/간' 으로 쪼개지지 않게 */
+@media(max-width:600px){.nt-acts .nt-period{font-size:12px}.nt-acts .nt-period input{padding:6px 4px;font-size:12px}}
 .nt-archive{border-top:1px solid var(--line);margin-top:12px;padding-top:6px;color:var(--text-1)}
 .nt-archive summary{min-height:44px;line-height:1.5;padding:12px 4px;cursor:pointer;overflow-wrap:anywhere}
 .nt-archive summary small{color:var(--text-2);margin-inline-start:4px}
