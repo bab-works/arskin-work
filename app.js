@@ -1768,7 +1768,7 @@
       }
     }
   }
-  const offNote = () => ask('오프표와 연월차 캘린더는 서로 연동돼요. 여기서 취소하면 오프표 칸도 지워지고, 오프표에 적으면 여기 보여요.', { title: '오프표에서 온 연차', ok: '오프표 열기' }).then(ok => ok && setView('offsheet'));
+  const offNote = () => !can('offsheet') ? toast('오프표에서 온 연차예요') : ask('오프표와 연월차 캘린더는 서로 연동돼요. 여기서 취소하면 오프표 칸도 지워지고, 오프표에 적으면 여기 보여요.', { title: '오프표에서 온 연차', ok: '오프표 열기' }).then(ok => ok && setView('offsheet'));
   async function leaveEdit(body) { const bz = toast.busy(body.action === 'leaveAdd' ? '등록하는 중…' : '취소하는 중…'); try { const j = await api.post(body.action === 'leaveAdd' ? { ...body, who: body.who } : body); state.leaves = j.leaves || []; normalizeLeaves(); bz.done((body.action === 'leaveAdd' ? `${body.kind} 등록했어요` : '취소했어요') + (j.note ? ` · ${j.note}` : ' · 오프표에도 반영')); window.dispatchEvent(new Event('leavechange')); if (state.view === 'hospital') loadHospitalLeaves(); else state.offDirty = true; } catch (e) { bz.fail(e.message); } renderShared(); if (state.view === 'team') renderTeam(); if (state.view === 'hospital') renderHospital(); }
   // 주간↔월간: 높이를 이전 값에서 새 값으로 부드럽게 (모션 줄이기면 즉시)
   function switchCalMode(mode) {
@@ -2793,7 +2793,10 @@
   function gsItems() {
     const out = [], add = (k, t, s, go, find) => { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t) out.push({ k, t, s: s || '', go, find: find || t, h: (t + ' ' + (s || '')).toLowerCase() }); };
     document.querySelectorAll('.sidebar [data-view]').forEach(b => { if (b.offsetParent) add('메뉴', b.textContent, '', () => b.click(), '\u0000'); });
-    (state.rows || []).forEach(r => add('업무', r.text, `${disp(state.person)} · ${r.date} · ${r.section}`, () => { setView('daily'); if (state.sel !== r.date && state.dates?.includes(r.date)) { state.sel = r.date; render(); } return `[data-id="${CSS.escape(r.id)}"]`; }));
+    // 매일 이월되는 같은 업무(원본 id 같음)는 한 줄로: 가장 최근 날짜 기준, 처음~마지막 날짜와 지금 상태 표시
+    const gsSt = { todo: '시작 전', doing: '진행 중', done: '완료', check: '확인 필요' }, grp = new Map();
+    (state.rows || []).forEach(r => { const k = (r.origin || r.id) + '|' + r.text, g = grp.get(k); if (!g) grp.set(k, { r, first: r.date }); else { if (r.date > g.r.date) g.r = r; if (r.date < g.first) g.first = r.date; } });
+    grp.forEach(({ r, first }) => { const st = gsSt[STATUS_ALIAS[r.status] || r.status]; add('업무', r.text, [disp(state.person), first === r.date ? r.date : `${first}~${r.date}`, r.section, st].filter(Boolean).join(' · '), () => { setView('daily'); if (state.sel !== r.date && state.dates?.includes(r.date)) { state.sel = r.date; render(); } return `[data-id="${CSS.escape(r.id)}"]`; }); });
     (state.shared || []).forEach(r => add('일정', r.text, `${r.date}${r.start ? ' ' + r.start : ''} · ${disp(r._who || '공용')}`, () => { setView('daily'); if (state.sharedAnchor !== r.date) { state.sharedAnchor = r.date; renderShared(); } }));
     (state.dir?.tasks || []).forEach(t => add('원장님 숙제', t.text, t.due ? '마감 ' + t.due : '', () => setView('director')));
     (state.notices?.notices || []).forEach(x => add(isEventN(x) ? '이벤트' : '공지', x.title, `${disp(x.by)} · ${String(x.at).slice(0, 10)}`, () => { state.ntTab = 'notice'; state.ntAll = true; setView('notice'); return `.nt-title[data-id="${CSS.escape(x.id)}"]`; }));
@@ -3072,7 +3075,7 @@
     panel.onclick = e => { if (e.target.closest('[data-src]')) return offNote(); const b = e.target.closest('.del'); if (!b) return; const l = list.find(x => x.id === b.dataset.id); if (l && canCancelLeave(l)) ask(`${staffOf(l.who).label} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); };
     if (mgr) box.append(panel);
     if (mgr) { // 관리자: 입력·삭제 기록
-      const lg = el('<section class="lv-panel lv-log" hidden><h2>입력·삭제 기록 <small>최근 300건 · 관리자만</small></h2><div class="lv-log-body"></div></section>'); panel.after(lg);
+      const lg = el('<section class="lv-panel lv-log" hidden><h2>입력·삭제 기록 <small class="lv-log-n">최근 300건 · 관리자만</small></h2><div class="lv-log-body"></div></section>'); panel.after(lg);
       form.querySelector('.lv-sync-btn').hidden = !leaveTargets().length;
       form.querySelector('.lv-sync-btn').onclick = async e => { const btn = e.currentTarget; if (!(await ask('마케팅팀 외 직원의 올해·작년 연월차를 오프표의 같은 칸에 채워요. 이미 다른 글자가 있는 칸은 건드리지 않아요.', { title: '오프표와 맞출까요?', ok: '맞추기' }))) return;
         btn.disabled = true; btn.classList.add('is-busy'); const bz = toast.busy('오프표와 맞추는 중…');
@@ -3082,7 +3085,7 @@
         catch (er) { bz.fail(er.message); } btn.disabled = false; btn.classList.remove('is-busy'); };
       form.querySelector('.lv-log-btn').onclick = async e => { lg.hidden = !lg.hidden; e.currentTarget.setAttribute('aria-expanded', !lg.hidden); if (lg.hidden) return;
         const host = lg.querySelector('.lv-log-body'); host.innerHTML = SKEL(5);
-        try { const j = await api.post({ action: 'leaveLog' }); host.innerHTML = `<div class="lv-table-wrap"><table class="lv-table lv-logt"><thead><tr><th scope="col">시각</th><th scope="col">작업</th><th scope="col">대상</th><th scope="col">날짜</th><th scope="col">종류</th><th scope="col">메모</th><th scope="col">처리자</th></tr></thead><tbody>${(j.log || []).map(x => `<tr><td>${esc(x.at.slice(5, 16).replace('-', '/'))}</td><td><span class="lg-act ${x.act === '삭제' ? 'del' : 'add'}">${esc(x.act)}</span></td><td>${esc(staffOf(x.who).label)}</td><td>${esc(x.date.slice(5).replace('-', '/'))}</td><td>${esc(x.kind)}</td><td>${esc(x.memo)}</td><td>${esc(disp(x.by))}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">아직 기록이 없어요. 이제부터 등록·취소가 여기 쌓여요.</td></tr>'}</tbody></table></div>`; }
+        try { const j = await api.post({ action: 'leaveLog' }); lg.querySelector('.lv-log-n').textContent = `${(j.log || []).length}건 · 최근 300건까지 · 관리자만`; host.innerHTML = `<div class="lv-table-wrap"><table class="lv-table lv-logt"><thead><tr><th scope="col">시각</th><th scope="col">작업</th><th scope="col">대상</th><th scope="col">날짜</th><th scope="col">종류</th><th scope="col">메모</th><th scope="col">처리자</th></tr></thead><tbody>${(j.log || []).map(x => `<tr><td>${esc((m => m ? `${m[2]}/${m[3]} ${m[4].padStart(2, '0')}:${m[5]}` : x.at)(String(x.at).match(/(\d{4})-(\d{1,2})-(\d{1,2})\D+(\d{1,2}):(\d{2})/)))}</td><td><span class="lg-act ${x.act === '삭제' ? 'del' : 'add'}">${esc(x.act)}</span></td><td>${esc(staffOf(x.who).label)}</td><td>${esc(x.date.slice(5).replace('-', '/'))}</td><td>${esc(x.kind)}</td><td>${esc(x.memo)}</td><td>${esc(disp(x.by))}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">아직 기록이 없어요. 이제부터 등록·취소가 여기 쌓여요.</td></tr>'}</tbody></table></div>`; }
         catch (err) { host.innerHTML = `<p class="muted">${esc(err.message)}</p>`; } };
     }
   }
