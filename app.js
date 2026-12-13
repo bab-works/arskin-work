@@ -2616,6 +2616,28 @@
   // 원내 공지: 모두 보고, 작성은 관리자 6명(서버 NOTICE_WRITERS)
   async function loadNotices() { try { const j = await api.post({ action: 'notice', op: 'list' }); state.notices = j; } catch {} paintNotices(); gsItems.repaint?.(); }
   async function noticeEdit(body) { try { state.notices = await api.post({ action: 'notice', ...body }); } catch (e) { toast(e.message); } paintNotices(); }
+  // 저장 확인 전에는 편집창을 다시 그리지 않아 초안이 유지된다.
+  async function changeNoticeArchive(id, restore, button, box) {
+    if (state.ntArchiveBusy || !state.notices?.can || !Array.isArray(state.notices.archived)) return;
+    const editing = state.ntEditId === id;
+    state.ntArchiveBusy = true;
+    try {
+      if (!restore && !await ask(editing ? '목록과 캘린더에서 숨겨져요. 저장하지 않은 수정 내용은 반영되지 않아요.' : '목록과 캘린더에서 숨겨져요. 보관함에서 다시 복원할 수 있어요.', { title: '공지를 보관할까요?', ok: '보관' })) return;
+      button.disabled = true;
+      const j = await api.post({ action: 'notice', op: restore ? 'restore' : 'archive', id });
+      const target = restore ? j.notices : j.archived;
+      if (!Array.isArray(j.archived) || !target?.some(x => x.id === id)) throw new Error('변경을 확인하지 못했어요. 다시 시도해 주세요.');
+      state.notices = j;
+      if (editing && state.ntEditId === id) state.ntEditId = null;
+      state.ntOpen?.delete(id);
+      state.ntArchiveOpen = true;
+      paintNotices();
+      gsItems.repaint?.();
+      box.querySelector('.nt-archive > summary')?.focus({ preventScroll: true });
+      toast(restore ? '공지를 복원했어요' : '공지를 보관했어요');
+    } catch (e) { toast.err(e.message); }
+    finally { button.disabled = false; state.ntArchiveBusy = false; }
+  }
   // 공지 본문: 줄바꿈, ![설명](assets/… 또는 https://…) 이미지, | 칸 | 칸 | 표
   function ntBody(src) {
     const out = [], ls = String(src || '').split('\n'); let tb = null;
@@ -2727,15 +2749,26 @@
   function paintNotices() {
     const box = document.querySelector('#noticeHub .nt-panel'); if (!box) { paintNoticeEv(state.notices?.notices || []); return paintPrice(); } // 이벤트·수가표 탭엔 목록 패널이 없음
     const n = state.notices || { notices: [], can: false }, open = state.ntOpen || new Set(); state.ntOpen = open;
+    const archives = n.can && Array.isArray(n.archived) ? n.archived : null;
+    const archiveButton = x => archives ? `<button type="button" class="nt-archive-btn" data-archive="${esc(x.id)}">보관</button>` : '';
     box.innerHTML = `<div class="nt-head"><h2>원내 공지 <small>${n.notices.length}</small></h2>${n.can ? '<button type="button" class="nt-write" aria-expanded="false">공지 쓰기</button>' : ''}</div>
       ${n.can ? '<form class="nt-form" hidden><input name="title" maxlength="80" placeholder="제목" required aria-label="공지 제목"><textarea name="body" rows="3" maxlength="3000" placeholder="내용 (선택)" aria-label="공지 내용"></textarea><label class="nt-period">기간 <input type="date" name="from" aria-label="기간 시작"> ~ <input type="date" name="to" aria-label="기간 끝"></label><label class="nt-period">국가 <select name="country" aria-label="국가">' + ['', ...NT_COUNTRIES].map(c => '<option value="' + c + '">' + (c || '없음') + '</option>').join('') + '</select></label><label class="nt-pin"><input type="checkbox" name="event"> 이벤트</label><label class="nt-pin"><input type="checkbox" name="always"> 상시</label><label class="nt-pin"><input type="checkbox" name="pin"> 맨 위 고정</label><button class="primary">올리기</button></form>' : ''}
-      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${noticeNew(x)}${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${n.can && state.ntEditId === x.id ? `<form class="nt-form nt-edit" data-eid="${esc(x.id)}"><input name="title" maxlength="80" required value="${esc(x.title)}" aria-label="공지 제목"><textarea name="body" rows="5" maxlength="3000" aria-label="공지 내용">${esc(x.body)}</textarea><button type="button" data-ecancel>취소</button><button class="primary">저장</button></form>` : ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><span class="nt-period">기간 <input type="date" data-pf="${esc(x.id)}" value="${esc(x.from || '')}" aria-label="기간 시작"> ~ <input type="date" data-pt="${esc(x.id)}" value="${esc(x.to || '')}" aria-label="기간 끝"></span><span class="nt-period">국가 <select data-pc="${esc(x.id)}" aria-label="국가">${['', ...NT_COUNTRIES].map(c => `<option value="${c}"${c === (x.country || '') ? ' selected' : ''}>${c || '없음'}</option>`).join('')}</select></span><label class="nt-period"><input type="checkbox" data-pe="${esc(x.id)}"${isEventN(x) ? ' checked' : ''}> 이벤트</label><label class="nt-period"><input type="checkbox" data-pa="${esc(x.id)}"${x.always ? ' checked' : ''}> 상시</label><button type="button" data-edit="${esc(x.id)}">수정</button><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button><button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || (state.notices ? '<li class="muted nt-empty">아직 공지가 없어요</li>' : SKEL(4, 'li'))}</ul>
-      ${n.notices.length > 5 ? `<button type="button" class="nt-more">${state.ntAll ? '접기' : `전체 ${n.notices.length}개 보기`}</button>` : ''}`;
+      <ul class="nt-list">${n.notices.slice(0, state.ntAll ? 99 : 5).map(x => `<li class="${x.pin ? 'pin' : ''}"><button type="button" class="nt-title" data-id="${esc(x.id)}" aria-expanded="${open.has(x.id)}">${noticeNew(x)}${x.pin ? '<em>고정</em>' : ''}<b>${esc(x.title)}</b><span>${esc(disp(x.by))} · ${esc(x.at.slice(5, 10).replace('-', '/'))}</span></button>${open.has(x.id) ? `<div class="nt-body">${n.can && state.ntEditId === x.id ? `<form class="nt-form nt-edit" data-eid="${esc(x.id)}"><input name="title" maxlength="80" required value="${esc(x.title)}" aria-label="공지 제목"><textarea name="body" rows="5" maxlength="3000" aria-label="공지 내용">${esc(x.body)}</textarea>${archiveButton(x)}<button type="button" data-ecancel>취소</button><button class="primary">저장</button></form>` : ntBody(x.body) || '<span class="muted">내용 없음</span>'}${n.can ? `<p class="nt-acts"><span class="nt-period">기간 <input type="date" data-pf="${esc(x.id)}" value="${esc(x.from || '')}" aria-label="기간 시작"> ~ <input type="date" data-pt="${esc(x.id)}" value="${esc(x.to || '')}" aria-label="기간 끝"></span><span class="nt-period">국가 <select data-pc="${esc(x.id)}" aria-label="국가">${['', ...NT_COUNTRIES].map(c => `<option value="${c}"${c === (x.country || '') ? ' selected' : ''}>${c || '없음'}</option>`).join('')}</select></span><label class="nt-period"><input type="checkbox" data-pe="${esc(x.id)}"${isEventN(x) ? ' checked' : ''}> 이벤트</label><label class="nt-period"><input type="checkbox" data-pa="${esc(x.id)}"${x.always ? ' checked' : ''}> 상시</label><button type="button" data-edit="${esc(x.id)}">수정</button><button type="button" data-pin="${esc(x.id)}">${x.pin ? '고정 풀기' : '고정'}</button>${state.ntEditId === x.id ? '' : archiveButton(x)}<button type="button" data-del="${esc(x.id)}">삭제</button></p>` : ''}</div>` : ''}</li>`).join('') || (state.notices ? '<li class="muted nt-empty">아직 공지가 없어요</li>' : SKEL(4, 'li'))}</ul>
+      ${n.notices.length > 5 ? `<button type="button" class="nt-more">${state.ntAll ? '접기' : `전체 ${n.notices.length}개 보기`}</button>` : ''}
+      ${archives ? `<details class="nt-archive"${state.ntArchiveOpen ? ' open' : ''}>
+        <summary>보관함 <small>${archives.length}개</small></summary>
+        <ul class="nt-list">${archives.map(x => `<li><details class="nt-archived-entry"><summary>${esc(x.title)}</summary><div class="nt-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}</div><div class="nt-acts"><button type="button" data-restore="${esc(x.id)}" aria-label="${esc(x.title)} 공지 복원">복원</button></div></details></li>`).join('') || '<li class="muted nt-empty">보관된 공지가 없어요</li>'}</ul>
+      </details>` : ''}`;
+    const archive = box.querySelector('.nt-archive');
+    if (archive) archive.ontoggle = () => { if (archive.isConnected) state.ntArchiveOpen = archive.open; };
     const f = box.querySelector('.nt-form'), w = box.querySelector('.nt-write');
     if (w) w.onclick = () => { f.hidden = !f.hidden; w.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.title.focus(); };
     if (f) f.onsubmit = e => { e.preventDefault(); noticeEdit({ op: 'add', title: f.title.value, body: f.body.value, pin: f.pin.checked, from: f.from.value, to: f.to.value || f.from.value, country: f.country.value, event: f.event.checked || f.always.checked, always: f.always.checked }); };
-    box.querySelectorAll('.nt-edit').forEach(ef => { ef.onsubmit = e => { e.preventDefault(); state.ntEditId = null; noticeEdit({ op: 'edit', id: ef.dataset.eid, title: ef.title.value, body: ef.body.value }); }; });
+    box.querySelectorAll('.nt-edit').forEach(ef => { ef.onsubmit = e => { e.preventDefault(); if (state.ntArchiveBusy) return; state.ntEditId = null; noticeEdit({ op: 'edit', id: ef.dataset.eid, title: ef.title.value, body: ef.body.value }); }; });
     box.onclick = e => {
+      if (state.ntArchiveBusy) return;
+      const ar = e.target.closest('[data-archive],[data-restore]');
+      if (ar) return changeNoticeArchive(ar.dataset.restore || ar.dataset.archive, !!ar.dataset.restore, ar, box);
       const ed = e.target.closest('[data-edit]'); if (ed) { state.ntEditId = ed.dataset.edit; paintNotices(); return box.querySelector('.nt-edit textarea')?.focus(); }
       if (e.target.closest('[data-ecancel]')) { state.ntEditId = null; return paintNotices(); }
       const t = e.target.closest('.nt-title'); if (t) {

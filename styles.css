@@ -1738,7 +1738,13 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 .nt-title b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nt-title span{font-size:12px;color:var(--text-2);white-space:nowrap}
 .nt-title em{font-style:normal;font-size:11px;font-weight:700;color:var(--blue-dark);background:var(--blue-weak);border-radius:999px;padding:2px 8px}
 .nt-body{padding:4px 4px 12px;font-size:14px;line-height:1.6;color:var(--text-1);animation:popIn 160ms var(--ease)}
-.nt-acts{display:flex;gap:6px;margin:8px 0 0}.nt-acts button{min-height:32px;padding:0 10px;font-size:12px;border-radius:6px;background:var(--grey100)}
+.nt-acts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.nt-acts button{min-height:32px;padding:0 10px;font-size:12px;border-radius:6px;background:var(--grey100)}
+.nt-archive{border-top:1px solid var(--line);margin-top:12px;padding-top:6px;color:var(--text-1)}
+.nt-archive summary{min-height:44px;line-height:1.5;padding:12px 4px;cursor:pointer;overflow-wrap:anywhere}
+.nt-archive summary small{color:var(--text-2);margin-inline-start:4px}
+.nt-archived-entry .nt-acts{margin:0 4px 8px}
+.nt-edit .nt-archive-btn{min-height:40px;padding:0 14px;border-radius:8px;background:var(--grey100);color:var(--text-1)}
+.nt-archive-btn:disabled,.nt-archive button:disabled{opacity:.6;cursor:wait}
 .nt-more{min-height:36px;margin-top:6px;background:none;color:var(--text-2);font-size:13px}.nt-empty{padding:10px 4px;font-size:14px}
 
 /* 모바일 서랍 메뉴: 하단 탭은 자주 쓰는 4개 + 「전체」, 나머지는 서랍(사이드바 그대로)에서 */
