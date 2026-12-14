@@ -613,28 +613,29 @@
   function startDrag(e, node, r, opts = {}) {
     if (e.button !== 0) return;
     e.preventDefault();
-    const x0 = e.clientX, y0 = e.clientY, handle = e.target.closest('.drag'); let moved = false;
+    const x0 = e.clientX, y0 = e.clientY, pointer = e.pointerId, handle = e.target.closest('.drag'); let moved = false;
     const box = node.getBoundingClientRect(), ghost = node.cloneNode(true), ph = el('<div class="drop-ph"></div>');
     ghost.classList.add('drag-ghost'); Object.assign(ghost.style, { width: box.width + 'px', left: box.left + 'px', top: box.top + 'px' });
     ph.style.height = box.height + 'px'; node.after(ph); node.classList.add('dragging'); document.body.append(ghost);
     const dy = e.clientY - box.top, dx = e.clientX - box.left;
-    let tlAt = null, nestTo = null, hold = null, calDay = null; const tlGhost = el('<div class="tl-block ghost tl-drop"><small></small></div>');
+    let nestTo = null, hold = null, calDay = null; const tlGhost = el('<div class="tl-block ghost tl-drop"><small></small></div>');
     const move = ev => {
+      if (ev.pointerId !== pointer) return;
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return; if (!moved) { node.classList.add('drag-moved'); ghost.classList.add('lifted'); dragOn(true); } moved = true;
       ghost.style.top = ev.clientY - dy + 'px'; ghost.style.left = ev.clientX - dx + 'px';
       ghost.hidden = true; const under = document.elementFromPoint(ev.clientX, ev.clientY); ghost.hidden = false;
       // 원장님 워크시트: 원장님 캘린더 날짜 위에 놓으면 그날 완료로 배치
       const cd = isDirector() && !opts.tlOnly ? under?.closest('#sharedcal .sc-day[data-date]') : null;
       if (cd !== calDay) { calDay?.classList.remove('drop-hover'); calDay = cd; calDay?.classList.add('drop-hover'); }
-      if (cd) { ph.hidden = true; markZone(null); return; } ph.hidden = false;
+      if (cd) { clearNest(); tlGhost.remove(); ph.hidden = true; markZone(null); return; } ph.hidden = false;
       // 타임라인 위: 1시간 블록 미리보기 (원래 업무는 제자리에 남음)
       const tl = under?.closest('.tl-grid');
       if (tl) {
         const rc = tl.getBoundingClientRect(), s = Math.min(yToMin(ev.clientY - rc.top, tl), H1 * 60 - 60);
-        tlAt = s; if (!tlGhost.isConnected) tl.append(tlGhost); place(tlGhost, toTime(s), toTime(s + 60));
+        clearNest(); ph.hidden = true; if (!tlGhost.isConnected) tl.append(tlGhost); place(tlGhost, toTime(s), toTime(s + 60));
         tlGhost.firstChild.textContent = `${toTime(s)} ~ ${toTime(s + 60)} · ${r.text}`; markZone(null); return;
       }
-      tlAt = null; tlGhost.remove();
+      tlGhost.remove();
       if (opts.tlOnly) { // 하위 업무: 같은 목록 안에서는 순서 이동
         const st = under?.closest('.subtask[data-id]'); if (st && st !== node && st.parentElement === node.parentElement) { const t = st.getBoundingClientRect(); st[ev.clientY < t.top + t.height / 2 ? 'before' : 'after'](ph); }
         markZone(zoneOf(ph)); if (ev.clientY < 80) scrollBy(0, -12); else if (ev.clientY > innerHeight - 80) scrollBy(0, 12); return; }
@@ -655,35 +656,61 @@
     };
     const canNest = r.section !== '하위업무' && !isProject(r) && TASK_KEYS.has(r.section) && !String(r.col).startsWith('plan:');
     const clearNest = () => { if (hold) { clearTimeout(hold.timer); hold.el.classList.remove('nest-target'); } hold = null; nestTo = null; ph.hidden = false; };
-    const up = () => {
+    const finish = () => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-      ghost.remove(); node.classList.remove('dragging', 'drag-moved'); dragOn(false); markZone(null);
-      if (nestTo) { // 하위 업무로 들어감: 부모의 진행률에 포함
-        const parent = nestTo; clearNest(); ph.remove();
-        changeSubtask(parent, r, { section: '하위업무', col: parent.id, date: parent.date, order: '' });
-        state.expanded.add('p:' + parent.id); toast(`"${parent.text.replace(CAT_RE, '') || parent.text}" 하위 업무로 넣었습니다`); return render();
+      removeEventListener('pointercancel', cancel); removeEventListener('blur', cancel); removeEventListener('keydown', escape);
+      ghost.remove(); tlGhost.remove(); node.classList.remove('dragging', 'drag-moved'); dragOn(false); markZone(null);
+      calDay?.classList.remove('drop-hover'); clearNest();
+    };
+    const cancel = ev => { if (ev.type === 'pointercancel' && ev.pointerId !== pointer) return; finish(); ph.remove(); };
+    const escape = ev => { if (ev.key === 'Escape') cancel(ev); };
+    const up = ev => {
+      if (ev.pointerId !== pointer) return;
+      // Use the hit at release, not a nested target or timeline preview left by a previous move.
+      ghost.hidden = true;
+      const under = moved ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
+      const tl = under?.closest('.tl-grid');
+      const day = isDirector() && !opts.tlOnly ? under?.closest('#sharedcal .sc-day[data-date]') : null;
+      const target = under?.closest('.task-list .row[data-id], .task-list .project-card[data-id]');
+      const box = target?.getBoundingClientRect();
+      const middle = box && ev.clientY > box.top + box.height * .25 && ev.clientY < box.bottom - box.height * .25;
+      const parent = !tl && !day && middle && hold?.el === target ? nestTo : null;
+      const inList = under?.closest('.task-list[data-section]');
+      const inKids = under?.closest('.subtasks') === node.closest('.subtasks');
+      const tlAt = tl ? Math.min(yToMin(ev.clientY - tl.getBoundingClientRect().top, tl), H1 * 60 - 60) : null;
+      finish();
+      if (tlAt != null) {
+        ph.remove();
+        const text = r.text.replace(CAT_RE, '') || r.text, start = toTime(tlAt), end = toTime(tlAt + 60);
+        const origin = isTaskSec(r.section) ? 'tl-' + r.id : '';
+        const siblings = origin ? rowsFor(state.sel, '타임라인').filter(x => x.origin === origin) : [];
+        const exact = siblings.find(x => x.start === start && x.end === end);
+        // A move updates the same row so a failed save cannot delete the existing block.
+        const existing = exact || (r.section === '변동업무' ? siblings[0] : null);
+        if (existing) {
+          if (existing.start === start && existing.end === end && existing.text === text) return toast('이미 이 시간에 있어요');
+          updateRow(existing, { start, end, text });
+        } else addRow({ date: state.sel, section: '타임라인', start, end, text, ...(origin && { origin }) });
+        toast(`${start}~${end} ${existing ? '타임라인에서 옮겼습니다' : '타임라인에 넣었습니다'}`); return render();
       }
-      clearNest();
-      if (tlAt != null) { // 타임라인에 놓음: 업무 이름으로 1시간 블록 추가, 목록은 그대로
-        tlGhost.remove(); ph.remove();
-        if (r.section === '변동업무') state.rows = state.rows.filter(x => !(x.section === '타임라인' && x.origin === 'tl-' + r.id && (removeIds([x.date + '|' + x.id]), true))); // 자동으로 들어간 블록은 옮겨 놓은 자리로 대체
-        addRow({ date: state.sel, section: '타임라인', start: toTime(tlAt), end: toTime(tlAt + 60), text: r.text.replace(CAT_RE, '') || r.text, ...(isTaskSec(r.section) && { origin: 'tl-' + r.id }) });
-        toast(`${toTime(tlAt)}~${toTime(tlAt + 60)} 타임라인에 넣었습니다`); return render();
-      }
-      if (calDay) { // 원장님 캘린더에 완료 배치: 항목은 그날 완료, 캘린더엔 ✅ 일정
-        const d = calDay.dataset.date; calDay.classList.remove('drop-hover'); ph.remove(); clearNest();
+      if (day) {
+        const d = day.dataset.date; ph.remove();
         updateRow(r, { status: 'done', completed: d });
         addRow({ date: d, section: '원장님일정', text: '✅ ' + r.text.replace(/\s*\n\s*/g, ' / ').trim(), status: 'done', _who: DIRECTOR_WHO });
         toast(`${d.slice(5).replace('-', '/')} 완료로 캘린더에 넣었습니다`); confetti(handle); renderShared(); return render();
       }
-      if (opts.tlOnly && moved && ph.parentElement === node.parentElement) {
+      if (parent) {
+        ph.remove(); changeSubtask(parent, r, { section: '하위업무', col: parent.id, date: parent.date, order: '' });
+        state.expanded.add('p:' + parent.id); toast(`"${parent.text.replace(CAT_RE, '') || parent.text}" 하위 업무로 넣었습니다`); return render();
+      }
+      if (opts.tlOnly && moved && inKids && ph.parentElement === node.parentElement) {
         ph.replaceWith(node); const ch = [];
         const prevs = []; [...node.parentElement.querySelectorAll(':scope > .subtask[data-id]')].forEach((n, i) => { const x = state.rows.find(y => y.id === n.dataset.id); if (x && x.order !== String(i + 1)) { prevs.push([x, x.order]); x.order = String(i + 1); ch.push(x); } });
         if (prevs.length) record('하위 업무 순서', () => { prevs.forEach(([x, o]) => { x.order = o; }); save(prevs.map(([x]) => x)); });
         if (ch.length) save(ch); return render();
       }
       if (!moved || opts.tlOnly) { ph.remove(); if (!moved && r.section === '팔로업' && handle) dupMenu(handle, r); return; } // 짧게 누르거나 꾹 눌렀다 떼면: 복제 메뉴
-      const list = ph.closest('.task-list[data-section]'); if (!list) { ph.remove(); return; }
+      const list = ph.closest('.task-list[data-section]'); if (!list || list !== inList) { ph.remove(); return; }
       ph.replaceWith(node);
       const key = list.dataset.section, col = list.dataset.col, ids = [...list.querySelectorAll(':scope > [data-id]')].map(n => n.dataset.id);
       const changed = [];
@@ -698,6 +725,7 @@
       render();
     };
     addEventListener('pointermove', move); addEventListener('pointerup', up);
+    addEventListener('pointercancel', cancel); addEventListener('blur', cancel); addEventListener('keydown', escape);
   }
   /* ---------- 릴스: 제목(링크) + 촬영/편집/업로드 단계 버튼. 셋 다 누르면 완료, 촬영을 누르면 영상 기획 시트에 ⭕ ---------- */
   const REEL_STEPS = ['촬영', '편집', '업로드'];
@@ -1246,7 +1274,7 @@
   }
   setInterval(() => moveNow(), 30000);
   function renderTimeline() {
-    const box = $('timeline'); box.innerHTML = '';
+    const box = $('timeline'), scrollX = box.querySelector('.tl-scroll')?.scrollLeft || 0; box.innerHTML = '';
     box.append(el(`<div class="tl-head"><span>타임라인 <small>${esc(state.sel.slice(5))}</small></span><button id="tlAdd" class="more">+ 블록</button></div>`));
     { const evs = [...(isDirector() ? state.teamTL || [] : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && r.end), ...rowsFor(state.sel, '타임라인')]
         .flatMap(r => [toMin(r.start), toMin(r.end)]).filter(m => isFinite(m));
@@ -1277,7 +1305,7 @@
     });
     layoutLanes(grid);
     grid.onpointerdown = e => { // 빈 곳에서 드래그 → 새 블록 (마우스만; 터치는 + 블록 버튼)
-      if (e.pointerType !== 'mouse' || e.target.closest('.tl-block')) return;
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('.tl-block') || readOnly()) return;
       const rect = grid.getBoundingClientRect(); const m0 = yToMin(e.clientY - rect.top, grid);
       const ghost = el('<div class="tl-block ghost"><small></small></div>'); grid.append(ghost); grid.setPointerCapture(e.pointerId);
       let m1 = m0;
@@ -1285,29 +1313,32 @@
       const upd = ev => { m1 = yToMin(ev.clientY - rect.top, grid); const [s, en] = span(); place(ghost, toTime(s), toTime(en)); ghost.firstChild.textContent = `${toTime(s)} ~ ${toTime(en)} · ${(en - s) / 60}시간`; };
       upd(e);
       grid.onpointermove = upd;
+      const clear = () => { grid.onpointermove = grid.onpointerup = grid.onpointercancel = null; };
+      grid.onpointercancel = () => { clear(); ghost.remove(); };
       grid.onpointerup = () => {
-        grid.onpointermove = grid.onpointerup = null;
+        clear();
         const [s, en] = span(), at = ghost.getBoundingClientRect(); ghost.remove();
         openEditor({ date: state.sel, section: '타임라인', start: toTime(s), end: toTime(en), text: '' }, { getBoundingClientRect: () => at }, true);
       };
     };
-    box.append(grid);
+    const scroll = el('<div class="tl-scroll"></div>'); scroll.append(grid); box.append(scroll); scroll.scrollLeft = scrollX;
     $('tlAdd').onclick = () => openEditor({ date: state.sel, section: '타임라인', ...nearSlot(), text: '' }, null, true);
   }
   // 시간이 겹치는 블록(내 블록·공통 일정)은 최대 3칸으로 나란히. 넓은 블록이 좁은 블록을 덮지 않게.
   function layoutLanes(grid) {
     const blocks = [...grid.querySelectorAll('.tl-block:not(.tl-team):not(.ghost)')].map(b => ({ b, s: parseFloat(b.style.top), e: parseFloat(b.style.top) + parseFloat(b.style.height) })).sort((x, y) => x.s - y.s || y.e - x.e);
-    let group = [], end = -1;
-    const flush = () => { const n = Math.min(3, Math.max(1, ...group.map(g => g.lane + 1))); group.forEach(g => Object.assign(g.b.style, { left: `calc(44px + ${Math.min(g.lane, 2)} * (100% - 46px) / ${n})`, width: `calc((100% - 46px) / ${n} - 2px)`, right: 'auto' })); group = []; };
+    let group = [], end = -1, peak = 1;
+    const flush = () => { const n = Math.max(1, ...group.map(g => g.lane + 1)); peak = Math.max(peak, n); group.forEach(g => Object.assign(g.b.style, { left: `calc(44px + ${g.lane} * (100% - 46px) / ${n})`, width: `calc((100% - 46px) / ${n} - 2px)`, right: 'auto' })); group = []; };
     blocks.forEach(x => {
       if (x.s >= end) { flush(); end = -1; }
       const used = group.filter(g => g.e > x.s).map(g => g.lane); let lane = 0; while (used.includes(lane)) lane++;
       x.lane = lane; group.push(x); end = Math.max(end, x.e);
     });
     flush();
+    grid.style.minWidth = peak > 1 ? `${46 + peak * 60}px` : '';
   }
   function startMove(e, r, b, grid) {
-    if (e.pointerType !== 'mouse') return;
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
     e.stopPropagation(); b.moved = false;
     const y0 = e.clientY, s0 = toMin(r.start), dur = toMin(r.end) - s0;
     b.setPointerCapture(e.pointerId);
@@ -1316,8 +1347,10 @@
       if (Math.abs(ev.clientY - y0) > 3) b.moved = true;
       const s = Math.max(H0 * 60, Math.min(H1 * 60 - dur, s0 + dm)); b.dataset.s = s; place(b, toTime(s), toTime(s + dur)); b.querySelector('small').textContent = `${toTime(s)}~${toTime(s + dur)}`;
     };
+    const clear = () => { b.onpointermove = b.onpointerup = b.onpointercancel = null; };
+    b.onpointercancel = () => { clear(); if (b.moved) renderTimeline(); };
     b.onpointerup = () => {
-      b.onpointermove = b.onpointerup = null;
+      clear();
       if (b.moved) { const s = +b.dataset.s; updateRow(r, { start: toTime(s), end: toTime(s + dur) }); renderTimeline(); }
     };
   }
