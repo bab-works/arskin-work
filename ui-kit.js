@@ -75,5 +75,13 @@
       if (start != null && next.setSelectionRange) next.setSelectionRange(start, end);
     };
   }
-  window.UiKit = { focusScope, enhance, editableCells, keepEditing };
+  // 공통 사진 올리기 도우미: 긴 변 1600px JPEG 로 줄이고(작은 GIF 는 그대로), base64 로 바꿔 서버에 보냄
+  async function shrinkImage(f, max = 1600) {
+    if (f.type === 'image/gif' && f.size < 4e6) return { blob: f, mime: 'image/gif' };
+    const bmp = await createImageBitmap(f), k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    return { blob: await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)), mime: 'image/jpeg' };
+  }
+  const toB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+  window.UiKit = { focusScope, enhance, editableCells, keepEditing, shrinkImage, toB64 };
 })();
