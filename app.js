@@ -785,26 +785,41 @@
     return row;
   }
   // 보고서 카드 배치(사람별 브라우저 저장): 왼쪽·오른쪽 두 칸, 순서, 카드별 테두리·채우기 색
-  /* ---------- 릴스 보드 팝업(reels-board.js): 단계를 넘기면 영상 기획 시트 + 오늘 릴스 업무 행 + 완료 업무에 기록 ---------- */
-  async function reelAdvance(p, st) {
-    const d = todayKst();
-    let j; try { j = await api.post({ action: 'reelsStep', row: p.row, step: st, on: true }); } catch (e) { toast('영상 기획 반영 실패: ' + e.message); throw e; }
-    if (st === '촬영') p.shot = true; if (st === '편집') p.edit = true; p.at = d; cacheSet('reelsPlan', state.reelPlan);
-    const steps = new Set([p.shot && '촬영', p.edit && '편집', st === '업로드' && '업로드'].filter(Boolean));
-    const start = REEL_STEPS.filter(x => steps.has(x)).join(','), status = steps.size === REEL_STEPS.length ? 'done' : 'doing', fin = status === 'done' ? { completed: d } : {};
+  /* ---------- 릴스 보드(reels-board.js): 카드를 다른 칸으로 끌면 단계 이동 → 영상 기획 시트 + 오늘 릴스 업무 행 + 완료 업무 ---------- */
+  const REEL_STAGE_STEP = ['', '촬영', '편집', '업로드']; // 칸 k → k+1 로 갈 때 켜는 단계(0→1 은 배치)
+  async function reelStep(p, st, on) {
+    const d = todayKst(), j = await api.post({ action: 'reelsStep', row: p.row, step: st, on });
+    if (st === '촬영') p.shot = on; if (st === '편집') p.edit = on; if (st === '업로드') p.up = on; p.at = d;
+    const steps = new Set([p.shot && '촬영', p.edit && '편집', p.up && '업로드'].filter(Boolean));
+    const start = REEL_STEPS.filter(x => steps.has(x)).join(','), status = steps.size === REEL_STEPS.length ? 'done' : steps.size ? 'doing' : 'todo';
     const r = state.rows.find(x => x.date === d && x.section === '릴스업무' && x.col === 'plan:' + p.row);
-    if (r) updateRow(r, { start, status, ...fin, ...(j.link && { end: j.link }) });
-    else addRow({ date: d, section: '릴스업무', col: 'plan:' + p.row, text: p.title, start, status, end: j.link || (/^https?:/.test(p.ref || '') ? p.ref : ''), ...fin });
-    if (st !== '업로드') addRow({ date: d, section: '변동업무', col: '', text: `릴스 ${st} 완료: ${p.title}`, status: 'done', completed: d }); // 업로드는 위 릴스 행 자체가 완료로 들어감
+    if (r) updateRow(r, { start, status, completed: status === 'done' ? d : '', ...(j.link && { end: j.link }) });
+    else if (steps.size) addRow({ date: d, section: '릴스업무', col: 'plan:' + p.row, text: p.title, start, status, end: j.link || (/^https?:/.test(p.ref || '') ? p.ref : ''), completed: status === 'done' ? d : '' });
+    const doneText = `릴스 ${st} 완료: ${p.title}`, mine = state.rows.filter(x => x.date === d && x.section === '변동업무' && x.text === doneText);
+    if (st !== '업로드') { if (on && !mine.length) addRow({ date: d, section: '변동업무', col: '', text: doneText, status: 'done', completed: d }); if (!on && mine.length) deleteRows(mine); } // 업로드는 릴스 행 자체가 완료
     const hw = st === '촬영' && (state.dirHw || {})['plan:' + p.row];
-    if (hw && !isDone(hw)) { Object.assign(hw, { status: 'done', completed: d }); api.post({ action: 'upsert', who: DIRECTOR_WHO, rows: [hw] }).catch(e => toast('원장님 숙제 반영 실패: ' + e.message)); }
-    toast(st === '업로드' && !j.link ? '올림으로 표시했어요. 콘텐츠 캘린더에 게시물이 올라오면 링크가 채워집니다' : `${st} 완료로 표시하고 오늘 완료 업무에 넣었어요`);
-    render();
+    if (hw && isDone(hw) !== on) { Object.assign(hw, { status: on ? 'done' : 'todo', completed: on ? d : '' }); api.post({ action: 'upsert', who: DIRECTOR_WHO, rows: [hw] }).catch(e => toast('원장님 숙제 반영 실패: ' + e.message)); }
+    return j;
+  }
+  async function reelMove(p, to) {
+    const from = window.ReelsBoard.stage(p); let link = '';
+    try {
+      if (from === 0 && to > 0) { await api.post({ action: 'reelsType', row: p.row, type: '내부촬영' }); p.type = '내부촬영'; }
+      for (let k = from; k < to; k++) if (k > 0) { const j = await reelStep(p, REEL_STAGE_STEP[k], true); link = j.link || link; }
+      for (let k = from; k > to; k--) if (k > 1) await reelStep(p, REEL_STAGE_STEP[k - 1], false); else { await api.post({ action: 'reelsType', row: p.row, type: '미배치' }); p.type = '미배치'; }
+      cacheSet('reelsPlan', state.reelPlan);
+      toast(to === 4 && !link ? '올림으로 기록했어요. 콘텐츠 캘린더에 게시물이 올라오면 링크가 채워집니다' : to > from ? `"${p.title}" ${['기획', '촬영 대기', '촬영본 보유', '업로드 대기', '올림'][to]}(으)로 옮기고 완료 업무에 기록했어요` : '단계를 되돌렸어요');
+    } catch (e) { toast('영상 기획 반영 실패: ' + e.message); throw e; }
+    finally { render(); }
+  }
+  async function reelRename(p, title) {
+    try { await api.post({ action: 'planRename', row: p.row, title, owner: C.REELS_OWNER || '' }); state.rows.filter(x => x.col === 'plan:' + p.row).forEach(x => { x.text = title; }); cacheSet('reelsPlan', state.reelPlan); if (window.ContentHub?.invalidate) window.ContentHub.invalidate(); toast('제목을 바꿨어요 (영상 기획·연결된 보고서 함께)'); render(); }
+    catch (e) { toast('제목 바꾸기 실패: ' + e.message); throw e; }
   }
   function openReelsBoard() {
     if (!window.ReelsBoard) return toast('릴스 보드를 불러오지 못했습니다. 새로고침해 주세요');
     const hw = state.dirHw || {};
-    window.ReelsBoard.open({ items: state.reelPlan, today: todayKst(), hwDate: row => hw['plan:' + row]?.date || '', onStep: reelAdvance });
+    window.ReelsBoard.open({ items: state.reelPlan, today: todayKst(), hwDate: row => hw['plan:' + row]?.date || '', onMove: reelMove, onRename: reelRename });
   }
 
   const CARD_DEFAULT = { L: ['주간고정', '데일리고정', '배치예정', '팔로업'], R: ['변동업무', '릴스업무', 'pub', 'memo'] };
