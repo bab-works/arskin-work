@@ -2071,7 +2071,18 @@ function notice_(b, me, audit) {
   if (!me) throw new Error('unauthorized');
   var can = inList_(NOTICE_WRITERS, me) && !audit;
   if ((b.op || 'list') === 'list') return noticeResponse_(can);
+  if (b.op === 'imgGet') { // 공지 사진: 로그인한 직원 누구나, 공지 사진 폴더 안의 파일만
+    var nf = DriveApp.getFileById(String(b.id || '')), nps = nf.getParents(), ok = false, dirId = noticeImgDir_().getId();
+    while (nps.hasNext()) if (nps.next().getId() === dirId) ok = true;
+    if (!ok) throw new Error('이 사진을 볼 수 없습니다');
+    var nb = nf.getBlob(); return { mime: nb.getContentType(), data: Utilities.base64Encode(nb.getBytes()) };
+  }
   if (!can) throw new Error('공지 작성 권한이 없습니다');
+  if (b.op === 'imgPut') {
+    var mime = String(b.mime || ''); if (!/^image\/(jpeg|png|gif|webp)$/.test(mime)) throw new Error('사진 파일(jpg·png·gif·webp)만 올릴 수 있습니다');
+    var bytes = Utilities.base64Decode(String(b.data || '')); if (bytes.length > 8 * 1024 * 1024) throw new Error('사진이 너무 큽니다 (8MB 이하)');
+    return { id: noticeImgDir_().createFile(Utilities.newBlob(bytes, mime, str_(b.name, 80) || 'photo')).getId() };
+  }
   if (['add', 'edit', 'delete', 'pin', 'meta', 'period', 'archive', 'restore'].indexOf(b.op) < 0) throw new Error('지원하지 않는 공지 작업입니다');
   var sh = noticeSheet_(), lk = LockService.getScriptLock(); lk.waitLock(10000);
   try {
@@ -2111,6 +2122,12 @@ function notice_(b, me, audit) {
   } finally { lk.releaseLock(); }
   if (added) noticeJandi_(added, me); // 새 글만(수정·고정·삭제는 안 보냄)
   return noticeResponse_(true);
+}
+function noticeImgDir_() { // 공지 사진 폴더(비공개, 스크립트 계정 Drive). ID 는 스크립트 속성 NOTICE_IMG_ROOT
+  var P = PropertiesService.getScriptProperties(), id = P.getProperty('NOTICE_IMG_ROOT'), dir = null;
+  try { dir = id ? DriveApp.getFolderById(id) : null; if (dir && dir.isTrashed()) dir = null; } catch (e) { dir = null; }
+  if (!dir) { dir = DriveApp.createFolder('아르스킨 공지 사진'); P.setProperty('NOTICE_IMG_ROOT', dir.getId()); }
+  return dir;
 }
 function noticeResponse_(can) {
   var all = noticeList_();

@@ -2704,6 +2704,42 @@
     finally { button.disabled = false; state.ntArchiveBusy = false; }
   }
   // 공지 본문: 줄바꿈, ![설명](assets/… 또는 https://…) 이미지, | 칸 | 칸 | 표
+  // 공지 사진: 본문에 ![사진](nimg:파일id) 로 들어가고, 서버(공지 사진 폴더)에서 받아 그린다. 주소는 공개 링크가 아니라 접속 코드로만 열림
+  const ntImgCache = {};
+  const ntImgTag = (src, alt = '', cls = 'nt-img') => src.startsWith('nimg:') ? `<img class="${cls} loading" data-nimg="${esc(src.slice(5))}" alt="${esc(alt)}">` : `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`;
+  function ntImgs(root) {
+    root?.querySelectorAll('img[data-nimg]:not([src])').forEach(img => {
+      const id = img.dataset.nimg;
+      (ntImgCache[id] ||= api.post({ action: 'notice', op: 'imgGet', id }).then(r => URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), c => c.charCodeAt(0))], { type: r.mime }))))
+        .then(u => { img.src = u; img.classList.remove('loading'); }).catch(() => { delete ntImgCache[id]; img.classList.remove('loading'); img.alt = '사진을 불러오지 못했어요'; img.classList.add('broken'); });
+    });
+  }
+  // 공지 쓰기·수정 폼: [사진 넣기] 버튼·붙여넣기·끌어다 놓기 → 줄여서 올리고 커서 자리에 사진 줄을 넣음
+  function ntImgWire(form) {
+    const ta = form.querySelector('textarea[name=body]'); if (!ta || form.dataset.img) return; form.dataset.img = '1';
+    const btn = el('<button type="button" class="nt-imgbtn">사진 넣기</button>'), inp = el('<input type="file" accept="image/*" multiple hidden>');
+    ta.after(btn, inp); btn.onclick = () => inp.click(); inp.onchange = () => { put([...inp.files]); inp.value = ''; };
+    ta.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/')); if (fs.length) { e.preventDefault(); put(fs); } });
+    ta.addEventListener('dragover', e => { if ([...(e.dataTransfer?.items || [])].some(i => i.kind === 'file')) e.preventDefault(); });
+    ta.addEventListener('drop', e => { const fs = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith('image/')); if (fs.length) { e.preventDefault(); put(fs); } });
+    async function put(files) {
+      const sub = form.querySelector('button.primary');
+      for (const f of files) {
+        if (!f.type.startsWith('image/')) { toast('사진 파일만 넣을 수 있어요'); continue; }
+        const key = `![올리는 중 ${Date.now().toString(36)}]()`, at = ta.selectionStart ?? ta.value.length, v = ta.value;
+        const pre = v.slice(0, at), post = v.slice(at);
+        ta.value = pre + (pre && !pre.endsWith('\n') ? '\n' : '') + key + '\n' + post.replace(/^\n/, '');
+        const bz = toast.busy('사진 올리는 중…'); if (sub) sub.disabled = true;
+        try {
+          const { blob, mime } = await UiKit.shrinkImage(f), r = await api.post({ action: 'notice', op: 'imgPut', mime, name: f.name, data: await UiKit.toB64(blob) });
+          ntImgCache[r.id] = Promise.resolve(URL.createObjectURL(blob));
+          ta.value = ta.value.replace(key, `![사진](nimg:${r.id})`); bz.done('사진을 넣었어요');
+        } catch (e) { ta.value = ta.value.replace(key + '\n', '').replace(key, ''); bz.fail('사진 올리기 실패: ' + e.message); }
+        finally { if (sub) sub.disabled = false; }
+        ta.dispatchEvent(new Event('input'));
+      }
+    }
+  }
   function ntBody(src) {
     const out = [], ls = String(src || '').split('\n'); let tb = null;
     const flush = () => { if (tb) { out.push(`<table class="nt-tb">${tb.map((r, i) => `<tr>${r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table>`); tb = null; } };
@@ -2711,8 +2747,8 @@
       const t = l.trim();
       if (/^\|.*\|$/.test(t)) { if (/^\|[\s:|-]+\|$/.test(t)) continue; (tb = tb || []).push(t.slice(1, -1).split('|').map(c => c.trim())); continue; }
       flush();
-      const m = t.match(/^!\[([^\]]*)\]\(((?:assets\/|https:\/\/)[^)\s]+)\)$/);
-      out.push(m ? `<img class="nt-img" src="${esc(m[2])}" alt="${esc(m[1])}" loading="lazy">` : esc(l) + '<br>');
+      const m = t.match(/^!\[([^\]]*)\]\(((?:assets\/|https:\/\/|nimg:)[^)\s]+)\)$/);
+      out.push(m ? ntImgTag(m[2], m[1]) : esc(l) + '<br>');
     }
     flush(); return out.join('').replace(/(<br>)+$/, '');
   }
@@ -2781,14 +2817,15 @@
     const perm = isPermN, inC = evs.filter(x => !cur || x.country === cur), ty = state.ntType || '';
     const shown = inC.filter(x => !ty || (ty === 'p') === perm(x)).map(x => ({ x, s: st(x) })).sort((a, b) => a.s.k - b.s.k || (a.x.to || '9').localeCompare(b.x.to || '9'));
     const live = shown.filter(e => e.s.k < 2), ended = shown.filter(e => e.s.k === 2);
-    const card = ({ x, s }) => { const img = (x.body || '').match(/!\[[^\]]*\]\(((?:assets\/|https:\/\/)[^)\s]+)\)/); const pct = !perm(x) && s.k === 0 ? Math.min(100, Math.max(3, (dd(x.from, today) + 1) / (dd(x.from, x.to || x.from) + 1) * 100)) : s.k === 2 ? 100 : 0;
-      return `<button type="button" class="nte-card ${s.c}" data-nid="${esc(x.id)}">${img ? `<img src="${esc(img[1])}" alt="" loading="lazy">` : ''}<span class="nte-body"><span class="nte-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}<span class="nte-st">${esc(s.t)}</span></span><b>${noticeNew(x)}${esc(x.title.replace(/^\[이벤트\]\s*/, ''))}</b>${!perm(x) ? `<small>${esc((x.from || x.to).slice(5).replace('-', '/'))} ~ ${esc(x.to.slice(5).replace('-', '/'))}</small><span class="nte-bar"><i style="width:${pct}%"></i></span>` : `<small>${x.from ? esc(x.from.slice(5).replace('-', '/')) + '부터 ' : ''}상시 진행</small>`}</span></button>`; };
+    const card = ({ x, s }) => { const img = (x.body || '').match(/!\[[^\]]*\]\(((?:assets\/|https:\/\/|nimg:)[^)\s]+)\)/); const pct = !perm(x) && s.k === 0 ? Math.min(100, Math.max(3, (dd(x.from, today) + 1) / (dd(x.from, x.to || x.from) + 1) * 100)) : s.k === 2 ? 100 : 0;
+      return `<button type="button" class="nte-card ${s.c}" data-nid="${esc(x.id)}">${img ? ntImgTag(img[1], '', '') : ''}<span class="nte-body"><span class="nte-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}<span class="nte-st">${esc(s.t)}</span></span><b>${noticeNew(x)}${esc(x.title.replace(/^\[이벤트\]\s*/, ''))}</b>${!perm(x) ? `<small>${esc((x.from || x.to).slice(5).replace('-', '/'))} ~ ${esc(x.to.slice(5).replace('-', '/'))}</small><span class="nte-bar"><i style="width:${pct}%"></i></span>` : `<small>${x.from ? esc(x.from.slice(5).replace('-', '/')) + '부터 ' : ''}상시 진행</small>`}</span></button>`; };
     const nLive = f => inC.filter(x => f(x) && st(x).k < 2).length;
     host.innerHTML = `<div class="nte-head"><h2 class="nte-h">이벤트 <small>${live.length}</small></h2></div>
       <div class="nte-type" role="group" aria-label="프로모션 종류">${[['', '전체', () => true], ['t', '기간제 프로모션', x => !perm(x)], ['p', '상시 프로모션', perm]].map(([k, t, f]) => `<button type="button" data-ty="${k}" aria-pressed="${ty === k}">${t} <small>${nLive(f)}</small></button>`).join('')}</div>
       <div class="sc-who nte-tabs" role="group" aria-label="국가별 보기">${['', ...cs].map(c => `<button type="button" data-ct="${c}" aria-pressed="${cur === c}">${c || '전체'}</button>`).join('')}</div>
       <div class="nte-list">${live.map(card).join('') || '<p class="muted nte-empty">진행 중인 이벤트가 없어요</p>'}</div>
       ${ended.length ? `<details class="nte-past"><summary>지난 이벤트 ${ended.length}</summary><div class="nte-list">${ended.map(card).join('')}</div></details>` : ''}`;
+    ntImgs(host);
     host.onclick = e => {
       const y = e.target.closest('[data-ty]'); if (y) { state.ntType = y.dataset.ty; return paintNoticeEv(list); }
       const t = e.target.closest('[data-ct]'); if (t) { state.ntCountry = t.dataset.ct; return paintNoticeEv(list); }
@@ -2800,7 +2837,7 @@
     const x = (state.notices?.notices || []).find(n => n.id === id); if (!x || !can('notice')) return;
     const per = x.from ? (!isPermN(x) ? `${x.from.slice(5).replace('-', '/')} ~ ${x.to.slice(5).replace('-', '/')}` : `${x.from.slice(5).replace('-', '/')}부터 상시`) : (isEventN(x) ? '상시' : '');
     const d = el(`<dialog class="nt-dlg" aria-labelledby="ntdT"><div class="ntd-head"><div><p class="ntd-meta">${x.country ? `<em>${esc(x.country)}</em>` : ''}${isEventN(x) ? `<span>${isPermN(x) ? '상시 프로모션' : '기간제 프로모션'}</span>` : ''}${per ? `<span>${esc(per)}</span>` : ''}</p><h2 id="ntdT">${esc(x.title)}</h2><small>${esc(disp(x.by))} · ${esc(x.at.slice(0, 10).replace(/-/g, '. '))}</small></div><button type="button" class="ntd-x" aria-label="닫기">✕</button></div><div class="nt-body ntd-body">${ntBody(x.body) || '<span class="muted">내용 없음</span>'}</div></dialog>`);
-    document.body.append(d); d.showModal(); noticeRead(id); d.onclose = () => d.remove(); d.querySelector('.ntd-x').onclick = () => d.close(); d.onclick = e => { if (e.target === d) d.close(); };
+    document.body.append(d); d.showModal(); ntImgs(d); noticeRead(id); d.onclose = () => d.remove(); d.querySelector('.ntd-x').onclick = () => d.close(); d.onclick = e => { if (e.target === d) d.close(); };
   }
   // 공지 기간 캘린더: 일~토 달력 위에 공지 기간을 막대로. 막대를 누르면 그 공지를 펼침
   function paintNoticeCal(list) {
@@ -2827,6 +2864,7 @@
     const archive = box.querySelector('.nt-archive');
     if (archive) archive.ontoggle = () => { if (archive.isConnected) state.ntArchiveOpen = archive.open; };
     const f = box.querySelector('.nt-form'), w = box.querySelector('.nt-write');
+    ntImgs(box); box.querySelectorAll('.nt-form').forEach(ntImgWire);
     if (w) w.onclick = () => { f.hidden = !f.hidden; w.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.title.focus(); };
     if (f) f.onsubmit = e => { e.preventDefault(); noticeEdit({ op: 'add', title: f.title.value, body: f.body.value, pin: f.pin.checked, from: f.from.value, to: f.to.value || f.from.value, country: f.country.value, event: f.event.checked || f.always.checked, always: f.always.checked }); };
     box.querySelectorAll('.nt-edit').forEach(ef => { ef.onsubmit = e => { e.preventDefault(); if (state.ntArchiveBusy) return; state.ntEditId = null; noticeEdit({ op: 'edit', id: ef.dataset.eid, title: ef.title.value, body: ef.body.value }); }; });

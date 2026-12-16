@@ -1966,6 +1966,8 @@ html.booting :is(.nav,.bottomnav) button[data-view]{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.lg-logo-fill{animation:none;background:#1d1d1f}.lg-wrap .lg-card{animation:none;opacity:1;transform:none;max-height:none;padding-top:32px}}
 
 .nt-img{display:block;max-width:min(100%,480px);height:auto;margin:8px 0;border-radius:10px;border:1px solid var(--line,#e5e5e5)}
+.nt-img.loading,.nte-card img.loading{min-height:120px;background:linear-gradient(90deg,#f2f2f4,#e8e8ec,#f2f2f4);background-size:200% 100%;animation:ntimg 1.2s linear infinite}.nt-img.broken{min-height:0;border-style:dashed;padding:8px;color:#999;font-size:12px}@keyframes ntimg{to{background-position:-200% 0}}
+.nt-form .nt-imgbtn{align-self:flex-start}
 .nt-tb{border-collapse:collapse;margin:6px 0 10px;font-size:13px}.nt-tb th,.nt-tb td{border:1px solid var(--line,#e5e5e5);padding:5px 10px;text-align:left}.nt-tb th{background:var(--bg-2,#f5f5f5);font-weight:600}
 .sc-ev-sp{flex:none;width:16px}
 .nav-cat{margin:14px 12px 4px;font-size:12px;font-weight:600;letter-spacing:.2px;color:var(--text-3,#8b95a1)}.nav-cat:first-child{margin-top:4px}.nav-cat[hidden]{display:none}
