@@ -785,6 +785,28 @@
     return row;
   }
   // 보고서 카드 배치(사람별 브라우저 저장): 왼쪽·오른쪽 두 칸, 순서, 카드별 테두리·채우기 색
+  /* ---------- 릴스 보드 팝업(reels-board.js): 단계를 넘기면 영상 기획 시트 + 오늘 릴스 업무 행 + 완료 업무에 기록 ---------- */
+  async function reelAdvance(p, st) {
+    const d = todayKst();
+    let j; try { j = await api.post({ action: 'reelsStep', row: p.row, step: st, on: true }); } catch (e) { toast('영상 기획 반영 실패: ' + e.message); throw e; }
+    if (st === '촬영') p.shot = true; if (st === '편집') p.edit = true; p.at = d; cacheSet('reelsPlan', state.reelPlan);
+    const steps = new Set([p.shot && '촬영', p.edit && '편집', st === '업로드' && '업로드'].filter(Boolean));
+    const start = REEL_STEPS.filter(x => steps.has(x)).join(','), status = steps.size === REEL_STEPS.length ? 'done' : 'doing', fin = status === 'done' ? { completed: d } : {};
+    const r = state.rows.find(x => x.date === d && x.section === '릴스업무' && x.col === 'plan:' + p.row);
+    if (r) updateRow(r, { start, status, ...fin, ...(j.link && { end: j.link }) });
+    else addRow({ date: d, section: '릴스업무', col: 'plan:' + p.row, text: p.title, start, status, end: j.link || (/^https?:/.test(p.ref || '') ? p.ref : ''), ...fin });
+    if (st !== '업로드') addRow({ date: d, section: '변동업무', col: '', text: `릴스 ${st} 완료: ${p.title}`, status: 'done', completed: d }); // 업로드는 위 릴스 행 자체가 완료로 들어감
+    const hw = st === '촬영' && (state.dirHw || {})['plan:' + p.row];
+    if (hw && !isDone(hw)) { Object.assign(hw, { status: 'done', completed: d }); api.post({ action: 'upsert', who: DIRECTOR_WHO, rows: [hw] }).catch(e => toast('원장님 숙제 반영 실패: ' + e.message)); }
+    toast(st === '업로드' && !j.link ? '올림으로 표시했어요. 콘텐츠 캘린더에 게시물이 올라오면 링크가 채워집니다' : `${st} 완료로 표시하고 오늘 완료 업무에 넣었어요`);
+    render();
+  }
+  function openReelsBoard() {
+    if (!window.ReelsBoard) return toast('릴스 보드를 불러오지 못했습니다. 새로고침해 주세요');
+    const hw = state.dirHw || {};
+    window.ReelsBoard.open({ items: state.reelPlan, today: todayKst(), hwDate: row => hw['plan:' + row]?.date || '', onStep: reelAdvance });
+  }
+
   const CARD_DEFAULT = { L: ['주간고정', '데일리고정', '배치예정', '팔로업'], R: ['변동업무', '릴스업무', 'pub', 'memo'] };
   // 직접 만든 카드: 시트 주인(state.person)별로 서버에 저장. 업무 행 구분은 '카드:id'
   const customCards = () => (state.customCards || {})[state.person] || [];
@@ -861,6 +883,7 @@
       const has = !!cellText(d, '팔로업메모', '').trim(), mb = el(`<button type="button" class="fu-memo-btn${has ? ' has' : ''}" aria-haspopup="dialog">메모${has ? ' •' : ''}</button>`);
       mb.onclick = () => openFollowMemo(d); node.querySelector('h3').append(mb);
     }
+    if (s.key === '릴스업무' && !readOnly()) { const ob = el('<button type="button" class="rb-open" aria-haspopup="dialog">릴스 보드</button>'); ob.onclick = openReelsBoard; node.querySelector('h3').append(ob); }
     if (s.key === '릴스업무') { // 영상 기획에서 아직 촬영 안 한 항목: 오늘 행이 없으면 가상 행으로 보여주고 처음 누를 때 저장
       const have = new Set(all.map(r => r.col)), list = node.querySelector('.task-list'), add = list.querySelector(':scope > .add');
       const tkey = t => String(t).normalize('NFKC').replace(CAT_RE, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(), seenT = new Set(all.map(r => tkey(r.text)));

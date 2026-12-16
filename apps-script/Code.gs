@@ -1054,10 +1054,18 @@ function directorEdit_(body, me) {
 // 기획 시트 열: J 타겟팅, K 방식, L 영상 리스트(제목), M 촬영 여부, N 업로드완료, O 레퍼런스, P 업로드 영상
 function reelsPlan_() { // 기각·업로드 끝난 것 제외. shot: 촬영 표시(⭕) 여부, type: 방식(숙제/내부촬영)
   try { var ch = CacheService.getScriptCache(); if (!ch.get('fill-links')) { ch.put('fill-links', '1', 600); fillUploadLinks_(); } } catch (e) {} // 10분에 한 번만(느려지지 않게)
-  return contentPlanRead(SpreadsheetApp.openById(CALENDAR_SS_ID)).filter(function (r) {
+  var ss = SpreadsheetApp.openById(CALENDAR_SS_ID), sh = contentPlanSheet(ss), n = sh.getLastRow() - 3;
+  var qr = n > 0 ? sh.getRange(4, 17, n, 2).getDisplayValues() : []; // Q 편집 ⭕, R 단계일(릴스 보드 경과일)
+  return contentPlanRead(ss).filter(function (r) {
     var v = r.v.map(function (x) { return String(x).trim(); });
     return /[\p{L}\p{N}]/u.test(v[2]) && v[1] !== '기각' && v[3] !== '기각' && !v[4];
-  }).map(function (r) { var v = r.v.map(function (x) { return String(x).trim(); }); return { row: r.row, title: v[2], kind: v[0], type: v[1], shot: v[3] === '⭕', ref: v[5] }; });
+  }).map(function (r) { var v = r.v.map(function (x) { return String(x).trim(); }), x = qr[r.row - 4] || ['', ''];
+    return { row: r.row, title: v[2], kind: v[0], type: v[1], shot: v[3] === '⭕', edit: String(x[0]).trim() === '⭕', at: String(x[1]).trim(), ref: v[5] }; });
+}
+// 릴스 보드: 영상이 지금 단계에 들어온 날(R열). 촬영·편집·숙제 배치 등 단계가 바뀔 때마다 오늘로
+function reelStageAt_(sh, row) {
+  if (!String(sh.getRange(3, 18).getDisplayValue()).trim()) sh.getRange(3, 18).setValue('단계일');
+  sh.getRange(row, 18).setNumberFormat('@').setValue(todayKst_());
 }
 function reelsShot_(row, mark) { // mark: '⭕'(촬영, 기본) 또는 '기각'
   row = Number(row);
@@ -1068,7 +1076,8 @@ function reelsShot_(row, mark) { // mark: '⭕'(촬영, 기본) 또는 '기각'
     var cell = sh.getRange(row, 13);
     var cur = String(cell.getDisplayValue()).trim();
     if (mark === '') { if (cur !== '⭕') return false; cell.clearContent(); } // 촬영 취소: ⭕ 일 때만 지움
-    else { if (cur && mark !== '기각') return false; cell.setValue(mark || '⭕'); } // 촬영 표시는 비어 있을 때만 SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    else { if (cur && mark !== '기각') return false; cell.setValue(mark || '⭕'); }
+    reelStageAt_(sh, row); // 촬영 표시는 비어 있을 때만 SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
     return true;
   } finally { lock.releaseLock(); }
 }
@@ -1399,6 +1408,7 @@ function reelsStep_(row, step, on) {
         if (link) sh.getRange(row, 16).setValue(link);
       }
     } else throw new Error('단계를 확인해 주세요');
+    reelStageAt_(sh, row);
     SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
     return { ok: true, link: link };
   } finally { lock.releaseLock(); }
@@ -1434,6 +1444,7 @@ function reelsAdd_(title, kind, type) { // type: '숙제'(원장님 숙제 리�
   title = String(title || '').trim().slice(0, 200); if (!title) throw new Error('제목을 입력해 주세요');
   var plan = contentPlanAddMany_([[kind === '영어' ? '영어' : '국내', type === '숙제' ? '숙제' : '내부촬영', title, '', '', '', '']]);
   var hit = plan.filter(function (r) { return String(r.v[2]).trim() === title; }).pop();
+  if (hit) try { reelStageAt_(contentPlanSheet(SpreadsheetApp.openById(CALENDAR_SS_ID)), hit.row); } catch (e) {}
   return { row: hit ? hit.row : 0, ref: '' };
 }
 
@@ -1962,7 +1973,7 @@ function reelsType_(row, type) {
   try {
     var sh = contentPlanSheet(SpreadsheetApp.openById(CALENDAR_SS_ID));
     if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
-    sh.getRange(row, 11).setValue(type); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    sh.getRange(row, 11).setValue(type); reelStageAt_(sh, row); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
