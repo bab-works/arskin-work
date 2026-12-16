@@ -41,11 +41,11 @@ with sync_playwright() as pw:
         page.evaluate("document.querySelector('#sidebar [data-view=daily]').click()")
         page.locator('.rb-open').first.click()
         page.locator('.rb').wait_for()
-        assert page.locator('.rb-it').count() == 4
-        first = page.locator('.rb-it').first
+        assert page.locator('.rb-card').count() == 4 and page.locator('.rb-col').count() == 4
+        first = page.locator('.rb-col[data-g="2"] .rb-card').first
         assert '검수 보유본 오래됨' in first.inner_text() and 'D+16' in first.inner_text(), first.inner_text()
         assert page.locator('.rb-age.a2').count() >= 1
-        if out: page.screenshot(path=f'{out}-{vw[0]}.png')
+        if out: page.wait_for_timeout(300); page.screenshot(path=f'{out}-{vw[0]}.png')
         if vw[0] == 1440:
             first.locator('.rb-go').click(); page.wait_for_timeout(1500)
             st = [c for c in calls if c.get('action') == 'reelsStep']
@@ -53,7 +53,7 @@ with sync_playwright() as pw:
             rows = [r for c in calls if c.get('action') == 'upsert' for r in c['rows']]
             assert any(r['section'] == '변동업무' and r['status'] == 'done' and '검수 보유본 오래됨' in r['text'] for r in rows), rows
             assert any(r['section'] == '릴스업무' and r['col'] == 'plan:10' and r['start'] == '촬영,편집' for r in rows), rows
-            assert '업로드 대기' in page.locator('.rb-it', has_text='검수 보유본 오래됨').inner_text() or page.locator('.rb-it', has_text='검수 보유본 오래됨').locator('.rb-go').inner_text() == '올림'
+            assert page.locator('.rb-col[data-g="3"] .rb-card', has_text='검수 보유본 오래됨').count() == 1
         ctx.close()
     browser.close()
 print('reels-board OK')
