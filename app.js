@@ -1371,16 +1371,17 @@
   // shortcut: 일정의 '순서' 칸에 "반복규칙 ext" 를 함께 저장 (예: "w ext"). 빈 값은 서버가 무시하므로 지울 때는 '-'
   const ruleOf = r => String(r.order || '').split(' ').find(t => REPEAT[t]) || '';
   const isExt = r => String(r.order || '').split(' ').includes('ext');
+  const baseOf = r => String(r.order || '').split(' ').find(t => t.startsWith('b:'))?.slice(2) || ''; // 고정 일정을 이번 회차만 옮겼을 때의 원래 날짜
   const isInt = r => String(r.order || '').split(' ').includes('int');
   const evColor = r => String(r.order || '').split(' ').find(t => t.startsWith('c:'))?.slice(2) || ''; // 일정 색 (순서 칸에 c:색)
   const nextDate = (d, rule) => { if (rule !== 'm') return shiftDate(d, REPEAT[rule]); const t = new Date(d + 'T00:00:00'); t.setMonth(t.getMonth() + 1); return iso(t); };
   // 반복 일정을 완료하면 다음 회차를 만든다(이미 있으면 만들지 않음)
   function spawnNext(r) {
     if (!ruleOf(r) || !isDone(r)) return;
-    const d = nextDate(r.date, ruleOf(r)), key = r.origin || r.id;
+    const d = nextDate(baseOf(r) || r.date, ruleOf(r)), key = r.origin || r.id; // 이번 회차만 옮긴 경우 원래 날짜 기준
     if (state.shared.some(x => x.section === r.section && x.date === d && (x.origin || x.id) === key)) return;
     const { id, ...rest } = r;
-    addRow({ ...rest, date: d, status: '', completed: '', origin: key });
+    addRow({ ...rest, date: d, status: '', completed: '', origin: key, order: String(rest.order || '').split(' ').filter(t => !t.startsWith('b:')).join(' ') || '-' });
     toast(`다음 일정(${d.slice(5).replace('-', '/')})을 만들었습니다`);
   }
   // 새 일정 기본 시각: 지금과 가장 가까운 30분 단위부터 1시간
@@ -1431,7 +1432,7 @@
     const pick = document.querySelector('input[name=beColor]:checked')?.value || 'blue';
     if (editing.r.section === '타임라인') t.col = 'c:' + pick;
     if (editing.r.section === '일정') t.col = $('beWho').value;
-    if (['일정', '원장님일정'].includes(editing.r.section)) t.order = [$('beRepeat').value, $('beExt').checked && 'ext', $('beInt').checked && 'int', pick !== 'blue' && 'c:' + pick].filter(Boolean).join(' ') || '-'; // shortcut: 일정 행은 '순서' 칸에 반복 규칙(w/2w/m)을 저장, 일정 정렬은 시각으로 하므로 겹치지 않음
+    if (['일정', '원장님일정'].includes(editing.r.section)) t.order = [$('beRepeat').value, $('beExt').checked && 'ext', $('beInt').checked && 'int', pick !== 'blue' && 'c:' + pick, $('beRepeat').value && baseOf(editing.r) && 'b:' + baseOf(editing.r)].filter(Boolean).join(' ') || '-'; // shortcut: 일정 행은 '순서' 칸에 반복 규칙(w/2w/m)을 저장, 일정 정렬은 시각으로 하므로 겹치지 않음
     if (editing.isNew) addRow({ ...editing.r, ...t }); else updateRow(editing.r, t);
     state.ext = null; // 대시보드 외부 미팅 다시 받기
     closeEditor(); renderTimeline(); renderShared();
@@ -1730,35 +1731,42 @@
     if (dir) api.get({ who: SHARED, from, to }).then(j => { if (!isDirector()) return; state.mktEvents = j.rows.filter(r => r.section === '일정').map(r => ({ ...r, _who: SHARED })); whenIdle('shared', renderShared); }).catch(() => {}); // 원장님 캘린더에 공용 일정도 (다른 색)
     whenIdle('shared', renderShared);
   }
-  // 캘린더 일정: 0.8초 꾹 누르면 들려서 다른 날짜 칸에 놓을 수 있다 (짧게 누르면 편집)
-  function longPressMove(e, wrap, r) {
+  // 캘린더 일정 옮기기: 주간 칸은 0.8초 꾹 눌러 들기, 월간(quick)은 마우스로 바로 끌기(터치는 꾹 누르기). 짧게 누르면 편집
+  function longPressMove(e, wrap, r, quick) {
     if (e.button !== 0) return;
-    const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null;
+    const x0 = e.clientX, y0 = e.clientY, mouseNow = quick && e.pointerType === 'mouse'; let ghost = null, over = null, to = '';
+    const lift = () => {
+      wrap.dragged = true; navigator.vibrate?.(15); dragOn(true);
+      ghost = wrap.cloneNode(true); ghost.classList.add('sc-drag-ghost'); if (!quick) ghost.className = 'sc-ev-wrap sc-drag-ghost'; wrap.classList.add('lifting');
+      const b = wrap.getBoundingClientRect(); Object.assign(ghost.style, { position: 'fixed', width: b.width + 'px', left: b.left + 'px', top: b.top + 'px' }); document.body.append(ghost);
+    };
     const cancel = () => { clearTimeout(timer); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
-    const timer = setTimeout(() => {
-      wrap.dragged = true; wrap.classList.add('lifting'); dragOn(true); navigator.vibrate?.(15);
-      ghost = wrap.cloneNode(true); ghost.className = 'sc-ev-wrap sc-drag-ghost'; const b = wrap.getBoundingClientRect();
-      Object.assign(ghost.style, { width: b.width + 'px', left: b.left + 'px', top: b.top + 'px' }); document.body.append(ghost);
-    }, 800);
+    const timer = mouseNow ? 0 : setTimeout(lift, 800);
     const move = ev => {
-      if (!ghost) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) cancel(); return; } // 누르는 중 움직이면 취소(스크롤)
+      if (!ghost) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > (mouseNow ? 5 : 8)) { if (mouseNow) lift(); else return cancel(); } else return; } // 꾹 누르는 중 움직이면 취소(스크롤)
       ev.preventDefault();
       ghost.style.left = ev.clientX - 20 + 'px'; ghost.style.top = ev.clientY - 14 + 'px';
-      ghost.hidden = true; const day = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.sc-day[data-date]'); ghost.hidden = false;
+      ghost.hidden = true; const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.sc-day[data-date], [data-ck-date]'); ghost.hidden = false;
+      to = hit ? hit.dataset.date || hit.dataset.ckDate : '';
+      const day = to ? hit.closest('.sc-day') || document.querySelector(`.ck-day[data-ck-date="${to}"]`) : null;
       if (over !== day) { over?.classList.remove('drop-on'); over = day; over?.classList.add('drop-on'); }
     };
     const up = () => {
       cancel(); if (!ghost) return;
       ghost.remove(); wrap.classList.remove('lifting'); dragOn(false); over?.classList.remove('drop-on');
-      const to = over?.dataset.date;
-      if (to && to !== r.date) {
-        const from = r.date;
-        if (from.slice(0, 7) !== to.slice(0, 7)) removeIds([from + '|' + r.id], r._who); // 월 탭이 바뀌면 옛 탭에서 지우고 새 탭에 저장
-        updateRow(r, { date: to }); toast(`${to.slice(5).replace('-', '/')}로 옮겼습니다`);
-      }
-      renderShared(); renderTimeline();
+      const eat = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 0); // 끌고 놓은 뒤 클릭(편집·주간 이동) 막기
+      setTimeout(() => { wrap.dragged = false; }, 0);
+      moveEvent(r, to); renderShared(); renderTimeline();
     };
     addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  // 일정 날짜 바꾸기. 고정(반복) 일정은 이번 회차만 옮기고 원래 날짜를 b:날짜로 남겨, 다음 회차는 원래 요일·날짜 그대로 만든다
+  function moveEvent(r, to) {
+    const from = r.date; if (!to || to === from) return;
+    const patch = { date: to }, rule = ruleOf(r);
+    if (rule) { const base = baseOf(r) || from, toks = String(r.order || '').split(' ').filter(t => t && t !== '-' && !t.startsWith('b:')); if (to !== base) toks.push('b:' + base); patch.order = toks.join(' ') || '-'; }
+    if (from.slice(0, 7) !== to.slice(0, 7)) removeIds([from + '|' + r.id], r._who); // 월 탭이 바뀌면 옛 탭에서 지우고 새 탭에 저장
+    updateRow(r, patch); toast(`${to.slice(5).replace('-', '/')}로 옮겼습니다${rule ? ' · 이번 회차만 (다음 고정 일정은 그대로)' : ''}`);
   }
   // 달 고르기 팝업: 연도 ‹ › + 12개월
   function openMonthPicker(anchorEl, anchor, go) {
@@ -1863,6 +1871,7 @@
         onItem: (id, b) => { const o = pool[+id]; if (o.r) return openEditor(o.r, b); if (o.t) { closeEditor(); return window.TrialEditor(o.t, null, b); } const l = o.l; if (!canCancelLeave(l)) return; ask(`${disp(l.who)} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id })); },
         onDay: d => { if (state.leaveMode && !dir && canRegisterLeave()) { leaveEdit({ action: 'leaveAdd', date: d, kind: state.leaveMode }); state.leaveMode = ''; return; } toWeek(d); },
       });
+      host.addEventListener('pointerdown', e => { const it = e.target.closest('[data-ck-id]'), o = it && pool[+it.dataset.ckId]; if (o?.r) longPressMove(e, it, o.r, true); }); // 월간: 일정을 끌어 다른 날짜로
       body.append(host);
     }
     if (!monthly) dates.forEach(d => {
@@ -1891,7 +1900,7 @@
           const ev = wrap.querySelector('.sc-ev'), ec = TL_COLORS[evColor(r)];
           if (dir && r._who === SHARED) wrap.classList.add('from-mkt'); if (ec) { Object.assign(ev.style, { background: ec[0], color: ec[1] }); ev.style.setProperty('--c', ec[1]); }
           ev.title = `${r.start || ''}${r.end ? '~' + r.end : ''} ${r.text}${r.col ? ' · ' + disp(r.col) : ''}`;
-          ev.onclick = () => { if (!wrap.dragged) openEditor(r, ev); wrap.dragged = false; };
+          ev.onclick = () => { if (!wrap.dragged) openEditor(r, ev); };
           ev.onpointerdown = e => longPressMove(e, wrap, r);
           wrap.querySelector('input').onchange = e => { if (e.target.checked) confetti(e.target); updateRow(r, { status: e.target.checked ? 'done' : '' }); spawnNext(r); renderShared(); renderTimeline(); };
           col.append(wrap);
