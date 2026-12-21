@@ -113,7 +113,7 @@ function doPost(e) { var out; try { out = doPost_(e); } catch (err) { return jso
 }
 // 실시간 반영: 저장에 성공하면 Supabase Realtime으로 "어느 영역이 바뀌었는지"만 방송한다(내용 없음). 열린 화면(rt-kit.js)이 그 부분만 다시 불러온다.
 // RT_ 는 공개 키라 코드에 둔다(config.js 와 같은 값). 비어 있으면 아무것도 하지 않음. 조회·개인 설정 요청은 보내지 않는다.
-var RT_ = { url: '', key: '' };
+var RT_ = { url: 'https://igzwswoudjtqpseyfzda.supabase.co', key: 'sb_publishable_y2oYsRGe-zUhpDttDy0D2Q_r9QoODe8' };
 var RT_SKIP_ = { memo: 1, prefsSave: 1, notifRead: 1, myAlias: 1, gauth: 1, ping: 1, feedback: 1, jandiTest: 1, nudgeAck: 1 };
 var RT_READ_OP_ = /^(list|log|load|mine|imgGet|events|folders|download|config|clientId|meta|read|get|view)$/;
 function rtNotify_(e, out) {
@@ -123,7 +123,7 @@ function rtNotify_(e, out) {
   if (!a || RT_SKIP_[a] || RT_READ_OP_.test(String(b.op || ''))) return;
   if (out.getContent().slice(0, 9) === '{"error":') return;
   UrlFetchApp.fetch(url.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { apikey: key, Authorization: 'Bearer ' + key },
+    headers: { apikey: key },
     payload: JSON.stringify({ messages: [{ topic: 'arskin', event: 'change', payload: { a: a, w: String(b.who || '').slice(0, 20), cid: String(b.cid || '').slice(0, 12) } }] }) });
 }
 function doPost_(e) {

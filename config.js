@@ -1,8 +1,8 @@
 // Apps Script 웹앱 URL. 접근은 사람별 접속 코드로만 확인한다(코드는 저장소에 두지 않음).
 window.CONFIG = {
   // Supabase 실시간 신호(공개 키만, 비밀 키는 Apps Script 스크립트 속성에). 비워 두면 실시간 없이 기존처럼 1분마다 갱신
-  SUPABASE_URL: '',
-  SUPABASE_ANON: '',
+  SUPABASE_URL: 'https://igzwswoudjtqpseyfzda.supabase.co',
+  SUPABASE_ANON: 'sb_publishable_y2oYsRGe-zUhpDttDy0D2Q_r9QoODe8', // publishable(공개) 키
   API_URL: 'https://script.google.com/macros/s/AKfycbyqCKoqdbT29femqUvt7jdXy1HFBHsjOheofcmslu17-kAmPp7NTCo4silq0uzLG567XA/exec',
   // 일간보고서 하위 메뉴 순서. sheet 가 비어 있으면 "시트 연결 대기"로 표시.
   // 시트 ID 는 apps-script/Code.gs 의 REPORT_SHEETS 에도 같은 이름으로 넣어야 한다.
