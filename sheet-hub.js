@@ -3,7 +3,7 @@
 (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => window.toast?.(m);
-  const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'xsheet', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
+  const call = body => window.apiPost({ action: 'xsheet', ...body }); // 공통 저장 요청(api-kit.js): 서버가 바쁘면 자동 재시도
   const colName = c => { let s = ''; c++; while (c) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = (c - m - 1) / 26; } return s; };
   const KINDS = {
     overtime: { title: '오버타임', host: 'overtimeHub', sub: '월별 초과 근무(분)', ro: '보기 전용이에요. 수정 권한은 관리자가 설정 → 메뉴 권한에서 줄 수 있어요.' },

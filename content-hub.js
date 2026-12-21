@@ -12,7 +12,8 @@
     async function request(params, post = false) {
       const config = window.CONFIG, u = new URL(config.API_URL);
       const body = { code: localStorage.accessCode || '', who: config.DEFAULT_PERSON, ...params };
-      if (!post) Object.entries(body).forEach(([k,v]) => u.searchParams.set(k,v));
+      if (post) return window.apiPost(body); // 공통 저장 요청(api-kit.js): 서버가 바쁘면 자동 재시도
+      Object.entries(body).forEach(([k,v]) => u.searchParams.set(k,v));
       const resp = await fetch(u, post ? { method: 'POST', body: JSON.stringify(body) } : {});
       if (!resp.ok) throw new Error('연결 오류 (' + resp.status + ')'); const data = await resp.json(); if (data.error) throw new Error(data.error); return data;
     }
