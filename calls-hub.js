@@ -2,7 +2,7 @@
 (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => window.toast?.(m);
-  const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'calls', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
+  const call = body => window.apiPost({ action: 'calls', ...body }); // 공통 저장 요청(api-kit.js): 서버가 바쁘면 자동 재시도
   const S = { d: null, camp: '', st: 'todo', q: '', open: '', at: 0, busy: false };
   const CALL_ST = ['수신', '부재', '거절', '재통 예정'];
   const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);

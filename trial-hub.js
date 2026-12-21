@@ -2,7 +2,7 @@
 (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => window.toast?.(m);
-  const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'trial', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
+  const call = body => window.apiPost({ action: 'trial', ...body }); // 공통 저장 요청(api-kit.js): 서버가 바쁘면 자동 재시도
   const mem = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('trial:' + k) || 'null'); localStorage.setItem('trial:' + k, JSON.stringify(v)); } catch { return null; } };
   const S = { sheets: mem('sheets') || [], admin: false, agency: mem('agency') ?? '', id: '', tab: {}, data: null, q: '', seq: 0, view: mem('view') === 'table' ? 'table' : 'list', when: 'soon', month: '' };
   let host;

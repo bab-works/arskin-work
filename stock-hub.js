@@ -2,7 +2,7 @@
 (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => window.toast?.(m);
-  const call = async body => { const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'stock', ...body }) })).json(); if (j.error) throw new Error(j.error); return j; };
+  const call = body => window.apiPost({ action: 'stock', ...body }); // 공통 저장 요청(api-kit.js): 서버가 바쁘면 자동 재시도
   const keep = d => { try { localStorage['c:stock'] = JSON.stringify(d); } catch {} }; // 지난번 재고를 먼저 보여 주고 뒤에서 새로 받는다(계정이 바뀌면 profile.js 가 비움)
   const S = { d: (() => { try { return JSON.parse(localStorage['c:stock'] || 'null'); } catch { return null; } })(), tab: 'short', q: '', sel: new Set(), at: 0, busy: false, err: '', day: '', cat: '', bulkOpen: false, settingsOpen: false };
   const todayK = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);

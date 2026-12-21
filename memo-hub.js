@@ -5,14 +5,7 @@
   const COLORS = ['#3182f6', '#1baf7a', '#eda100', '#eb6834', '#e5484d', '#e87ba4', '#6250d6', '#8b95a1'];
   const ls = (k, v) => { try { if (v === undefined) return localStorage[k]; localStorage[k] = v; } catch {} };
   const toast = m => { const t = $('appToast'); if (!t) return alert(m); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 2600); };
-  async function call(body) {
-    for (let n = 0; ; n++) {
-      try {
-        const j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: ls('accessCode') || '', action: 'memo', ...body }) })).json();
-        if (j.error) throw new Error(j.error); return j;
-      } catch (e) { if (n < 2 && /Failed to fetch|NetworkError|Load failed/i.test(e.message)) { await new Promise(r => setTimeout(r, 1200 * (n + 1))); continue; } throw e; }
-    }
-  }
+  const call = body => window.apiPost({ action: 'memo', ...body }, { net: 2 }); // 공통 저장 요청(api-kit.js): 네트워크·서버 바쁨 자동 재시도
   let host, data = null, cur = null, folder = ls('memoFolder') || '', q = '', ed = null, saveT = null, dirty = false, status = '';
   const imgCache = {};
   const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
