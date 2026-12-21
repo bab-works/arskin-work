@@ -6,7 +6,7 @@
   window.apiPost = async (body, opt = {}) => {
     for (let n = 0; ; n++) {
       let j;
-      try { j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', ...body }) })).json(); }
+      try { j = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', cid: window.RT_CID || '', ...body }) })).json(); }
       catch (e) { if (n < (opt.net || 0) && NET.test(e.message)) { await wait(n); continue; } throw e; }
       if (j && j.error && BUSY.test(j.error) && n < 3) { await wait(n); continue; }
       if (j && j.error) throw new Error(j.error);

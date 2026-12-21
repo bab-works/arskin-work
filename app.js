@@ -2030,6 +2030,15 @@
   }
   setInterval(() => { if (!document.hidden) loadShared(); }, 60000); // 다른 팀원 변경분 반영
   addEventListener('focus', () => loadShared());
+  // 실시간 반영(rt-kit.js): 다른 사람·다른 창이 저장하면 바뀐 영역만 곧바로 다시 불러온다. 숨긴 탭은 다시 볼 때 한 번에
+  const rtQ = new Set(); let rtT = 0;
+  const rtFlush = () => { if (document.hidden) return; const q = [...rtQ]; rtQ.clear();
+    if (q.includes('rows')) load(); else if (q.includes('shared')) loadShared();
+    if (q.includes('dir')) loadDirector(); if (q.includes('leave')) loadLeaves(); if (q.includes('notice')) loadNotices(); if (q.includes('tags')) loadTags(); loadNotifs(); };
+  window.rtOn?.(p => { const a = p.a || '';
+    rtQ.add(/^director/.test(a) ? 'dir' : /^(leave|offboard|holiday)/.test(a) ? 'leave' : a === 'notice' ? 'notice' : /^(tag|cards)/.test(a) ? 'tags' : (a === 'upsert' || a === 'delete') && p.w === state.person ? 'rows' : 'shared');
+    clearTimeout(rtT); rtT = setTimeout(rtFlush, 600); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && rtQ.size) rtFlush(); });
 
   const setHolidays = list => { state.holidays = {}; (list || []).forEach(h => { state.holidays[h.date] = h; }); };
   // 설정: 휴일 관리(관리자=미스타전 코드만 추가·삭제, 나머지는 보기)
