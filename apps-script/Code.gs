@@ -107,7 +107,25 @@ function readScope_(me, code, who) {
 }
 
 // 어떤 오류든 JSON으로 돌려준다(오류 페이지가 나가면 브라우저에는 'Failed to fetch'로만 보임)
-function doPost(e) { try { return doPost_(e); } catch (err) { return json({ error: /lock|잠금|timed out/i.test(String(err)) ? '다른 저장이 진행 중이라 잠시 밀렸어요. 자동으로 다시 시도합니다.' : String(err.message || err), retry: true }); } }
+function doPost(e) { var out; try { out = doPost_(e); } catch (err) { return json({ error: /lock|잠금|timed out/i.test(String(err)) ? '다른 저장이 진행 중이라 잠시 밀렸어요. 자동으로 다시 시도합니다.' : String(err.message || err), retry: true }); }
+  try { rtNotify_(e, out); } catch (x) {} // 실시간 신호는 실패해도 저장 결과에 영향 없음
+  return out;
+}
+// 실시간 반영: 저장에 성공하면 Supabase Realtime으로 "어느 영역이 바뀌었는지"만 방송한다(내용 없음). 열린 화면(rt-kit.js)이 그 부분만 다시 불러온다.
+// RT_ 는 공개 키라 코드에 둔다(config.js 와 같은 값). 비어 있으면 아무것도 하지 않음. 조회·개인 설정 요청은 보내지 않는다.
+var RT_ = { url: '', key: '' };
+var RT_SKIP_ = { memo: 1, prefsSave: 1, notifRead: 1, myAlias: 1, gauth: 1, ping: 1, feedback: 1, jandiTest: 1, nudgeAck: 1 };
+var RT_READ_OP_ = /^(list|log|load|mine|imgGet|events|folders|download|config|clientId|meta|read|get|view)$/;
+function rtNotify_(e, out) {
+  var url = RT_.url, key = RT_.key;
+  if (!url || !key || !out) return;
+  var b = JSON.parse(e.postData.contents || '{}'), a = String(b.action || '');
+  if (!a || RT_SKIP_[a] || RT_READ_OP_.test(String(b.op || ''))) return;
+  if (out.getContent().slice(0, 9) === '{"error":') return;
+  UrlFetchApp.fetch(url.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { apikey: key, Authorization: 'Bearer ' + key },
+    payload: JSON.stringify({ messages: [{ topic: 'arskin', event: 'change', payload: { a: a, w: String(b.who || '').slice(0, 20), cid: String(b.cid || '').slice(0, 12) } }] }) });
+}
 function doPost_(e) {
   var body = JSON.parse(e.postData.contents || '{}');
   if (body.action === 'autoNotify') { try { return json(autoNotify_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴 완료 소식 → 키 주인의 알림 「완료 소식」 탭
@@ -1483,7 +1501,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-13.1'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-21.rt'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
