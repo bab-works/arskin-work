@@ -1314,8 +1314,10 @@
   function renderTimeline() {
     const box = $('timeline'), scrollX = box.querySelector('.tl-scroll')?.scrollLeft || 0; box.innerHTML = '';
     box.append(el(`<div class="tl-head"><span>타임라인 <small>${esc(state.sel.slice(5))}</small></span><button id="tlAdd" class="more">+ 블록</button></div>`));
-    { const evs = [...(isDirector() ? state.teamTL || [] : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && r.end), ...rowsFor(state.sel, '타임라인')]
-        .flatMap(r => [toMin(r.start), toMin(r.end)]).filter(m => isFinite(m));
+    const evEnd = r => r.end || toTime(Math.min(toMin(r.start) + 60, 23 * 60 + 59)); // 종료 시각 없는 공용 일정은 1시간 블록으로
+    const tlEvs = () => (isDirector() ? state.teamTL || [] : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && isFinite(toMin(r.start)));
+    { const evs = [...tlEvs(), ...rowsFor(state.sel, '타임라인')]
+        .flatMap(r => [toMin(r.start), toMin(evEnd(r))]).filter(m => isFinite(m));
       H0 = Math.max(0, Math.min(C.TIMELINE[0], ...evs.map(m => Math.floor(m / 60)))); H1 = Math.min(24, Math.max(21, ...evs.map(m => Math.floor(m / 60) + 1))); }
     const grid = el('<div class="tl-grid"></div>'); grid.style.height = (H1 - H0) * PX + 'px';
     for (let h = H0; h < H1; h++) grid.append(el(`<div class="tl-hour"><span>${pad(h)}:00</span></div>`));
@@ -1329,10 +1331,10 @@
         api.get({ who: SHARED, from: sel, to: sel }).then(j => { if (state.teamTLDate === sel && isDirector()) { state.teamTL = j.rows; renderTimeline(); } }).catch(() => {});
       }
     }
-    (isDirector() ? state.teamTL : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && r.end).forEach(r => {
-      const b = el(`<div class="tl-block tl-shared${isDone(r) ? ' done' : ''}" title="공통 일정 ${esc(r.start)}~${esc(r.end)}"><span class="tl-t">${esc(r.text)}</span><small>공통 · ${esc(r.start)}~${esc(r.end)}</small></div>`);
+    tlEvs().forEach(r => {
+      const end = evEnd(r), b = el(`<div class="tl-block tl-shared${isDone(r) ? ' done' : ''}" title="공통 일정 ${esc(r.start)}~${esc(end)}"><span class="tl-t">${esc(r.text)}</span><small>공통 · ${esc(r.start)}~${esc(end)}</small></div>`);
       { const ec = TL_COLORS[evColor(r)]; if (ec) Object.assign(b.style, { background: ec[0], color: ec[1], borderLeftColor: ec[1] }); } // 캘린더에서 고른 색 그대로
-      place(b, r.start, r.end); b.onclick = () => isDirector() || readOnly() ? bigPeek(`공통 · ${r.start}~${r.end}`, r.text) : openEditor(r, b); grid.append(b);
+      place(b, r.start, end); b.onclick = () => isDirector() || readOnly() ? bigPeek(`공통 · ${r.start}~${end}`, r.text) : openEditor(r, b); grid.append(b);
     });
     rowsFor(state.sel, '타임라인').forEach(r => {
       const c = TL_COLORS[String(r.col).replace('c:', '')], b = el(`<div class="tl-block" title="${esc(r.start)}~${esc(r.end)} ${esc(r.text)}"><span class="tl-t">${esc(r.text)}</span><small>${esc(r.start)}~${esc(r.end)}</small></div>`);
