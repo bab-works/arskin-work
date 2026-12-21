@@ -1310,11 +1310,15 @@
     n.hidden = m < H0 * 60 || m > H1 * 60; n.style.top = ((m - H0 * 60) / 60 * PX) + 'px'; n.lastChild.textContent = toTime(m);
   }
   setInterval(() => moveNow(), 30000);
+  // 원장님 타임라인: 캘린더에 불러온 공용 일정(mktEvents, 편집·주기 갱신 반영)을 우선, 그 날짜가 범위 밖이면 따로 받은 teamTL
+  const dirTL = () => { const m = state.mktEvents || [], ds = m.map(r => r.date).sort(); return ds.length && ds[0] <= state.sel && state.sel <= ds[ds.length - 1] ? m : state.teamTL || []; };
+  let tlDragging = false;
+  const refreshTL = () => { if (state.sel && !tlDragging) renderTimeline(); }; // 공용 일정이 바뀌면(편집·다른 팀원 변경 주기 반영) 타임라인도 같이
   function renderTimeline() {
     const box = $('timeline'), scrollX = box.querySelector('.tl-scroll')?.scrollLeft || 0; box.innerHTML = '';
     box.append(el(`<div class="tl-head"><span>타임라인 <small>${esc(state.sel.slice(5))}</small></span><button id="tlAdd" class="more">+ 블록</button></div>`));
     const evEnd = r => r.end || toTime(Math.min(toMin(r.start) + 60, 23 * 60 + 59)); // 종료 시각 없는 공용 일정은 1시간 블록으로
-    const tlEvs = () => (isDirector() ? state.teamTL || [] : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && isFinite(toMin(r.start)));
+    const tlEvs = () => (isDirector() ? dirTL() : state.shared).filter(r => r.section === '일정' && r.date === state.sel && r.start && isFinite(toMin(r.start)));
     { const evs = [...tlEvs(), ...rowsFor(state.sel, '타임라인')]
         .flatMap(r => [toMin(r.start), toMin(evEnd(r))]).filter(m => isFinite(m));
       H0 = Math.max(0, Math.min(C.TIMELINE[0], ...evs.map(m => Math.floor(m / 60)))); H1 = Math.min(24, Math.max(21, ...evs.map(m => Math.floor(m / 60) + 1))); }
@@ -1378,7 +1382,7 @@
   }
   function startMove(e, r, b, grid) {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    e.stopPropagation(); b.moved = false;
+    e.stopPropagation(); b.moved = false; tlDragging = true;
     const y0 = e.clientY, s0 = toMin(r.start), dur = toMin(r.end) - s0;
     b.setPointerCapture(e.pointerId);
     b.onpointermove = ev => {
@@ -1386,7 +1390,7 @@
       if (Math.abs(ev.clientY - y0) > 3) b.moved = true;
       const s = Math.max(H0 * 60, Math.min(H1 * 60 - dur, s0 + dm)); b.dataset.s = s; place(b, toTime(s), toTime(s + dur)); b.querySelector('small').textContent = `${toTime(s)}~${toTime(s + dur)}`;
     };
-    const clear = () => { b.onpointermove = b.onpointerup = b.onpointercancel = null; };
+    const clear = () => { b.onpointermove = b.onpointerup = b.onpointercancel = null; tlDragging = false; };
     b.onpointercancel = () => { clear(); if (b.moved) renderTimeline(); };
     b.onpointerup = () => {
       clear();
@@ -1767,8 +1771,8 @@
     try { const result = await api.get({ who: owner, from, to }); if (requested !== (state.sharedAnchor || state.sel) || dir !== isDirector()) return; const rows = result.rows.filter(r => !dir || r.section === '원장님일정'); cacheSet(sk, rows); state.shared = mergeFresh(rows.map(r => ({ ...r, _who: owner })), t0, state.shared); }
     catch (e) { if (e.message !== 'unauthorized') toast('공통 데이터 불러오기 실패: ' + e.message); return; } // 코드 문제는 코드 입력 창이 따로 뜸
     if (!dir) weeklySharedCleanup(); // 지난주까지 끝낸 공통 변동 업무는 주 단위로 정리
-    if (dir) api.get({ who: SHARED, from, to }).then(j => { if (!isDirector()) return; state.mktEvents = j.rows.filter(r => r.section === '일정').map(r => ({ ...r, _who: SHARED })); whenIdle('shared', renderShared); }).catch(() => {}); // 원장님 캘린더에 공용 일정도 (다른 색)
-    whenIdle('shared', renderShared);
+    if (dir) api.get({ who: SHARED, from, to }).then(j => { if (!isDirector()) return; state.mktEvents = j.rows.filter(r => r.section === '일정').map(r => ({ ...r, _who: SHARED })); whenIdle('shared', renderShared); whenIdle('tl', refreshTL); }).catch(() => {}); // 원장님 캘린더에 공용 일정도 (다른 색)
+    whenIdle('shared', renderShared); whenIdle('tl', refreshTL);
   }
   // 캘린더 일정 옮기기: 주간 칸은 0.8초 꾹 눌러 들기, 월간(quick)은 마우스로 바로 끌기(터치는 꾹 누르기). 짧게 누르면 편집
   function longPressMove(e, wrap, r, quick) {
