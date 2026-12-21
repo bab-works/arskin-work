@@ -15,8 +15,7 @@
   const curKey = () => data ? `${data.year}-${String(data.month).padStart(2, '0')}` : '';
   // 보관함: 달별 분석 결과를 원본 매출 시트의 '_분석보관' 탭에 저장(매출 비밀번호 필요)
   const archive = async (op, extra = {}) => {
-    const res = await (await fetch(window.CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ code: localStorage.accessCode || '', action: 'revenueArchive', op, revenueKey: savedKey(), ...extra }) })).json();
-    if (res.error) throw new Error(res.error); return res;
+    return window.apiPost({ action: 'revenueArchive', op, revenueKey: savedKey(), ...extra }); // 공통 저장 요청(api-kit.js)
   };
   let files = {}, savedAt = {}; // 보관된 달의 원본 파일 이름·저장 시각
   const loadMonths = () => archive('list').then(r => { months = r.months || []; files = r.files || {}; savedAt = r.saved || {}; if (data) render(); }).catch(() => {});

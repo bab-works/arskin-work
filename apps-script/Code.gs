@@ -1077,7 +1077,7 @@ function reelsShot_(row, mark) { // mark: '⭕'(촬영, 기본) 또는 '기각'
     var cur = String(cell.getDisplayValue()).trim();
     if (mark === '') { if (cur !== '⭕') return false; cell.clearContent(); } // 촬영 취소: ⭕ 일 때만 지움
     else { if (cur && mark !== '기각') return false; cell.setValue(mark || '⭕'); }
-    reelStageAt_(sh, row); // 촬영 표시는 비어 있을 때만 SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    reelStageAt_(sh, row); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3'); // 촬영 표시 후 콘텐츠 캐시를 비워야 스튜디오에 바로 보임
     return true;
   } finally { lock.releaseLock(); }
 }

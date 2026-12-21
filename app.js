@@ -93,7 +93,7 @@
     d.showModal();
   }
   const checkAuth = j => { if (j.error === 'unauthorized') askCode(accessCode() ? '코드가 맞지 않습니다. 다시 입력해 주세요.' : '팀에서 받은 접속 코드를 입력해 주세요.'); };
-  const saveState = { busy: 0, failed: new Map(), at: null };
+  const saveState = { busy: 0, failed: new Map(), at: null, touched: new Map() }; // touched: id → 마지막으로 고치거나 지운 시각(불러오는 중 고친 칸이 옛 값으로 덮이지 않게)
   const api = {
     async get(params, ms = 0) { // ms: 그 시간 안에 답이 없으면 포기(첫 화면이 서버를 무한정 기다리지 않게)
       const u = new URL(C.API_URL);
@@ -110,15 +110,14 @@
     async post(body) { // text/plain body → CORS preflight 없이 Apps Script 로 전달. 진행 중·마지막 저장 시각은 상단 저장 표시에
       saveState.busy++; paintSave();
       try {
-        const j = await (await fetch(C.API_URL, { method: 'POST', body: JSON.stringify({ code: accessCode(), who: state.person, ...body }) })).json();
-        checkAuth(j); if (j.error) throw new Error(j.error);
+        const j = await window.apiPost({ code: accessCode(), who: state.person, ...body }).catch(e => { checkAuth({ error: e.message }); throw e; }); // 서버가 바쁘면 자동 재시도(api-kit.js)
         saveState.at = new Date(); return j;
       } finally { saveState.busy--; paintSave(); }
     },
   };
   // 저장: 네트워크가 끊기거나 서버가 잠깐 바쁘면 두 번까지 자동 재시도(같은 id로 덮어써서 중복 없음)
   const NET_ERR = /Failed to fetch|NetworkError|Load failed|잠시 밀렸/i;
-  const save = (rows, who = state.person) => { const go = n => api.post({ action: 'upsert', rows, who }).then(j => { rows.forEach(r => saveState.failed.delete(r.id)); paintSave(); return j; }).catch(e => {
+  const save = (rows, who = state.person) => { const t = Date.now(); rows.forEach(r => saveState.touched.set(r.id, t)); keepRows(who); const go = n => api.post({ action: 'upsert', rows, who }).then(j => { rows.forEach(r => saveState.failed.delete(r.id)); paintSave(); return j; }).catch(e => {
     if (n < 2 && NET_ERR.test(e.message)) return new Promise(r => setTimeout(r, 1500 * (n + 1))).then(() => go(n + 1));
     rows.forEach(r => saveState.failed.set(r.id, { r, who })); paintSave(); // Ctrl+S 또는 상단 표시를 누르면 다시 보냄
     toast('저장 실패: ' + (NET_ERR.test(e.message) ? '서버가 잠시 응답하지 않아요. Ctrl+S 로 다시 저장해 주세요.' : e.message)); }); return go(0); };
@@ -141,7 +140,7 @@
   addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); manualSave(); } }, true); // 브라우저 '페이지 저장' 대신
   document.getElementById('saveState').onclick = manualSave;
   addEventListener('beforeunload', e => { if (saveState.busy || saveState.failed.size) { e.preventDefault(); e.returnValue = ''; } }); // 저장 전 닫기 경고
-  const removeIds = (ids, who = state.person) => api.post({ action: 'delete', ids, who }).catch(e => toast('삭제 실패: ' + e.message));
+  const removeIds = (ids, who = state.person) => (ids.forEach(k => saveState.touched.set(String(k).split('|').pop(), Date.now())), keepRows(who), api.post({ action: 'delete', ids, who }).catch(e => toast('삭제 실패: ' + e.message)));
 
   // 되돌리기(Ctrl+Z): 추가·수정·삭제·순서 이동·하위 업무를 최근 50개까지. 한 번의 동작에서 생긴 변경은 한 묶음으로
   const undoStack = []; let undoGroup = null, undoing = false;
@@ -1763,9 +1762,9 @@
     const from = ['2026-10-01', shiftDate(ws, -1)].sort()[0], to = [shiftDate(weekStart(monthEnd), 6), shiftDate(ws, 6), todayKst()].sort().pop(); // 월간 보기 마지막 줄(다음 달 앞 며칠)까지
     const requested = anchor;
 
-    const sk = `shared:${owner}:${from}:${to}`, sc = cacheGet(sk);
+    const sk = `shared:${owner}:${from}:${to}`, sc = cacheGet(sk), t0 = Date.now(); state.sharedKey = sk;
     if (sc && !state.shared.length) { state.shared = sc.map(r => ({ ...r, _who: owner })); whenIdle('shared', renderShared); }
-    try { const result = await api.get({ who: owner, from, to }); if (requested !== (state.sharedAnchor || state.sel) || dir !== isDirector()) return; const rows = result.rows.filter(r => !dir || r.section === '원장님일정'); cacheSet(sk, rows); state.shared = rows.map(r => ({ ...r, _who: owner })); }
+    try { const result = await api.get({ who: owner, from, to }); if (requested !== (state.sharedAnchor || state.sel) || dir !== isDirector()) return; const rows = result.rows.filter(r => !dir || r.section === '원장님일정'); cacheSet(sk, rows); state.shared = mergeFresh(rows.map(r => ({ ...r, _who: owner })), t0, state.shared); }
     catch (e) { if (e.message !== 'unauthorized') toast('공통 데이터 불러오기 실패: ' + e.message); return; } // 코드 문제는 코드 입력 창이 따로 뜸
     if (!dir) weeklySharedCleanup(); // 지난주까지 끝낸 공통 변동 업무는 주 단위로 정리
     if (dir) api.get({ who: SHARED, from, to }).then(j => { if (!isDirector()) return; state.mktEvents = j.rows.filter(r => r.section === '일정').map(r => ({ ...r, _who: SHARED })); whenIdle('shared', renderShared); }).catch(() => {}); // 원장님 캘린더에 공용 일정도 (다른 색)
@@ -2311,6 +2310,17 @@
   }
   // 빠르게 보이기: 마지막으로 받은 데이터를 브라우저에 두고 먼저 그린 뒤, 서버 응답이 오면 바뀐 것만 다시 그린다
   const cacheGet = k => { try { return JSON.parse(localStorage['c:' + k] || 'null'); } catch { return null; } };
+  // 보고서 줄 캐시: 고치는 즉시 함께 갱신해 다시 열어도 방금 넣은 값이 보이게(지운 줄은 화면에서 빠진 뒤에 저장)
+  const rowsKey = () => `rows:${state.person}:${state.dates?.[0]}`;
+  function keepRows(who = state.person) { const k = 't:' + who; clearTimeout(keepRows[k]); keepRows[k] = setTimeout(() => { if (who === state.person) { if (state.dates?.length) cacheSet(rowsKey(), state.rows); } else if (state.sharedKey && state.shared.every(r => r._who === who)) cacheSet(state.sharedKey, state.shared.map(({ _who, ...r }) => r)); }, 300); }
+  // 서버 답이 오는 사이 고치거나 지운 줄은 화면 값을 유지(답은 요청 전 상태라 그대로 쓰면 방금 입력이 사라져 보임)
+  function mergeFresh(fresh, t0, local = state.rows) {
+    const recent = id => (saveState.touched.get(id) || 0) >= t0; if (![...saveState.touched.values()].some(t => t >= t0)) return fresh;
+    const mine = new Map(local.filter(r => recent(r.id)).map(r => [r.id, r]));
+    const out = fresh.filter(r => !recent(r.id) || mine.has(r.id)).map(r => mine.get(r.id) || r);
+    mine.forEach((r, id) => { if (!fresh.some(x => x.id === id)) out.push(r); });
+    return out;
+  }
   const cacheSet = (k, v) => { try { localStorage['c:' + k] = JSON.stringify(v); } catch {} };
   function applyBoot(j) {
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
@@ -2375,9 +2385,9 @@
       return;
     }
     const asked = state.person;
-    const ck = `rows:${state.person}:${state.dates[0]}`, cached = cacheGet(ck);
+    const ck = rowsKey(), cached = cacheGet(ck), t0 = Date.now();
     if (cached) { state.rows = cached; render(); } else $('report').innerHTML = SKEL(6);
-    try { const rows = (await api.get({ from: state.dates[0], to: state.dates[state.dates.length - 1] })).rows; if (asked !== state.person) return;
+    try { const rows = mergeFresh((await api.get({ from: state.dates[0], to: state.dates[state.dates.length - 1] })).rows, t0); if (asked !== state.person || ck !== rowsKey()) return;
       cacheSet(ck, rows); if (cached && JSON.stringify(cached) === JSON.stringify(rows)) { afterLoad(asked); return; } state.rows = rows; }
     catch (e) { $('report').innerHTML = `<div class="empty-note">데이터를 불러오지 못했습니다.<br><small>${esc(e.message)}</small><br><small>config.js 의 API_URL 과 Apps Script 배포(액세스: 모든 사용자)를 확인하세요.</small></div>`; return; }
     render(); afterLoad(asked);
