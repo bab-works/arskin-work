@@ -74,7 +74,7 @@ function doGet_(e) {
   }
   if (p.action === 'ping') return json({ v: 28, auth: 'code', content: true, instagram: true, revenue: true }); // 웹앱이 사람별 시트 지원 여부를 확인
   if (p.action === 'content') { try { return json(contentData(p.fresh === '1')); } catch (err) { return json({ error: err.message }); } }
-  if (p.action === 'calendar') return json({ grid: calendarGrid() });
+  if (p.action === 'calendar') { var cg = calendarGrid(); sbSnapPut_('calendar', { grid: cg }); return json({ grid: cg }); }
   if (p.action === 'director') { try { return json({ tasks: directorList_(), me: memberFor_(p.code) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'trash') { try { if (readScope_(memberFor_(p.code), p.code, p.who) !== 'all') return json({ error: '권한이 없습니다' }); return json({ rows: trashList_(p.who) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'reelsPlan') { try { return json({ items: reelsPlan_() }); } catch (err) { return json({ error: err.message }); } }
@@ -138,6 +138,9 @@ function sbRpc_(fn, args) {
   if (res.getResponseCode() >= 300) throw new Error('Supabase ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
   return res.getContentText();
 }
+function contentDirty_() { CacheService.getScriptCache().remove('content-v3'); }
+function sbSnapPut_(key, data) { try { if (sbKey_()) sbRpc_('arskin_snap_put', { p_key: key, p_data: data }); } catch (e) { console.warn('Supabase 묶음 반영 실패: ' + e.message); } }
+function sbContentPush_() { CacheService.getScriptCache().remove('content-v3'); contentData(false); sbSnapPut_('calendar', { grid: calendarGrid() }); } // 콘텐츠 스튜디오 묶음을 시트에서 다시 읽어 Supabase로
 function sbUp_(who, vals) { var o = toObj(vals.map(String)); o.who = who; SB_BUF_.up.push(o); }
 function sbFlush_() {
   if (!SB_BUF_.up.length && !SB_BUF_.del.length) return;
@@ -150,6 +153,7 @@ function sbResync(full) { // 시간 트리거(10분) · 첫 세션 발급 때 �
   var w = sbWindow_(full === true), n = 0, lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { SB_BUF_ = { up: [], del: [] }; Object.keys(REPORT_SHEETS).forEach(function (who) { n += Number(sbRpc_('arskin_sync', { p_who: who, p_from: w[0], p_to: w[1], p_rows: listRows(who, w[0], w[1]) })) || 0; }); }
   finally { lock.releaseLock(); }
+  try { sbContentPush_(); } catch (e) {}
   return n;
 }
 function sbSession_(code) {
@@ -162,7 +166,7 @@ function sbSession_(code) {
     ScriptApp.newTrigger('sbResync').timeBased().everyMinutes(10).create();
     P.setProperty('SB_SYNCED', '1');
   }
-  var whos = Object.keys(REPORT_SHEETS).filter(function (w) { return readScope_(me, code, w); });
+  var whos = revenueOnly_(me) ? [] : Object.keys(REPORT_SHEETS).filter(function (w) { return readScope_(me, code, w); }).concat(['content']);
   var tok = Utilities.getUuid() + Utilities.getUuid(), hours = 72;
   var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, tok, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
   sbRpc_('arskin_session', { p_hash: hash, p_member: me, p_whos: whos, p_hours: hours });
@@ -419,7 +423,7 @@ function blogCrawl_() {
         added += fresh.length;
       } catch (e) { errors.push(src.name + ': ' + (e.message || e)); }
     });
-    if (added) CacheService.getScriptCache().remove('content-v3');
+    if (added) contentDirty_();
     return { added: added, errors: errors };
   } finally { lock.releaseLock(); }
 }
@@ -443,6 +447,7 @@ function contentData(fresh) {
   var payload = JSON.stringify(out);
   // Apps Script 캐시 항목 제한(100 KB)을 넘는 데이터는 캐시 없이 정상 반환합니다.
   if (Utilities.newBlob(payload).getBytes().length < 95000) cache.put('content-v3', payload, 120); // 저장·삭제 때는 바로 지우므로 2분 보관
+  sbSnapPut_('content', out); // 시트에서 새로 읽었을 때마다 Supabase 사본도 갱신(화면은 평소 거기서 바로 읽음)
   if (blog) out.blog = blog; // 이번 새로고침 결과만(캐시에는 넣지 않음)
   return out;
 }
@@ -478,7 +483,7 @@ function contentPlanWrite(body) {
     }
     // 사용자 입력이 수식으로 실행되지 않도록 문자열로 저장합니다.
     sh.getRange(row, 10, 1, 7).setValues([after.map(function(x) { return /^=/.test(x) ? "'" + x : x; })]);
-    SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    SpreadsheetApp.flush(); contentDirty_();
     return contentPlanRead(ss);
   } finally { lock.releaseLock(); }
 }
@@ -543,7 +548,7 @@ function instagramSync_(force, peek) {
     SpreadsheetApp.flush();
     props.setProperty('IG_LAST_SYNC_MS', String(Date.now()));
     props.setProperty('IG_LAST_SYNC_RESULT', JSON.stringify(result));
-    CacheService.getScriptCache().remove('content-v3');
+    contentDirty_();
     return result;
   } finally { lock.releaseLock(); }
 }
@@ -1138,7 +1143,7 @@ function reelsShot_(row, mark) { // mark: '⭕'(촬영, 기본) 또는 '기각'
     var cur = String(cell.getDisplayValue()).trim();
     if (mark === '') { if (cur !== '⭕') return false; cell.clearContent(); } // 촬영 취소: ⭕ 일 때만 지움
     else { if (cur && mark !== '기각') return false; cell.setValue(mark || '⭕'); }
-    reelStageAt_(sh, row); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3'); // 촬영 표시 후 콘텐츠 캐시를 비워야 스튜디오에 바로 보임
+    reelStageAt_(sh, row); SpreadsheetApp.flush(); contentDirty_(); // 촬영 표시 후 콘텐츠 캐시를 비워야 스튜디오에 바로 보임
     return true;
   } finally { lock.releaseLock(); }
 }
@@ -1222,7 +1227,7 @@ function contentPlanDelete_(body) {
     // 휴지통 행: id=plan-행, 날짜=오늘, 구분=영상기획, 내용=제목, 종료=전체 값(JSON)
     trashSheet_().appendRow([new Date().toISOString(), PLAN_TRASH, 'plan-' + row, todayKst_(), PLAN_TRASH, String(row), '', now[2], '', JSON.stringify(now), '', '', '', '', '']);
     sh.getRange(row, 10, 1, 7).clearContent(); // 행 번호가 바뀌지 않게 지우지 않고 비운다
-    SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    SpreadsheetApp.flush(); contentDirty_();
     return contentPlanRead(ss);
   } finally { lock.releaseLock(); }
 }
@@ -1240,7 +1245,7 @@ function contentPlanAddMany_(rows, locked) { // locked: 이미 잠금을 잡은 
       if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 1);
       sh.getRange(r, 10, 1, 7).setValues([v.map(function (x) { return /^=/.test(x) ? "'" + x : x; })]);
     });
-    SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    SpreadsheetApp.flush(); contentDirty_();
     return contentPlanRead(ss);
   } finally { if (lock) lock.releaseLock(); }
 }
@@ -1470,7 +1475,7 @@ function reelsStep_(row, step, on) {
       }
     } else throw new Error('단계를 확인해 주세요');
     reelStageAt_(sh, row);
-    SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    SpreadsheetApp.flush(); contentDirty_();
     return { ok: true, link: link };
   } finally { lock.releaseLock(); }
 }
@@ -1496,7 +1501,7 @@ function planRename_(row, title, owner) {
         if ((r.col === key || r.start === key || r.end === key) && r.text !== title) { r.text = title; upsertRow(who, r); n++; }
       });
     });
-    SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    SpreadsheetApp.flush(); contentDirty_();
     return { ok: true, rows: n };
   } finally { lock.releaseLock(); }
 }
@@ -2035,7 +2040,7 @@ function reelsType_(row, type) {
   try {
     var sh = contentPlanSheet(SpreadsheetApp.openById(CALENDAR_SS_ID));
     if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
-    sh.getRange(row, 11).setValue(type); reelStageAt_(sh, row); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    sh.getRange(row, 11).setValue(type); reelStageAt_(sh, row); SpreadsheetApp.flush(); contentDirty_();
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
@@ -2047,7 +2052,7 @@ function reelsTitle_(row, title) {
   try {
     var sh = contentPlanSheet(SpreadsheetApp.openById(CALENDAR_SS_ID));
     if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
-    sh.getRange(row, 12).setValue(/^=/.test(title) ? "'" + title : title); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    sh.getRange(row, 12).setValue(/^=/.test(title) ? "'" + title : title); SpreadsheetApp.flush(); contentDirty_();
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
@@ -2061,7 +2066,7 @@ function reelsDelete_(row) {
     if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
     var now = sh.getRange(row, 10, 1, 7).getDisplayValues()[0];
     trashSheet_().appendRow([new Date().toISOString(), PLAN_TRASH, 'plan-' + row, todayKst_(), PLAN_TRASH, String(row), '', now[2], '', JSON.stringify(now), '', '', '', '', '']);
-    sh.getRange(row, 10, 1, 7).clearContent(); SpreadsheetApp.flush(); CacheService.getScriptCache().remove('content-v3');
+    sh.getRange(row, 10, 1, 7).clearContent(); SpreadsheetApp.flush(); contentDirty_();
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
