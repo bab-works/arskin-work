@@ -108,13 +108,14 @@ function readScope_(me, code, who) {
 
 // 어떤 오류든 JSON으로 돌려준다(오류 페이지가 나가면 브라우저에는 'Failed to fetch'로만 보임)
 function doPost(e) { var out; try { out = doPost_(e); } catch (err) { return json({ error: /lock|잠금|timed out/i.test(String(err)) ? '다른 저장이 진행 중이라 잠시 밀렸어요. 자동으로 다시 시도합니다.' : String(err.message || err), retry: true }); }
+  try { sbFlush_(); } catch (x) { console.warn('Supabase 반영 실패: ' + x.message); } // 읽기 사본(일간보고·공용 캘린더) → 실패해도 10분마다 시트로 다시 맞춤
   try { rtNotify_(e, out); } catch (x) {} // 실시간 신호는 실패해도 저장 결과에 영향 없음
   return out;
 }
 // 실시간 반영: 저장에 성공하면 Supabase Realtime으로 "어느 영역이 바뀌었는지"만 방송한다(내용 없음). 열린 화면(rt-kit.js)이 그 부분만 다시 불러온다.
 // RT_ 는 공개 키라 코드에 둔다(config.js 와 같은 값). 비어 있으면 아무것도 하지 않음. 조회·개인 설정 요청은 보내지 않는다.
 var RT_ = { url: 'https://igzwswoudjtqpseyfzda.supabase.co', key: 'sb_publishable_y2oYsRGe-zUhpDttDy0D2Q_r9QoODe8' };
-var RT_SKIP_ = { memo: 1, prefsSave: 1, notifRead: 1, myAlias: 1, gauth: 1, ping: 1, feedback: 1, jandiTest: 1, nudgeAck: 1 };
+var RT_SKIP_ = { sbSession: 1, memo: 1, prefsSave: 1, notifRead: 1, myAlias: 1, gauth: 1, ping: 1, feedback: 1, jandiTest: 1, nudgeAck: 1 };
 var RT_READ_OP_ = /^(list|log|load|mine|imgGet|events|folders|download|config|clientId|meta|read|get|view)$/;
 function rtNotify_(e, out) {
   var url = RT_.url, key = RT_.key;
@@ -126,6 +127,47 @@ function rtNotify_(e, out) {
     headers: { apikey: key },
     payload: JSON.stringify({ messages: [{ topic: 'arskin', event: 'change', payload: { a: a, w: String(b.who || '').slice(0, 20), cid: String(b.cid || '').slice(0, 12) } }] }) });
 }
+// ---------- Supabase 읽기 사본(일간보고·공용 캘린더) ----------
+// 원본은 시트. 저장할 때 바뀐 행을 모아 요청 끝에 한 번에 보내고(sbFlush_), 10분마다 최근 3개월을 시트 내용으로 다시 맞춘다(sbResync).
+// 화면은 접속 코드로 받은 세션 토큰(sbSession)으로 Supabase에서 바로 읽는다. secret 키는 스크립트 속성 SUPABASE_SECRET 에만 둔다.
+var SB_BUF_ = { up: [], del: [] };
+function sbKey_() { return PropertiesService.getScriptProperties().getProperty('SUPABASE_SECRET') || ''; }
+function sbRpc_(fn, args) {
+  var k = sbKey_(); if (!k) throw new Error('Supabase 비밀 키(SUPABASE_SECRET)가 아직 없습니다');
+  var res = UrlFetchApp.fetch(RT_.url + '/rest/v1/rpc/' + fn, { method: 'post', contentType: 'application/json', headers: { apikey: k }, payload: JSON.stringify(args), muteHttpExceptions: true });
+  if (res.getResponseCode() >= 300) throw new Error('Supabase ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+  return res.getContentText();
+}
+function sbUp_(who, vals) { var o = toObj(vals.map(String)); o.who = who; SB_BUF_.up.push(o); }
+function sbFlush_() {
+  if (!SB_BUF_.up.length && !SB_BUF_.del.length) return;
+  var b = SB_BUF_; SB_BUF_ = { up: [], del: [] };
+  if (sbKey_()) sbRpc_('arskin_put', { p: b });
+}
+function sbWindow_(full) { var d = new Date(); d.setMonth(d.getMonth() - 1, 1); var e = new Date(); e.setMonth(e.getMonth() + 2, 0); return [full ? '2026-01-01' : isoDate(d), isoDate(e)]; }
+function sbResync(full) { // 시간 트리거(10분) · 첫 세션 발급 때 전체(full)
+  if (!sbKey_()) return 0;
+  var w = sbWindow_(full === true), n = 0, lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try { SB_BUF_ = { up: [], del: [] }; Object.keys(REPORT_SHEETS).forEach(function (who) { n += Number(sbRpc_('arskin_sync', { p_who: who, p_from: w[0], p_to: w[1], p_rows: listRows(who, w[0], w[1]) })) || 0; }); }
+  finally { lock.releaseLock(); }
+  return n;
+}
+function sbSession_(code) {
+  var me = memberFor_(code); if (!me) throw new Error('unauthorized');
+  if (!sbKey_()) return { off: true };
+  var P = PropertiesService.getScriptProperties();
+  if (P.getProperty('SB_SYNCED') !== '1') { // 처음 한 번: 전체 옮기기 + 10분 동기화 트리거
+    sbResync(true);
+    ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sbResync') ScriptApp.deleteTrigger(t); });
+    ScriptApp.newTrigger('sbResync').timeBased().everyMinutes(10).create();
+    P.setProperty('SB_SYNCED', '1');
+  }
+  var whos = Object.keys(REPORT_SHEETS).filter(function (w) { return readScope_(me, code, w); });
+  var tok = Utilities.getUuid() + Utilities.getUuid(), hours = 72;
+  var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, tok, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+  sbRpc_('arskin_session', { p_hash: hash, p_member: me, p_whos: whos, p_hours: hours });
+  return { token: tok, expires: new Date(Date.now() + (hours - 1) * 36e5).toISOString() };
+}
 function doPost_(e) {
   var body = JSON.parse(e.postData.contents || '{}');
   if (body.action === 'autoNotify') { try { return json(autoNotify_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴 완료 소식 → 키 주인의 알림 「완료 소식」 탭
@@ -134,6 +176,7 @@ function doPost_(e) {
   if (body.action === 'gauth') { try { return json(gauth_(body)); } catch (err) { return json({ error: err.message }); } } // 구글 로그인·가입 신청(접속 코드 없이)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
   if (isAudit_(body.code)) auditLog_('POST', body.action, body.op);
+  if (body.action === 'sbSession') { try { return json(sbSession_(body.code)); } catch (err) { return json({ error: err.message }); } } // Supabase 읽기 토큰
   if (isAudit_(body.code) && body.action === 'memo' && body.op === 'load') { try { return json(memoApply_(memoPeek_(memberFor_(body.code)), { op: 'load' }, new Date().toISOString())); } catch (err) { return json({ error: err.message }); } } // 검수: 메모 읽기만(폴더·파일을 새로 만들지 않음)
   if (body.action === 'myAlias') { try { return json({ staff: myAlias_(memberFor_(body.code), body.alias, isAudit_(body.code)) }); } catch (err) { return json({ error: err.message }); } } // 내 별칭(화면 표시 이름)
   if (body.action === 'offboard') { try { return json(offboard_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 퇴사 처리
@@ -259,6 +302,7 @@ function upsertRow(who, o) {
     o.created || prev[0] || todayKst_(), done ? (/^\d{4}-\d{2}-\d{2}$/.test(String(o.completed || '')) ? o.completed : prev[1] || todayKst_()) : '', o.origin || prev[2] || o.id, o.order != null && o.order !== '' ? String(o.order) : prev[3]];
   if (idx) sh.getRange(idx, 1, 1, NCOL).setValues([vals]);
   else { sh.appendRow(vals); idPos_(sh)[o.id] = sh.getLastRow(); }
+  sbUp_(who, vals);
 }
 
 function deleteRow(who, idWithDate) {
@@ -272,7 +316,7 @@ function deleteRow(who, idWithDate) {
   if (!idx) return;
   var row = sh.getRange(idx, 1, 1, NCOL).getDisplayValues()[0];
   trashSheet_().appendRow([new Date().toISOString(), who].concat(row)); // 휴지통에 먼저 보관
-  sh.deleteRow(idx);
+  sh.deleteRow(idx); SB_BUF_.del.push({ who: who, id: id });
   var pos = idPos_(sh); delete pos[id]; Object.keys(pos).forEach(function (k) { if (pos[k] > idx) pos[k]--; }); // 아래 줄들이 한 칸씩 올라감
 }
 
@@ -801,9 +845,8 @@ function generateDay_(who, d, force) {
     if (copies.length) {
       var sh = monthSheet(who, d, true), now = new Date().toISOString();
       ID_POS_ = {}; // 여러 줄을 한꺼번에 붙이므로 위치표는 다시 읽게
-      sh.getRange(sh.getLastRow() + 1, 1, copies.length, NCOL).setValues(copies.map(function (o) {
-        return [o.id, o.date, o.section, o.col, o.status, o.text, o.start, o.end, now, o.created, o.completed || '', o.origin, o.order || ''];
-      }));
+      var cv = copies.map(function (o) { return [o.id, o.date, o.section, o.col, o.status, o.text, o.start, o.end, now, o.created, o.completed || '', o.origin, o.order || '']; });
+      sh.getRange(sh.getLastRow() + 1, 1, copies.length, NCOL).setValues(cv); cv.forEach(function (v) { sbUp_(who, v); });
     }
     setMark();
     return { rows: copies, src: src };
@@ -1501,7 +1544,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-21.rt'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-22.sb'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -1634,7 +1677,8 @@ function trialSync_(d) {
     });
     if (!rows.length) return { added: [] };
     var sh = monthSheet(TRIAL_OWNER, d, true), now = new Date().toISOString();
-    sh.getRange(sh.getLastRow() + 1, 1, rows.length, NCOL).setValues(rows.map(function (o) { return [o.id, o.date, o.section, o.col, o.status, o.text, o.start, o.end, now, o.created, '', o.origin, '']; }));
+    var tv = rows.map(function (o) { return [o.id, o.date, o.section, o.col, o.status, o.text, o.start, o.end, now, o.created, '', o.origin, '']; });
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, NCOL).setValues(tv); tv.forEach(function (v) { sbUp_(TRIAL_OWNER, v); });
     return { added: rows };
   } finally { lock.releaseLock(); }
 }

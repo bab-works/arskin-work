@@ -96,6 +96,10 @@
   const saveState = { busy: 0, failed: new Map(), at: null, touched: new Map() }; // touched: id → 마지막으로 고치거나 지운 시각(불러오는 중 고친 칸이 옛 값으로 덮이지 않게)
   const api = {
     async get(params, ms = 0) { // ms: 그 시간 안에 답이 없으면 포기(첫 화면이 서버를 무한정 기다리지 않게)
+      if (!params.action && params.from && window.sbRows && !api.sbOff) { // 일간보고·공용 캘린더 행: Supabase 읽기 사본에서 바로(실패하면 아래 Apps Script로)
+        try { return { rows: await window.sbRows(params.who || state.person, params.from, params.to || params.from) }; }
+        catch (e) { if (/꺼짐|준비 전|라이브러리/.test(e.message)) api.sbOff = true; console.warn('Supabase 읽기 실패 → 시트로', e.message); }
+      }
       const u = new URL(C.API_URL);
       Object.entries({ code: accessCode(), who: state.person, ...params }).forEach(([k, v]) => u.searchParams.set(k, v));
       const j = await (await fetch(u, ms ? { signal: AbortSignal.timeout(ms) } : {})).json();
@@ -104,6 +108,7 @@
     },
     // 여러 조회를 한 번의 요청으로(서버 action=multi). 옛 서버면 따로따로 보낸다. 각 결과는 실패해도 { error } 로 돌아온다
     async many(list, ms = 0) {
+      if (!api.sbOff && list.every(q => !q.action && q.from)) return Promise.all(list.map(q => api.get(q, ms).catch(e => ({ error: e.message })))); // 행 조회만이면 Supabase로 각각(빠름)
       try { const j = await api.get({ action: 'multi', q: JSON.stringify(list) }, ms); if (Array.isArray(j.results) && j.results.length === list.length) return j.results; } catch (e) { if (e.name === 'TimeoutError') throw e; }
       return Promise.all(list.map(q => api.get(q, ms).catch(e => ({ error: e.message }))));
     },
