@@ -132,7 +132,7 @@ function rtNotify_(e, out) {
 // 원본은 시트. 저장할 때 바뀐 행을 모아 요청 끝에 한 번에 보내고(sbFlush_), 10분마다 최근 3개월을 시트 내용으로 다시 맞춘다(sbResync).
 // 화면은 접속 코드로 받은 세션 토큰(sbSession)으로 Supabase에서 바로 읽는다. secret 키는 스크립트 속성 SUPABASE_SECRET 에만 둔다.
 var SB_BUF_ = { up: [], del: [] };
-function sbKey_() { return PropertiesService.getScriptProperties().getProperty('SUPABASE_SECRET') || ''; }
+function sbKey_() { return String(PropertiesService.getScriptProperties().getProperty('SUPABASE_SECRET') || '').trim(); }
 function sbRpc_(fn, args) {
   var k = sbKey_(); if (!k) throw new Error('Supabase 비밀 키(SUPABASE_SECRET)가 아직 없습니다');
   var res = UrlFetchApp.fetch(RT_.url + '/rest/v1/rpc/' + fn, { method: 'post', contentType: 'application/json', headers: { apikey: k }, payload: JSON.stringify(args), muteHttpExceptions: true });
