@@ -21,6 +21,13 @@
     if (error) { if (/session expired/.test(error.message)) { localStorage.removeItem(TK); fetchTok(); } throw new Error(error.message); }
     return data || [];
   };
+  window.sbSnap = async key => { // 콘텐츠 스튜디오 묶음(content·calendar). 아직 없으면 오류 → 기존 경로
+    if (off) throw new Error('Supabase 꺼짐');
+    const tok = fresh(); if (!tok) { fetchTok(); throw new Error('토큰 준비 중'); }
+    const { data, error } = await (await ready).rpc('arskin_snap', { tok, p_key: key });
+    if (error) { if (/session expired/.test(error.message)) { localStorage.removeItem(TK); fetchTok(); } throw new Error(error.message); }
+    if (!data) throw new Error('아직 옮겨지지 않음'); return data;
+  };
   const s = document.createElement('script');
   s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js'; s.async = true;
   s.onload = () => {

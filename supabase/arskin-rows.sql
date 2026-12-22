@@ -53,3 +53,22 @@ $$;
 revoke all on function public.arskin_rows(text, text, text, text), public.arskin_put(jsonb), public.arskin_sync(text, text, text, jsonb), public.arskin_session(text, text, text[], int) from public, anon, authenticated;
 grant execute on function public.arskin_rows(text, text, text, text) to anon, authenticated;
 grant execute on function public.arskin_put(jsonb), public.arskin_sync(text, text, text, jsonb), public.arskin_session(text, text, text[], int) to service_role;
+
+-- 콘텐츠 스튜디오: 화면에 보내던 묶음(content·calendar)을 통째로 보관. 저장 때마다·10분마다 Apps Script가 갱신
+create table if not exists arskin.snaps (key text primary key, data jsonb not null, at timestamptz not null default now());
+alter table arskin.snaps enable row level security;
+create or replace function public.arskin_snap(tok text, p_key text) returns jsonb
+language plpgsql security definer stable set search_path = '' as $$
+declare w text[];
+begin
+  select s.whos into w from arskin.sessions s where s.token_hash = encode(sha256(convert_to(tok, 'UTF8')), 'hex') and s.expires > now();
+  if w is null then raise exception 'session expired'; end if;
+  if not ('content' = any(w)) then raise exception 'forbidden'; end if;
+  return (select data from arskin.snaps where key = p_key);
+end $$;
+create or replace function public.arskin_snap_put(p_key text, p_data jsonb) returns void language sql security definer set search_path = '' as $$
+  insert into arskin.snaps values (p_key, p_data, now()) on conflict (key) do update set data = excluded.data, at = now();
+$$;
+revoke all on function public.arskin_snap(text, text), public.arskin_snap_put(text, jsonb) from public, anon, authenticated;
+grant execute on function public.arskin_snap(text, text) to anon, authenticated;
+grant execute on function public.arskin_snap_put(text, jsonb) to service_role;

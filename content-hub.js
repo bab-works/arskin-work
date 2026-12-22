@@ -13,11 +13,13 @@
       const config = window.CONFIG, u = new URL(config.API_URL);
       const body = { code: localStorage.accessCode || '', who: config.DEFAULT_PERSON, ...params };
       if (post) return window.apiPost(body); // 공통 저장 요청(api-kit.js): 서버가 바쁘면 자동 재시도
+      if (window.sbSnap && !request.live && (params.action === 'content' && params.fresh !== '1' || params.action === 'calendar')) { try { return await window.sbSnap(params.action); } catch (e) { console.warn('Supabase 콘텐츠 읽기 실패 → 시트로', e.message); } } // Supabase 사본에서 바로(빠름)
       Object.entries(body).forEach(([k,v]) => u.searchParams.set(k,v));
       const resp = await fetch(u, post ? { method: 'POST', body: JSON.stringify(body) } : {});
       if (!resp.ok) throw new Error('연결 오류 (' + resp.status + ')'); const data = await resp.json(); if (data.error) throw new Error(data.error); return data;
     }
     controller = createController();
+    window.rtOn?.(p => { if (/^(content|reels|tag|cards)/.test(p.a || '') && !document.hidden) { request.live = true; Promise.resolve(controller.refresh(false, true)).finally(() => { request.live = false; }); } }); // 다른 사람이 고치면 시트에서 새로 읽음(그때 Supabase 사본도 갱신)
     function createController() {
 var CH = {
   hongzz:{name:'@dr.hongzz', short:'홍크크', m:'Hongzz', type:'ig'},
