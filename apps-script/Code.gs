@@ -52,6 +52,7 @@ function todayKst_() { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yy
 function doGet(e) { try { return doGet_(e); } catch (err) { return json({ error: String(err.message || err) }); } }
 function doGet_(e) {
   var p = e.parameter || {};
+  if (p.action === 'sbCheck') { var SP = PropertiesService.getScriptProperties(); return json({ key: !!sbKey_(), synced: SP.getProperty('SB_SYNCED') || '', err: SP.getProperty('SB_ERR') || '' }); } // Supabase 연결 점검(값 없이 상태만)
   if (!memberFor_(p.code)) return json({ error: 'unauthorized' });
   if (isAudit_(p.code)) { // 검수 코드: 종료 요청, 부수효과 있는 조회 막기
     auditLog_('GET', p.action || ('rows:' + (p.who || '')), '');
@@ -180,7 +181,7 @@ function doPost_(e) {
   if (body.action === 'gauth') { try { return json(gauth_(body)); } catch (err) { return json({ error: err.message }); } } // 구글 로그인·가입 신청(접속 코드 없이)
   if (!memberFor_(body.code)) return json({ error: 'unauthorized' });
   if (isAudit_(body.code)) auditLog_('POST', body.action, body.op);
-  if (body.action === 'sbSession') { try { return json(sbSession_(body.code)); } catch (err) { return json({ error: err.message }); } } // Supabase 읽기 토큰
+  if (body.action === 'sbSession') { try { return json(sbSession_(body.code)); } catch (err) { PropertiesService.getScriptProperties().setProperty('SB_ERR', new Date().toISOString() + ' ' + String(err.message).slice(0, 300)); return json({ error: err.message }); } } // Supabase 읽기 토큰
   if (isAudit_(body.code) && body.action === 'memo' && body.op === 'load') { try { return json(memoApply_(memoPeek_(memberFor_(body.code)), { op: 'load' }, new Date().toISOString())); } catch (err) { return json({ error: err.message }); } } // 검수: 메모 읽기만(폴더·파일을 새로 만들지 않음)
   if (body.action === 'myAlias') { try { return json({ staff: myAlias_(memberFor_(body.code), body.alias, isAudit_(body.code)) }); } catch (err) { return json({ error: err.message }); } } // 내 별칭(화면 표시 이름)
   if (body.action === 'offboard') { try { return json(offboard_(body, memberFor_(body.code), isAudit_(body.code))); } catch (err) { return json({ error: err.message }); } } // 퇴사 처리
