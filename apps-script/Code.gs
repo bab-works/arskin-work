@@ -76,6 +76,7 @@ function doGet_(e) {
   if (p.action === 'ping') return json({ v: 28, auth: 'code', content: true, instagram: true, revenue: true }); // 웹앱이 사람별 시트 지원 여부를 확인
   if (p.action === 'content') { try { return json(contentData(p.fresh === '1')); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'calendar') { var cg = calendarGrid(); sbSnapPut_('calendar', { grid: cg }); return json({ grid: cg }); }
+  if (p.action === 'igMedia') { try { return json(igMedia_(p.media)); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'director') { try { return json({ tasks: directorList_(), me: memberFor_(p.code) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'trash') { try { if (readScope_(memberFor_(p.code), p.code, p.who) !== 'all') return json({ error: '권한이 없습니다' }); return json({ rows: trashList_(p.who) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'reelsPlan') { try { return json({ items: reelsPlan_() }); } catch (err) { return json({ error: err.message }); } }
@@ -596,6 +597,39 @@ function installInstagramSync() {
   return result;
 }
 function syncInstagramNow() { return instagramSync_(true); }
+// 팝업 직접 재생(action=igMedia): 연결된 계정의 게시물이면 영상·썸네일 주소만 돌려준다(파일은 저장하지 않음, 토큰도 돌려주지 않음).
+// 게시물 코드 → API id 목록은 계정별로 6시간 캐시. 목록에 없으면(새 글일 수 있어) 2분이 지난 목록만 다시 읽는다. 연결된 계정 글이 아니면 { found: false }.
+function igIndex_(token, i, fresh) {
+  var cache = CacheService.getScriptCache(), ck = 'igix:' + i, hit = JSON.parse(cache.get(ck) || 'null');
+  if (hit && (!fresh || Date.now() - hit.t < 120000)) return hit.m;
+  var map = {}, after = '';
+  for (var page = 0; page < 5; page++) {
+    var batch = instagramRequest_('me/media?fields=id,permalink&limit=100' + (after ? '&after=' + encodeURIComponent(after) : ''), token);
+    (batch.data || []).forEach(function (x) { if (x.permalink) map[instagramLinkKey_(x.permalink)] = x.id; });
+    after = batch.paging && batch.paging.next && batch.paging.cursors && batch.paging.cursors.after;
+    if (!after) break;
+  }
+  try { cache.put(ck, JSON.stringify({ t: Date.now(), m: map }), 21600); } catch (e) {} // 캐시 한도(100KB)를 넘으면 캐시 없이
+  return map;
+}
+function igMedia_(code) {
+  code = String(code || ''); if (!/^[\w-]{5,40}$/.test(code)) throw new Error('게시물 주소를 확인해 주세요.');
+  var tokens = String(PropertiesService.getScriptProperties().getProperty('IG_ACCESS_TOKENS') || '').split(/[\s,]+/).filter(Boolean).slice(0, 4);
+  var cache = CacheService.getScriptCache(), hit = cache.get('igm:' + code), failed = '';
+  if (hit) return JSON.parse(hit);
+  for (var pass = 0; pass < 2; pass++) for (var i = 0; i < tokens.length; i++) {
+    try {
+      var id = igIndex_(tokens[i], i, pass === 1)[code]; if (!id) continue;
+      var pick = function (x) { return { video: x.media_type === 'VIDEO', url: x.media_url || '', thumb: x.thumbnail_url || '' }; };
+      var m = instagramRequest_(id + '?fields=media_type,media_url,thumbnail_url,children%7Bmedia_type,media_url,thumbnail_url%7D', tokens[i]);
+      var kids = m.children && m.children.data || [], out = { found: true, items: (kids.length ? kids : [m]).map(pick) };
+      cache.put('igm:' + code, JSON.stringify(out), 600); // 주소는 만료되므로 짧게만
+      return out;
+    } catch (err) { failed = err.message; cache.remove('igix:' + i); } // 한 계정 오류가 다른 계정 조회를 막지 않게
+  }
+  if (failed) throw new Error(failed);
+  return { found: false };
+}
 
 // 월간 매출표: 공개 API_KEY와 별개인 비공개 조회키가 있어야 읽을 수 있습니다.
 var REVENUE_SS_ID = '1XoxsdvRVo8-L_zSuZp6kWzLdlHLqikXRVhYgnIZmQpw';
@@ -1550,7 +1584,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-22.sb'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-24.ig'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.

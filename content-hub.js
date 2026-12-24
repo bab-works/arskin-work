@@ -322,7 +322,7 @@ function render(){ if (view==='plan') return renderPlan(); root.querySelector('#
 
 root.addEventListener('click', function(e){
   var cp = e.target.closest('[data-copy]'); if (cp) { e.preventDefault(); return copyBlog(posts[+cp.dataset.copy], cp); }
-  const preview = e.target.closest('[data-preview]'); if (preview) { const frame = window.document.createElement('iframe'); frame.className = 'embed'; frame.title = 'Instagram 게시물 미리보기'; frame.loading = 'lazy'; frame.referrerPolicy = 'strict-origin-when-cross-origin'; frame.src = 'https://www.instagram.com/p/' + encodeURIComponent(preview.dataset.preview) + '/embed/captioned/'; preview.parentElement.replaceWith(frame); return; }
+  const preview = e.target.closest('[data-preview]'); if (preview) { const code = encodeURIComponent(preview.dataset.preview), frame = window.UiKit.igView('https://www.instagram.com/p/' + code + '/', 'https://www.instagram.com/p/' + code + '/embed/captioned/'); frame.classList.add('embed'); preview.parentElement.replaceWith(frame); return; }
   var t = e.target.closest('[data-id]'); if (t && t.dataset.id!=='') { e.preventDefault(); return showPost(+t.dataset.id); }
   var pf = e.target.closest('[data-pf]'); if (pf) { var k = pf.dataset.pf; if (k === 'all') planSel.clear(); else if (planSel.has(k)) planSel.delete(k); else planSel.add(k); try { localStorage.planSel = JSON.stringify([...planSel]); } catch (er) {} return renderPlan(); }
   var f = e.target.closest('[data-f]'); if (f) { filter = f.dataset.f; render(); }
