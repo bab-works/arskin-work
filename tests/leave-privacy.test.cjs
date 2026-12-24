@@ -2,7 +2,7 @@ const {test}=require('node:test'), assert=require('node:assert/strict'),vm=requi
 function load(){
  const c={};vm.createContext(c);vm.runInContext(fs.readFileSync('apps-script/Code.gs','utf8'),c);
  c.staffList_=()=>[{name:'직원A',alias:'별칭A'},{name:'직원B'}];
- c.LockService={getScriptLock:()=>({waitLock(){},releaseLock(){}})};
+ c.LockService={getScriptLock:()=>({waitLock(){},releaseLock(){}})};c.leaveReqSheet_=()=>null;
  return c;
 }
 test('서버 조회는 일반 직원 본인·별칭만, 관리자는 전체',()=>{
@@ -105,4 +105,38 @@ test('성명·짧은 이름은 유일할 때만 같은 직원으로 조회',()=>
  assert.equal(c.leaveWho_('박민수'),'민수');
  c.staffList_=()=>[{name:'민수'},{name:'박민수'}];c.CANON_=null;
  assert.equal(c.leaveWho_('박민수'),'박민수');
+});
+
+function reqs(c){ // 신청 탭·알림·오프표를 흉내 낸 가짜
+ perms(c);const rows=[],saved=[],bells=[],logs=[],st={off:'ok'};
+ c.leaveReqSheet_=()=>({getLastRow:()=>rows.length+1,appendRow:r=>rows.push(r),getRange:(r,col,n,w)=>({getDisplayValues:()=>rows.map(x=>x.map(String)),setValues:v=>v[0].forEach((x,i)=>{rows[r-2][col-1+i]=x})})});
+ c.leaveSheet_=()=>({appendRow:r=>saved.push(r)});c.notifSheet_=()=>({appendRow:r=>bells.push(r)});c.todayKst_=()=>'2026-12-01';
+ c.leaveLog_=a=>logs.push(a);c.leaveVisible_=()=>[];c.leaveList_=()=>st.list||[];c.offWrite_=()=>{st.wrote=(st.wrote||0)+1;return st.off};
+ return {rows,saved,bells,logs,st,ask:(me,kind='연차',date='2026-12-10')=>c.leaveEdit_({action:'leaveAdd',date,kind},me),act:(me,o)=>c.leaveReqEdit_({action:'leaveDecide',id:rows[0][0],...o},me)};
+}
+test('연차·반차는 신청만 남고 오프표·캘린더에 안 들어간다. 실장·원장님·오프는 바로 등록',()=>{
+ const c=load(),t=reqs(c);t.ask('별칭A');assert.equal(c.LEAVE_ASKED_,true);
+ assert.equal(t.st.wrote,undefined);assert.equal(t.saved.length,0);assert.deepEqual([t.rows[0][2],t.rows[0][6],t.rows[0][7]],['직원A','별칭A','대기']);
+ assert.deepEqual(t.bells.map(b=>b[2]),['차가영']);assert.throws(()=>t.ask('직원A','오전 반차'),/기다리고/);
+ t.ask('마케터A');t.ask(c.ADMIN);assert.equal(t.saved.length,0);assert.equal(t.rows.length,3);
+ t.ask('차가영');t.ask(c.DIRECTOR);t.ask('직원B','오프');assert.equal(t.saved.length,3);assert.equal(t.rows.length,3);assert.equal(c.LEAVE_ASKED_,false);
+ t.st.list=[{who:'직원B',date:'2026-12-10',kind:'오프'}];assert.throws(()=>t.ask('직원B'),/이미 「오프」/);
+});
+test('승인은 차가영 실장님만, 승인하면 한 번만 저장되고 신청 계정에 알림',()=>{
+ const c=load(),t=reqs(c);t.ask('별칭A');
+ for(const me of [c.ADMIN,c.DIRECTOR,'직원A','직원B',''])assert.throws(()=>t.act(me,{ok:true}),/실장님만/);
+ assert.throws(()=>t.act('차가영',{}),/확인/);assert.equal(t.saved.length,0);
+ t.act('차가영',{ok:true});assert.deepEqual([...t.saved[0]].slice(1,4),['2026-12-10','직원A','연차']);assert.equal(t.rows[0][7],'승인');assert.equal(t.bells[1][2],'별칭A');
+ assert.throws(()=>t.act('차가영',{ok:true}),/이미 처리/);assert.throws(()=>t.act('차가영',{ok:false}),/이미 처리/);assert.equal(t.saved.length,1);
+});
+test('오프표 칸이 차 있으면 승인이 멈추고 대기로 남는다',()=>{
+ const c=load(),t=reqs(c);t.ask('직원A');t.st.off='busy:근무';
+ assert.throws(()=>t.act('차가영',{ok:true}),/승인하지/);assert.equal(t.rows[0][7],'대기');assert.equal(t.saved.length,0);
+});
+test('반려·신청 취소는 저장하지 않고, 남의 신청은 취소도 조회도 못 한다',()=>{
+ const c=load(),t=reqs(c);t.ask('직원A');t.ask('직원B');
+ assert.throws(()=>t.act('직원B',{action:'leaveWithdraw'}),/본인/);
+ assert.equal(c.leaveReqVisible_('차가영').length,2);assert.deepEqual(Array.from(c.leaveReqVisible_('직원B'),q=>q.who),['직원B']);assert.equal(c.leaveReqVisible_(c.DIRECTOR).length,0);
+ t.act('차가영',{ok:false,reason:'인원 부족'});assert.equal(c.leaveReqVisible_('직원A')[0].reason,'인원 부족');
+ c.leaveReqEdit_({action:'leaveWithdraw',id:t.rows[1][0]},'직원B');assert.equal(t.rows[1][7],'신청 취소');assert.equal(t.st.wrote,undefined);assert.equal(t.saved.length,0);
 });
