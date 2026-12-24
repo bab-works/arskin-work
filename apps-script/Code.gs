@@ -495,11 +495,18 @@ function contentPlanWrite(body) {
 
 // Instagram 신규 게시물 수집. 토큰은 프로젝트 설정의 스크립트 속성에서만 읽습니다.
 // IG_ACCESS_TOKENS: Instagram 사용자 토큰들을 줄바꿈으로 구분 (계정은 /me로 자동 확인).
+// 계정별 이름(IG_ACCESS_TOKEN, IG_ACCESS_TOKEN_ARSKIN …)으로 넣은 토큰은 별도 수집기가 시트를 채우는 구성이다:
+// 팝업 재생에만 쓰고 시트에는 쓰지 않는다(수집기가 넣는 조회수·[@계정] 제목과 겹쳐 쓰지 않게).
 // 선택: IG_GRAPH_VERSION (기본 v24.0), IG_SYNC_INTERVAL_SECONDS (기본 120).
 var IG_ACCOUNT_SHEETS = {
   'dr.hongzz': 'dr.hongzz+영상리스트', 'dr.hongzz_global': 'dr.hongzz_global',
   'figo_seoul': 'Figo', 'arskin_hongdae': 'arskin_hongdae'
 };
+function igTokens_() {
+  var all = PropertiesService.getScriptProperties().getProperties();
+  var raw = all.IG_ACCESS_TOKENS || Object.keys(all).filter(function (k) { return /^IG_ACCESS_TOKEN(_[A-Z0-9]+)*$/.test(k); }).sort().map(function (k) { return all[k]; }).join(' ');
+  return raw.split(/[\s,]+/).filter(function (t, i, list) { return t && list.indexOf(t) === i; }).slice(0, 8);
+}
 function instagramRequest_(path, token) {
   var version = PropertiesService.getScriptProperties().getProperty('IG_GRAPH_VERSION') || 'v24.0';
   if (!/^v\d+\.\d+$/.test(version)) throw new Error('Instagram API 버전 설정을 확인해 주세요.');
@@ -517,6 +524,7 @@ function instagramRequest_(path, token) {
 function instagramSync_(force, peek) {
   var props = PropertiesService.getScriptProperties(), raw = props.getProperty('IG_ACCESS_TOKENS') || '';
   var tokens = raw.split(/[\s,]+/).filter(Boolean);
+  if (!tokens.length && igTokens_().length) return { configured: true, external: true, accounts: [] }; // 별도 수집기가 시트를 채움
   if (!tokens.length) return { configured: false, message: 'Instagram 자동 수집 설정이 필요합니다.', accounts: [] };
   var interval = Math.max(60, Number(props.getProperty('IG_SYNC_INTERVAL_SECONDS')) || 120);
   var last = Number(props.getProperty('IG_LAST_SYNC_MS')) || 0;
@@ -617,7 +625,7 @@ function igIndex_(token, i, fresh) {
 }
 function igMedia_(code) {
   code = String(code || ''); if (!/^[\w-]{5,40}$/.test(code)) throw new Error('게시물 주소를 확인해 주세요.');
-  var tokens = String(PropertiesService.getScriptProperties().getProperty('IG_ACCESS_TOKENS') || '').split(/[\s,]+/).filter(Boolean).slice(0, 4);
+  var tokens = igTokens_();
   var cache = CacheService.getScriptCache(), hit = cache.get('igm:' + code), failed = '';
   if (hit) return JSON.parse(hit);
   for (var pass = 0; pass < 2; pass++) for (var i = 0; i < tokens.length; i++) {
@@ -1725,7 +1733,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-24.leavereq'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-24.igtokens'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.

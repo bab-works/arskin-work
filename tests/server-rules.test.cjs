@@ -103,6 +103,14 @@ test('igMedia: 계정 목록에서 찾아 주소만 돌려주고, 한 계정 오
   assert.ok(!JSON.stringify(mem).includes('SECRET'));
 });
 
+test('계정별 이름의 인스타 토큰: 연결됨으로 보고, 시트에는 쓰지 않는다', () => {
+  const { ctx } = load({ IG_ACCESS_TOKEN: 'a', IG_ACCESS_TOKEN_ARSKIN: 'a', IG_ACCESS_TOKEN_FIGO: 'b', SUPABASE_SECRET: 'x' });
+  assert.deepEqual([...ctx.igTokens_()], ['a', 'b']);
+  for (const force of [true, false]) assert.equal(ctx.instagramSync_(force, !force).configured, true); // SpreadsheetApp 이 없어 시트를 열면 실패한다
+  assert.equal(load().ctx.instagramSync_(true).configured, false);
+  assert.deepEqual([...load({ IG_ACCESS_TOKENS: 'c,d', IG_ACCESS_TOKEN_FIGO: 'b' }).ctx.igTokens_()], ['c', 'd']);
+});
+
 test('id 위치표: 한 번 읽고, 줄을 지우면 아래 줄 위치를 당긴다', () => {
   const { ctx } = load();
   let reads = 0; const ids = ['a', 'b', 'c'];
