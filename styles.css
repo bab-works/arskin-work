@@ -2380,6 +2380,7 @@ thead .pm-who{z-index:3}
 .pm-team th{background:var(--grey50);text-align:left;padding:6px 10px;font-size:12px;color:var(--text-2);font-weight:700;position:sticky;left:0}.pm-team small{font-weight:500}
 .pm-table tbody td{padding:3px;border-bottom:1px solid var(--grey100);text-align:center}
 .pm-c{width:64px;height:34px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:8px;font-size:12px;font-weight:700;border:1.5px solid transparent;user-select:none;touch-action:manipulation;transition:background .12s,transform .08s}
+.pm-fix{width:68px;height:34px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border-radius:8px;font-size:12px;font-weight:700;white-space:nowrap;opacity:.7}.pm-fix.lv-edit{padding:0;background:#e6f6ee;color:#0a7a4a}
 .pm-c:active{transform:scale(.94)}.pm-c i{font-style:normal;font-size:12px}
 .pm-c.lv-none{background:var(--grey50);color:#b0b8c1}.pm-c.lv-view{background:#e8f3ff;color:#1b64da}.pm-c.lv-edit{background:#e6f6ee;color:#0a7a4a}
 .pm-c.chg{border-color:#f59f00;box-shadow:0 0 0 2px rgba(245,159,0,.18)}
