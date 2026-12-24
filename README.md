@@ -141,7 +141,7 @@ Apps Script → 프로젝트 설정 → 스크립트 속성에 둡니다. 속성
 | `REVENUE_VIEW_KEY` | 월간 매출표 비밀번호 |
 | `REVENUE_ADMIN_KEYS` | 매출 분석 보관·원본 업로드 토큰(쉼표로 여러 개) |
 | `JANDI_WEBHOOK` | 잔디 알림 웹훅 주소 |
-| `IG_ACCESS_TOKENS` | Instagram 토큰(쉼표로 여러 개). 선택: `IG_GRAPH_VERSION`, `IG_SYNC_INTERVAL_SECONDS` |
+| `IG_ACCESS_TOKENS` | Instagram 토큰(쉼표로 여러 개). 별도 수집기를 쓰면 `IG_ACCESS_TOKEN_계정` 이름도 인식(팝업 재생용, 시트에는 쓰지 않음). 선택: `IG_GRAPH_VERSION`, `IG_SYNC_INTERVAL_SECONDS` |
 | `AUTOMATION_KEYS` | 자동화 루틴(하위 업무 추가, 레퍼런스 등록, 완료 소식)용 키 |
 
 `PERMS`, `CUSTOM_CARDS`, `NUDGE_TEXT`, `MEMO_ROOT`, `REVENUE_FILES_ROOT` 등은 앱이 스스로 만들고 관리하므로 직접 고치지 않습니다.
