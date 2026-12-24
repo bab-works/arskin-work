@@ -1,0 +1,30 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>연월차 저장 실험</title>
+<style>body{font:17px system-ui;color:#182534;background:#f4f6f8;padding:2rem}main{background:white;max-width:32rem;margin:auto;padding:1.5rem;border-radius:16px}label{display:block;margin:14px 0}button,input,select{font:inherit;padding:8px}button{color:white;background:#185649;border:0;border-radius:8px;padding:10px 20px}</style>
+<main><small>가상 데이터 · 운영과 연결되지 않음</small><h1>연월차 등록</h1>
+<form><label>직원 <select name="employee"><option value="demo-1">가상 직원 1</option><option value="demo-2">가상 직원 2</option><option value="demo-3">가상 직원 3</option></select></label>
+<label>날짜 <input name="day" type="date" value="2027-01-05" required></label>
+<label>종류 <select name="kind"><option>연차</option><option>오전 반차</option><option>오후 반차</option><option>오프</option></select></label>
+<label>메모 <input name="memo" maxlength="60"></label><button>등록</button></form>
+<p role="status" id="status"></p></main>
+<script>
+const form=document.querySelector('form'),out=document.querySelector('#status'),button=form.querySelector('button');
+let retry;
+form.onsubmit=async e=>{
+  e.preventDefault(); if(button.disabled)return;
+  const start=performance.now(), data={op:'add',...Object.fromEntries(new FormData(form))}, sig=JSON.stringify(data);
+  const key=retry?.sig===sig?retry.key:crypto.randomUUID();retry={sig,key};
+  button.disabled=true;out.textContent='저장 중…';delete out.dataset.ms;
+  try{
+    const r=await fetch('/leave',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer __DEMO_TOKEN__'},body:JSON.stringify({...data,key})});
+    const b=await r.json();
+    if(r.ok&&b.status==='saved'){
+      out.textContent='저장 완료 · '+b.day+' '+b.kind;out.dataset.ms=String(performance.now()-start);retry=null;
+    }else{
+      out.textContent=b.status==='occupied'?'이미 등록된 날짜예요.':'저장하지 못했어요. 다시 확인해 주세요.';
+      if(r.status<500)retry=null;
+    }
+  }catch{out.textContent='저장 여부를 확인하지 못했어요. 같은 내용으로 재시도해 주세요.';}
+  finally{button.disabled=false;}
+};
+</script></html>
