@@ -53,6 +53,9 @@ with sync_playwright() as pw:
             page.mouse.move(b['x'] + b['width'], b['y'] + 20, steps=3)
             page.mouse.move(t['x'] + t['width'] / 2, t['y'] + 120, steps=8)
             assert page.locator('.rb-col.drop[data-g="3"]').count() == 1
+            # 끄는 동안 보드가 반투명해지면 뒤 화면이 겹쳐 보인다(공통 .dragging 규칙과 이름 충돌 재발 방지)
+            assert page.evaluate("getComputedStyle(document.querySelector('.rb-wrap')).opacity") == '1', '끄는 동안 보드가 반투명함'
+            if out: page.screenshot(path=f'{out}-drag.png')
             page.mouse.up(); page.wait_for_timeout(1500)
             st = [c for c in calls if c.get('action') == 'reelsStep']
             assert st and st[0]['step'] == '편집' and st[0]['on'] is True and str(st[0]['row']) == '10', st
