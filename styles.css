@@ -2604,7 +2604,7 @@ thead .pm-who{z-index:3}
 .rb-card.a1{box-shadow:inset 3px 0 0 var(--st-check),0 1px 1px rgba(0,0,0,.06)}.rb-card.a2{box-shadow:inset 3px 0 0 var(--red),0 1px 1px rgba(0,0,0,.06)}
 .rb-card.lifted{opacity:.35}.rb-card.saving{opacity:.5;pointer-events:none}
 .rb-ghost{position:fixed;z-index:230;pointer-events:none;cursor:grabbing;transform:rotate(2deg);box-shadow:0 10px 24px rgba(0,0,0,.22)}
-.rb-wrap.dragging,.rb-wrap.dragging *{cursor:grabbing}
+.rb-wrap.rb-dragging,.rb-wrap.rb-dragging *{cursor:grabbing}
 .rb-t{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:text;border-radius:4px;padding:2px 2px}
 .rb-t:hover{background:var(--grey100)}
 .rb-t.editing{white-space:normal;overflow:visible;background:var(--blue-weak);outline:2px solid var(--blue);user-select:text;-webkit-user-select:text;cursor:text}
