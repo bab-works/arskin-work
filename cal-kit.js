@@ -37,14 +37,23 @@
       for (let i = 0; i < 7; i++) {
         const d = shift(ws, i), out = month && d.slice(0, 7) !== month, hol = holName(holidays[d]), list = items(d) || [];
         cells += `<div class="ck-day${d === t ? ' today' : ''}${d === sel ? ' sel' : ''}${out ? ' out' : ''}${hol ? ' hol' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}" data-ck-date="${d}" role="group" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${WD[i]}요일${hol ? ' ' + esc(hol) : ''}${list.length ? `, ${list.length}건` : ''}" style="grid-column:${i + 1};grid-row:1/span ${span}"><span class="ck-dn"><b>${+d.slice(8) === 1 && out ? +d.slice(5, 7) + '/' : ''}${+d.slice(8)}</b>${hol ? `<em>${esc(hol)}</em>` : ''}</span></div>`
-          + `<div class="ck-its" style="grid-column:${i + 1};grid-row:${L + 2}" data-ck-date="${d}">${hol ? `<span class="ck-holit">${esc(hol)}</span>` : ''}${list.slice(0, max).map(item).join('')}${list.length > max ? `<button type="button" class="ck-more" data-ck-more="${d}">+${list.length - max}개</button>` : ''}</div>`;
+          + `<div class="ck-its" style="grid-column:${i + 1};grid-row:${L + 2}" data-ck-date="${d}">${hol ? `<span class="ck-holit">${esc(hol)}</span>` : ''}${list.map((it, k) => item(k < max ? it : { ...it, cls: `${it.cls || ''} ck-x` })).join('')}${list.length > max ? `<button type="button" class="ck-more" data-ck-more="${d}" data-n="${list.length - max}" aria-expanded="false">+${list.length - max}개</button>` : ''}</div>`;
       }
       rows += `<div class="ck-week" style="grid-template-rows:var(--ck-dh)${' var(--ck-bh)'.repeat(L)} 1fr">${cells}${bars}</div>`;
     }
     return `<div class="ck" role="group" aria-label="${esc(label)}"><div class="ck-wds" aria-hidden="true">${WD.map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>${rows}</div>`;
   }
+  // 「+N개」: 그 칸을 아래로 늘려 나머지를 보여 주고 「접기」. 펼친 날은 host 에 기억해 다시 그려도 유지
+  function expand(host, d, on) {
+    host.querySelectorAll(`.ck-its[data-ck-date="${d}"]`).forEach(box => {
+      const b = box.querySelector('.ck-more'); if (!b) return;
+      box.classList.toggle('ck-open', on); b.textContent = on ? '접기' : `+${b.dataset.n}개`; b.setAttribute('aria-expanded', on);
+    });
+  }
   // 클릭 연결: onNav(-1|0|1), onDay(date), onItem(id, el), onBar(id), onMore(date). 반환값 true 면 처리 끝
+  // onMore·onDay 가 없으면 「+N개」는 그 칸을 펼친다
   function bind(host, h) {
+    const opened = host.ckOpen ||= new Set(); opened.forEach(d => expand(host, d, true));
     if (h.onDay) host.querySelectorAll('.ck-day').forEach(day => {
       if (day.tagName === 'BUTTON') return;
       const button = document.createElement('button'); button.type = 'button';
@@ -63,7 +72,8 @@
       const b = e.target.closest('[data-ck-bar]'); if (b) return h.onBar?.(b.dataset.ckBar, b);
       const it = e.target.closest('[data-ck-id]'); if (it && h.onItem) return h.onItem(it.dataset.ckId, it);
       const ad = e.target.closest('[data-ck-add]'); if (ad) return h.onAdd?.(ad.dataset.ckAdd, ad);
-      const m = e.target.closest('[data-ck-more]'); if (m) return (h.onMore || h.onDay)?.(m.dataset.ckMore, m);
+      const m = e.target.closest('[data-ck-more]');
+      if (m) { const d = m.dataset.ckMore, f = h.onMore || h.onDay; if (f) return f(d, m); const on = !opened.has(d); opened[on ? 'add' : 'delete'](d); return expand(host, d, on); }
       const d = e.target.closest('[data-ck-date]'); if (d && h.onDay) return h.onDay(d.dataset.ckDate, d);
     };
   }
