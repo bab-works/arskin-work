@@ -78,3 +78,24 @@ button.primary,.lv-form button.primary{background:var(--ui-focus);color:#fff}
 .ig-note{margin:auto 0;padding:14px;color:#fff;font-size:14px;text-align:center}
 .ig-note a{display:block;padding:8px;color:#8ec5ff;font-weight:600}
 .ig-count{padding:8px;color:#fff;font-size:12px;text-align:center}
+/* 관리자 ↔ 보기 모드 버튼(mode-kit.js) */
+.mode-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:auto;padding:0 14px 0 12px;font-size:13px;font-weight:600;white-space:nowrap}
+.mode-btn svg{width:18px;height:18px}.mode-btn.floating{right:120px;border-radius:999px}
+.mode-btn.on{background:var(--blue);color:#fff}
+.topbar .actions .mode-btn{margin-right:6px}
+@media(min-width:901px){html.is-admin :is(.rv-heading,.lv-head){padding-right:216px}}
+@media(max-width:900px){.mode-btn{width:44px;padding:0}.mode-btn span{display:none}html.is-admin .view>*>:is(.lv-head,.rv-heading,.dir-head):first-child h1{margin-right:142px}}
+@media(max-width:760px){.mode-btn.floating{right:106px;border-radius:50%}html.is-admin .me-btn.floating{right:58px}}
+html.printing .mode-btn{display:none!important}
+/* 보기 모드: 추가·수정·삭제·설정은 숨김 */
+html.view-mode :is([data-edit],.gear,.cl-staff,.nudge-hero,.nudge-sub,
+  .nt-write,.nt-form,.nt-acts,.nt-archive,
+  #hospitalHub>.lv-form,#hospitalHub>.lv-staff,#hospitalHub>.lv-log,
+  .xs-menu label,.xs-up,.xs-note,.xsheet .lv-head p,.rv-upload,
+  .tr-add-btn,.tr-add,.tr-del,.tr-new,#trialHub .lv-head p,.tr-pop .primary,.slide-panel .sp-form .primary,.slide-panel .sp-note,
+  .sk-settings,
+  .sc-add,.cat-add,#sharedtasks :is(.drag,.del),#btnCarry,#btnCardEdit,#btnTrash,.card-edit-bar #cardEdit,
+  #report :is(.reel-more,.hw-new,.ref-select,.ref-acts,#emptyCarry,#emptyNew)){display:none!important}
+/* 보기 모드: 값은 보이되 고칠 수 없는 칸 */
+html.view-mode :is(#sharedtasks,#teamHub) .st,html.view-mode :is(#sharedtasks,#report,#teamHub) [contenteditable],html.view-mode #report :is(textarea,.reel-steps),
+html.view-mode .sc-ev-wrap input,html.view-mode .cd-edit :is(input,button),html.view-mode :is(.tr-pop,.slide-panel .sp-form) :is(input,select,textarea),html.view-mode .tr-table td{pointer-events:none}
