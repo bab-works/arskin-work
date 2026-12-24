@@ -1868,7 +1868,14 @@
     }
   }
   const offNote = () => !can('offsheet') ? toast('오프표에서 온 연차예요') : ask('오프표와 연월차 캘린더는 서로 연동돼요. 여기서 취소하면 오프표 칸도 지워지고, 오프표에 적으면 여기 보여요.', { title: '오프표에서 온 연차', ok: '오프표 열기' }).then(ok => ok && setView('offsheet'));
-  async function leaveEdit(body) { const bz = toast.busy(body.action === 'leaveAdd' ? '등록하는 중…' : '취소하는 중…'); try { const j = await api.post(body.action === 'leaveAdd' ? { ...body, who: body.who } : body); state.leaves = j.leaves || []; normalizeLeaves(); bz.done((body.action === 'leaveAdd' ? `${body.kind} 등록했어요` : '취소했어요') + (j.note ? ` · ${j.note}` : ' · 오프표에도 반영')); window.dispatchEvent(new Event('leavechange')); if (state.view === 'hospital') loadHospitalLeaves(); else state.offDirty = true; } catch (e) { bz.fail(e.message); } renderShared(); if (state.view === 'team') renderTeam(); if (state.view === 'hospital') renderHospital(); }
+  async function leaveEdit(body) { const bz = toast.busy(body.action === 'leaveAdd' ? '등록하는 중…' : '취소하는 중…'); try { const j = await api.post(body.action === 'leaveAdd' ? { ...body, who: body.who } : body); state.leaves = j.leaves || []; normalizeLeaves(); bz.done(j.requested ? `${body.kind} 신청했어요 · 차가영 실장님이 승인하면 반영돼요` : (body.action === 'leaveAdd' ? `${body.kind} 등록했어요` : '취소했어요') + (j.note ? ` · ${j.note}` : ' · 오프표에도 반영')); window.dispatchEvent(new Event('leavechange')); if (state.view === 'hospital') loadHospitalLeaves(); else state.offDirty = true; } catch (e) { bz.fail(e.message); } renderShared(); if (state.view === 'team') renderTeam(); if (state.view === 'hospital') renderHospital(); }
+  // 연반차 신청 처리: 승인·반려(차가영 실장님), 신청 취소(본인)
+  async function leaveReqSend(body) {
+    const bz = toast.busy('처리하는 중…');
+    try { const j = await api.post(body); state.leaves = j.leaves || []; normalizeLeaves(); bz.done(body.action === 'leaveWithdraw' ? '신청을 취소했어요' : body.ok ? `승인했어요 · ${j.note || '캘린더와 오프표에 반영'}` : '반려했어요 · 신청자에게 알렸어요'); window.dispatchEvent(new Event('leavechange')); }
+    catch (e) { bz.fail(e.message); }
+    renderShared(); loadHospitalLeaves();
+  }
   // 주간↔월간: 높이를 이전 값에서 새 값으로 부드럽게 (모션 줄이기면 즉시)
   function switchCalMode(mode) {
     const cal = $('sharedcal'), h0 = cal.offsetHeight;
@@ -1898,7 +1905,7 @@
     cal.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => switchCalMode(b.dataset.mode));
     const body = el('<div class="sc-body" id="sharedCalendarBody"></div>');
     // ‹ [2026년 11월] › 오늘 — 가운데 버튼을 누르면 달 고르기
-    const nav = el(`<div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" aria-label="이전 ${monthly ? '달' : '주'}">‹</button><button type="button" class="sc-month-btn" aria-haspopup="dialog" aria-label="달 고르기">${+anchor.slice(0, 4)}년 ${+anchor.slice(5, 7)}월${monthly ? '' : ` <small>${ws.slice(5).replace('-', '.')}~${shiftDate(ws, N - 1).slice(5).replace('-', '.')}</small>`} <span aria-hidden="true">▾</span></button><button type="button" class="sc-next" aria-label="다음 ${monthly ? '달' : '주'}">›</button><button type="button" class="sc-today">오늘</button></span>${dir || !canRegisterLeave() ? '' : `<button type="button" class="sc-leave-toggle" aria-expanded="${!!state.leaveOpen || !!state.leaveMode}">휴가 등록</button><span class="sc-leave-btns" role="group" aria-label="연차 등록"${state.leaveOpen || state.leaveMode ? '' : ' hidden'}>${LEAVE_KINDS.map(k => `<button type="button" data-leave="${k}" aria-pressed="${state.leaveMode === k}">${k}</button>`).join('')}</span>`}</div>`);
+    const nav = el(`<div class="sc-navigation"><span class="sc-nav-mid"><button type="button" class="sc-prev" aria-label="이전 ${monthly ? '달' : '주'}">‹</button><button type="button" class="sc-month-btn" aria-haspopup="dialog" aria-label="달 고르기">${+anchor.slice(0, 4)}년 ${+anchor.slice(5, 7)}월${monthly ? '' : ` <small>${ws.slice(5).replace('-', '.')}~${shiftDate(ws, N - 1).slice(5).replace('-', '.')}</small>`} <span aria-hidden="true">▾</span></button><button type="button" class="sc-next" aria-label="다음 ${monthly ? '달' : '주'}">›</button><button type="button" class="sc-today">오늘</button></span>${dir || !canRegisterLeave() ? '' : `<button type="button" class="sc-leave-toggle" aria-expanded="${!!state.leaveOpen || !!state.leaveMode}">휴가 신청</button><span class="sc-leave-btns" role="group" aria-label="휴가 신청"${state.leaveOpen || state.leaveMode ? '' : ' hidden'}>${LEAVE_KINDS.map(k => `<button type="button" data-leave="${k}" aria-pressed="${state.leaveMode === k}">${k}</button>`).join('')}</span>`}</div>`);
     const go = a => { state.sharedAnchor = a; renderShared(); loadShared(); };
     nav.querySelector('.sc-prev').onclick = () => go(monthly ? iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7) - 2, 1)) : shiftDate(ws, -7));
     nav.querySelector('.sc-next').onclick = () => go(monthly ? iso(new Date(+anchor.slice(0, 4), +anchor.slice(5, 7), 1)) : shiftDate(ws, 7));
@@ -2049,7 +2056,7 @@
   const rtQ = new Set(); let rtT = 0;
   const rtFlush = () => { if (document.hidden) return; const q = [...rtQ]; rtQ.clear();
     if (q.includes('rows')) load(); else if (q.includes('shared')) loadShared();
-    if (q.includes('dir')) loadDirector(); if (q.includes('leave')) loadLeaves(); if (q.includes('notice')) loadNotices(); if (q.includes('tags')) loadTags(); loadNotifs(); };
+    if (q.includes('dir')) loadDirector(); if (q.includes('leave')) { loadLeaves(); if (state.view === 'hospital') loadHospitalLeaves(); } if (q.includes('notice')) loadNotices(); if (q.includes('tags')) loadTags(); loadNotifs(); };
   window.rtOn?.(p => { const a = p.a || '';
     rtQ.add(/^director/.test(a) ? 'dir' : /^(leave|offboard|holiday)/.test(a) ? 'leave' : a === 'notice' ? 'notice' : /^(tag|cards)/.test(a) ? 'tags' : (a === 'upsert' || a === 'delete') && p.w === state.person ? 'rows' : 'shared');
     clearTimeout(rtT); rtT = setTimeout(rtFlush, 600); });
@@ -3091,7 +3098,7 @@
       ${feed && !state.hospError ? `<p class="ac-status">${/^\d{4}-\d{2}$/.test(feed.rosterMonth || '') ? `오프표 ${feed.rosterMonth.slice(0, 4)}년 ${+feed.rosterMonth.slice(5)}월 명단 기준` : '오프표 최신 명단을 불러오지 못했어요. 전체 일정은 볼 수 있어요.'}</p>` : ''}${state.hospPending && !feed ? '<p class="ac-status" role="status">직원 일정을 불러오는 중이에요…</p>' : ''}${state.hospError ? '<p class="ac-status" role="status">전체 직원 일정을 불러오지 못했어요. <button type="button" class="ac-retry">다시 시도</button></p>' : ''}
       <div class="sc-who ac-who"${feed ? '' : ' hidden style="display:none"'} role="group" aria-label="직원 필터">${[{ name: '', label: '전체' }, ...ppl].map(p => `<button type="button" data-who="${esc(p.name)}" aria-pressed="${who === p.name}"${p.name ? ` style="--pc:${esc(p.color)}"` : ''}>${p.name ? '<i class="lv-dot"></i>' : ''}${esc(p.label)}</button>`).join('')}</div>
       <div class="ac-body"><div class="ac-month">${CalKit.grid({ month, sel, holidays: state.holidays || {}, items, label: `${+month.slice(5)}월 연월차` })}</div>
-      <aside class="ac-side"><div class="ac-list" aria-live="polite"></div>${feed && canRegisterLeave() ? `<div class="ac-bar"><button type="button" class="ac-add">+ ${leaveTargets().length ? '' : '내 '}연월차·오프 등록</button></div>` : ''}</aside></div></section>`;
+      <aside class="ac-side"><div class="ac-list" aria-live="polite"></div>${feed && canRegisterLeave() ? `<div class="ac-bar"><button type="button" class="ac-add">+ ${feed.needsApproval ? '연반차 신청 · 오프 등록' : `${leaveTargets().length ? '' : '내 '}연월차·오프 등록`}</button></div>` : ''}</aside></div></section>`;
     box.querySelector('.lv-form-open').onclick = () => {
       const name = mgr && state.hospWho ? state.hospWho : me;
       const person = p => { const st = (state.staff || []).find(x => x.name === p.name) || {}, b = leaveBalance(p.name, today);
@@ -3116,7 +3123,8 @@
       const b = e.target.closest('.ac-del'); if (!b) return; const l = calendarRows.find(x => x.id === b.dataset.id);
       if (l && canCancelLeave(l)) ask(`${staffOf(l.who).label} · ${l.date.slice(5).replace('-', '/')} ${l.kind}`, { title: '연월차를 취소할까요?', ok: '취소하기', danger: true }).then(ok => ok && leaveEdit({ action: 'leaveDelete', id: l.id }));
     };
-    const cal = box.querySelector('.hosp-cal'); renderLeaves(box);
+    const cal = box.querySelector('.hosp-cal'), reqs = leaveReqBox(feed, calendarRows); if (reqs) cal.before(reqs);
+    renderLeaves(box);
     if (feed) {
       const history = calendarRows.filter(l => l.date.startsWith(month) && (!who || l.who === who))
         .sort((a, b) => a.date.localeCompare(b.date) || a.who.localeCompare(b.who, 'ko'));
@@ -3127,11 +3135,36 @@
     const people = box.querySelector('.lv-people, .lv-me'); people.after(cal); cal.after(...box.querySelectorAll(':scope > .lv-form, :scope > .lv-staff'));
     if (mgr) people.onclick = e => { const c = e.target.closest('.lv-row[data-who]'); if (!c) return; state.hospWho = state.hospWho === c.dataset.who ? '' : c.dataset.who; renderHospital(); $('hospitalHub').querySelector('.hosp-cal')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   }
+  // 연반차 신청함: 승인자에게는 대기 목록(승인·반려), 신청자에게는 내 신청 상태
+  function leaveReqBox(feed, rows) {
+    const all = Array.isArray(feed?.requests) ? feed.requests : []; if (!feed || (!feed.approver && !all.length)) return null;
+    const md = d => `${+d.slice(5, 7)}/${+d.slice(8)} (${'일월화수목금토'[new Date(d + 'T00:00:00').getDay()]})`, wait = all.filter(q => q.state === '대기'), done = all.filter(q => q.state !== '대기');
+    const same = q => { const n = rows.filter(l => l.date === q.date && l.who !== q.who).map(l => staffOf(l.who).label); return n.length ? ` · 같은 날 휴무 ${n.slice(0, 3).map(esc).join(', ')}${n.length > 3 ? ` 외 ${n.length - 3}명` : ''}` : ''; };
+    const li = q => `<li data-id="${esc(q.id)}"><div><b>${feed.approver ? esc(staffOf(q.who).label) + ' · ' : ''}${md(q.date)} ${esc(q.kind)}</b><small>${ago(q.at)} 신청${q.memo ? ' · ' + esc(q.memo) : ''}${q.reason ? ' · 사유: ' + esc(q.reason) : ''}${feed.approver && q.state === '대기' ? same(q) : ''}</small></div>${q.state !== '대기' ? `<em class="lq-st s-${q.state === '승인' ? 'ok' : q.state === '반려' ? 'no' : 'off'}">${esc(q.state)}</em>` : feed.approver ? '<span class="lq-acts" data-edit><button type="button" class="lq-no">반려</button><button type="button" class="lq-ok primary">승인</button></span>' : `<em class="lq-st">승인 대기</em>${canRegisterLeave() ? '<span class="lq-acts" data-edit><button type="button" class="lq-back">신청 취소</button></span>' : ''}`}</li>`;
+    const shown = feed.approver ? wait : [...wait, ...done.slice(0, Math.max(0, 5 - wait.length))], more = feed.approver ? done : done.filter(q => !shown.includes(q));
+    const box = el(`<section class="lv-panel lq" aria-label="연반차 신청"><h2>${feed.approver ? '연반차 승인' : '내 연반차 신청'}${wait.length ? ` <small>대기 ${wait.length}건</small>` : ''}</h2>${shown.length ? `<ul>${shown.map(li).join('')}</ul>` : '<p class="muted">승인을 기다리는 신청이 없어요.</p>'}${more.length ? `<details${state.lqOpen ? ' open' : ''}><summary>${feed.approver ? '처리한 신청' : '지난 신청'} ${more.length}건</summary><ul>${more.map(li).join('')}</ul></details>` : ''}</section>`);
+    box.querySelector('details')?.addEventListener('toggle', e => { state.lqOpen = e.target.open; });
+    box.onclick = e => {
+      const b = e.target.closest('button'), q = b && all.find(x => x.id === b.closest('li')?.dataset.id); if (!q) return;
+      const name = `${feed.approver ? staffOf(q.who).label + ' · ' : ''}${md(q.date)} ${q.kind}`;
+      if (b.matches('.lq-ok')) ask(name, { title: '승인할까요? 캘린더와 오프표에 바로 들어가요', ok: '승인' }).then(ok => ok && leaveReqSend({ action: 'leaveDecide', id: q.id, ok: true }));
+      if (b.matches('.lq-back')) ask(name, { title: '신청을 취소할까요?', ok: '신청 취소', danger: true }).then(ok => ok && leaveReqSend({ action: 'leaveWithdraw', id: q.id }));
+      if (b.matches('.lq-no')) leaveReject(q, name);
+    };
+    return box;
+  }
+  function leaveReject(q, name) {
+    const d = el(`<dialog class="code-dlg org-dlg lq-dlg" aria-labelledby="lqT"><form method="dialog"><h2 id="lqT">신청을 반려할까요?</h2><p>${esc(name)}</p><label>사유 <input name="reason" maxlength="100" placeholder="신청자에게 보여요 (선택)" autocomplete="off"></label><div class="code-dlg-btns"><button type="button" data-x>닫기</button><button class="primary danger">반려</button></div></form></dialog>`);
+    document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('[data-x]').onclick = () => d.close();
+    d.querySelector('form').onsubmit = e => { e.preventDefault(); const reason = d.querySelector('[name=reason]').value.trim(); d.close(); leaveReqSend({ action: 'leaveDecide', id: q.id, ok: false, reason }); };
+  }
   function hospAdd(anchor, date) {
     if (!canRegisterLeave() || !state.hospFeed) return;
     document.querySelector('.hosp-pop')?.remove();
     const self = staffOf(state.dir.me), b = anchor.getBoundingClientRect(), targets = leaveTargets();
-    const pop = el(`<form class="hosp-pop" role="dialog" aria-label="${date} 연월차 등록"><b>${+date.slice(5, 7)}/${+date.slice(8)} 연월차 등록</b>${targets.length ? `<label>직원<select name="who" aria-label="직원" required><option value="">직원을 선택하세요</option>${targets.map(n => `<option value="${esc(n)}"${state.hospWho === n ? ' selected' : ''}>${esc(staffOf(n).label)}</option>`).join('')}</select></label>` : `<span class="hosp-self">등록자: ${esc(self.label)}</span>`}<div class="hosp-kinds" role="radiogroup">${LEAVE_KINDS.map((k, i) => `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}>${k}</label>`).join('')}</div><input name="memo" aria-label="연월차 메모" placeholder="메모 (선택)" maxlength="60"><div class="hosp-acts"><button type="button" data-x>취소</button><button class="primary">등록</button></div></form>`);
+    const pop = el(`<form class="hosp-pop" role="dialog" aria-label="${date} 연월차 등록"><b>${+date.slice(5, 7)}/${+date.slice(8)} ${state.hospFeed.needsApproval ? '연반차 신청 · 오프 등록' : '연월차 등록'}</b>${targets.length ? `<label>직원<select name="who" aria-label="직원" required><option value="">직원을 선택하세요</option>${targets.map(n => `<option value="${esc(n)}"${state.hospWho === n ? ' selected' : ''}>${esc(staffOf(n).label)}</option>`).join('')}</select></label>` : `<span class="hosp-self">${state.hospFeed.needsApproval ? '신청자' : '등록자'}: ${esc(self.label)}</span>`}<div class="hosp-kinds" role="radiogroup">${LEAVE_KINDS.map((k, i) => `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}>${k}</label>`).join('')}</div><input name="memo" aria-label="연월차 메모" placeholder="메모 (선택)" maxlength="60">${state.hospFeed.needsApproval ? '<small class="muted hosp-ask"></small>' : ''}<div class="hosp-acts"><button type="button" data-x>취소</button><button class="primary">등록</button></div></form>`);
+    const hint = pop.querySelector('.hosp-ask'), sync = () => { if (!hint) return; const off = pop.elements.kind.value === '오프'; hint.textContent = off ? '오프는 승인 없이 바로 등록돼요' : '차가영 실장님이 승인하면 캘린더와 오프표에 들어가요'; pop.querySelector('.primary').textContent = off ? '등록' : '신청'; };
+    pop.onchange = sync; sync();
     Object.assign(pop.style, { left: Math.min(innerWidth - 280, Math.max(8, b.left - 120)) + 'px', top: Math.min(innerHeight - 280, b.bottom + 4) + 'px' });
     document.body.append(pop); (pop.querySelector('select') || pop.querySelector('input[name=kind]:checked')).focus();
     pop.onsubmit = e => { e.preventDefault(); const f = e.target; pop.remove(); leaveEdit({ action: 'leaveAdd', who: f.elements.who?.value, date, kind: f.kind.value, memo: f.memo.value.trim() }); };
@@ -3418,7 +3451,7 @@
       if (dones.length && !document.hidden) { // 창을 내렸을 땐 읽음 처리하지 않고, 돌아왔을 때 보여 준다
         dones.slice(0, 5).forEach((x, i) => setTimeout(() => peekDone(x), i * 1900)); api.post({ action: 'notifRead', ids: dones.map(x => x.id) }).catch(() => {}); dones.forEach(x => { x.read = 'shown'; }); }
       state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); if (document.querySelector('.bell-pop')) whenIdle('bellpop', paintBellPop);
-      if (loadNotifs.ready && fresh.length) { fresh.filter(x => x.kind === 'req').slice(0, 3).forEach(x => pcNotify(`${reqLabel(x.from).replace(/님$/, '')}님이 업무를 요청했어요 · ${x.text}`, 'req-' + x.id)); toast(`🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }
+      if (loadNotifs.ready && fresh.length) { fresh.filter(x => x.kind === 'req').slice(0, 3).forEach(x => pcNotify(`${reqLabel(x.from).replace(/님$/, '')}님이 업무를 요청했어요 · ${x.text}`, 'req-' + x.id)); toast(fresh[0].kind === 'leave' ? `🔔 ${fresh[0].text}` : `🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }
       loadNotifs.ready = true;
     } catch {}
   }
@@ -3472,7 +3505,7 @@
     pop.querySelector('.bp-all')?.addEventListener('click', async () => { try { const j = await api.post({ action: 'notifRead', all: true }); state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); paintBellPop(); } catch (e) { toast(e.message); } });
     pop.querySelector('.bp-list').onclick = async e => { const li = e.target.closest('li[data-id]'); if (!li || tab !== 'in') return; const x = state.notifs.items.find(y => y.id === li.dataset.id);
       if (x && !x.read) { try { const j = await api.post({ action: 'notifRead', ids: [x.id] }); state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); } catch {} }
-      pop.remove(); const mine = C.PEOPLE.find(p => p.name === state.dir.me); // 내 보고서 오늘로
+      pop.remove(); if (x?.kind === 'leave') return setView('hospital'); const mine = C.PEOPLE.find(p => p.name === state.dir.me); // 내 보고서 오늘로
       if (mine?.director) { openDirSheet(); } else if (mine) { state.person = mine.name; state.dayAnchor = ''; state.sel = null; state.rows = []; setView('daily'); load(); }
       setTimeout(() => document.querySelector(`#sec-배치예정, #sec-dlist`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 900); };
   }

@@ -222,7 +222,8 @@ function doPost_(e) {
   if (body.action === 'leaveLog') { try { return json({ log: leaveLogList_(memberFor_(body.code)) }); } catch (err) { return json({ error: err.message }); } }
   if (['leaveSync', 'leaveAdd', 'leaveDelete', 'staffSave'].indexOf(body.action) >= 0 && !canEdit_(memberFor_(body.code), 'hospital')) return json({ error: '보기 전용 권한이라 저장할 수 없어요' });
   if (body.action === 'leaveSync') { try { return json(leaveSync_(memberFor_(body.code))); } catch (err) { return json({ error: err.message }); } }
-  if (body.action === 'leaveAdd' || body.action === 'leaveDelete') { try { var lv = leaveEdit_(body, memberFor_(body.code)); return json({ leaves: lv, note: LEAVE_NOTE_ }); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'leaveAdd' || body.action === 'leaveDelete') { try { var lv = leaveEdit_(body, memberFor_(body.code)); return json({ leaves: lv, note: LEAVE_NOTE_, requested: LEAVE_ASKED_ }); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'leaveDecide' || body.action === 'leaveWithdraw') { try { var lq = leaveReqEdit_(body, memberFor_(body.code)); return json({ leaves: lq, note: LEAVE_NOTE_ }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'tagDelete' || body.action === 'tagRestore') { try { tagTrash_(body.action, String(body.tag || ''), memberFor_(body.code)); return json({ tags: tagList_(), deletedTags: tagTrashList_() }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'tagSave') { try { return json({ tags: tagSave_(body) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'nudgeAck') { try { if (memberFor_(body.code) !== DIRECTOR) throw new Error('원장님만 확인할 수 있습니다'); return json({ n: nudgeAck_(body.at) }); } catch (err) { return json({ error: err.message }); } }
@@ -1489,6 +1490,7 @@ function hospitalLeaves_(me, audit) {
   var edit = !audit && leaveCanEdit_(me), adm = leaveAdmin_(me), self = canon_(me), memo = {}, list = leaveList_(), ros = offRoster_(), targets = edit ? leaveTargets_(me) : [];
   var info = function (raw) { var k = '#' + raw; if (!memo[k]) { var w = leaveWho_(raw); memo[k] = { who: w, cancel: edit && leaveCanCancel_(me, w, targets) }; } return memo[k]; };
   return { selfRegistration: edit, managerCancellation: edit && adm, registerTargets: targets, roster: ros.names, rosterMonth: ros.month,
+    needsApproval: edit && !leaveDirect_(me), approver: !audit && leaveApprover_(me), requests: audit ? [] : leaveReqVisible_(me),
     leaves: list.map(function (l) {
       var i = info(l.who), o = { date: l.date, who: i.who, kind: l.kind };
       if (l.src) o.src = l.src; if (i.cancel) o.id = l.id; if (l.memo && (adm || i.who === self)) o.memo = l.memo;
@@ -1507,9 +1509,83 @@ function leaveLogList_(me) {
   var from = Math.max(2, sh.getLastRow() - 299);
   return sh.getRange(from, 1, sh.getLastRow() - from + 1, 8).getDisplayValues().map(function (r) { return { at: r[0], act: r[1], who: r[2], date: r[3], kind: r[4], memo: r[5], by: r[6] }; }).reverse();
 }
+/* ---------- 연반차 신청·승인(2026-12-24): 공통 시트 leaveReq 탭. 연차·반차는 신청 → 차가영 실장님 승인 → 그때 캘린더·오프표에 저장.
+   실장님·원장님은 신청 없이 바로 등록. 오프(정기 휴무)는 승인 대상이 아니라 예전처럼 본인이 바로 등록 ---------- */
+var LEAVE_ASKED_ = false;
+var LEAVE_REQ_HEAD = ['id', '신청시각', '이름', '날짜', '종류', '메모', '신청 계정', '상태', '처리자', '처리시각', '반려 사유'];
+function leaveDirect_(me) { return leaveManager_(me) || canon_(me) === DIRECTOR; }
+function leaveApprover_(me) { return leaveManager_(me) && leaveCanEdit_(me); }
+function leaveReqSheet_(create) { // 만들기는 잠금 안(신청할 때)에서만
+  var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('leaveReq');
+  if (!sh && create) { sh = ss.insertSheet('leaveReq'); sh.getRange('A:K').setNumberFormat('@'); sh.appendRow(LEAVE_REQ_HEAD); sh.setFrozenRows(1); }
+  return sh;
+}
+function leaveReqRows_(sh) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, LEAVE_REQ_HEAD.length).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, id: r[0], at: r[1], who: r[2], date: r[3], kind: r[4], memo: r[5], by: r[6], state: r[7], decidedBy: r[8], decidedAt: r[9], reason: r[10] };
+  }).filter(function (q) { return q.id; });
+}
+// 승인자는 대기 전부 + 최근 처리 30건, 나머지는 본인 신청 최근 20건만
+function leaveReqVisible_(me) {
+  var mgr = leaveApprover_(me), self = canon_(me), done = 0;
+  return leaveReqRows_(leaveReqSheet_(false)).reverse().filter(function (q) {
+    if (!mgr && leaveWho_(q.who) !== self) return false;
+    return (mgr && q.state === '대기') || ++done <= (mgr ? 30 : 20);
+  }).map(function (q) { return { id: q.id, at: q.at, who: leaveWho_(q.who), date: q.date, kind: q.kind, memo: q.memo, state: q.state, reason: q.reason }; });
+}
+function leaveNotify_(to, me, text) { // 종 알림. 실패해도 신청·승인은 그대로 둔다
+  try { var sh = notifSheet_(), now = new Date().toISOString(); to.forEach(function (n, k) { sh.appendRow(['L' + Date.now().toString(36) + k, now, n, me, text, '', '', todayKst_(), 'leave']); }); } catch (e) {}
+}
+function leaveMd_(date) { return +date.slice(5, 7) + '/' + +date.slice(8); }
+function leaveAsk_(who, date, kind, memo, me) {
+  var sh = leaveReqSheet_(true);
+  if (leaveReqRows_(sh).some(function (q) { return q.state === '대기' && q.date === date && leaveWho_(q.who) === who; })) throw new Error('그날 신청이 이미 승인을 기다리고 있어요');
+  var has = leaveList_().filter(function (l) { return l.date === date && leaveWho_(l.who) === who; })[0];
+  if (has) throw new Error('그날은 이미 「' + has.kind + '」로 등록돼 있어요');
+  var id = 'Q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  sh.appendRow([id, new Date().toISOString(), who, date, kind, memo, me, '대기', '', '', '']);
+  leaveLog_('신청', who, date, kind, memo, me, id);
+  leaveNotify_(memberNames_().filter(leaveManager_), me, who + '님 ' + leaveMd_(date) + ' ' + kind + ' 신청 · 승인해 주세요');
+  LEAVE_ASKED_ = true;
+}
+function leaveReqEdit_(b, me) {
+  LEAVE_NOTE_ = '';
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = leaveReqSheet_(false), q = leaveReqRows_(sh).filter(function (x) { return x.id === String(b.id); })[0];
+    if (!q) throw new Error('신청을 찾지 못했어요. 새로고침해 주세요');
+    var state, reason = '';
+    if (b.action === 'leaveWithdraw') {
+      if (leaveWho_(q.who) !== canon_(me) || !leaveCanEdit_(me)) throw new Error('본인 신청만 취소할 수 있어요');
+      state = '신청 취소';
+    } else {
+      if (!leaveApprover_(me)) throw new Error('승인·반려는 차가영 실장님만 할 수 있어요');
+      if (typeof b.ok !== 'boolean') throw new Error('승인인지 반려인지 확인해 주세요');
+      state = b.ok ? '승인' : '반려'; reason = b.ok ? '' : String(b.reason || '').trim().slice(0, 100);
+    }
+    if (q.state !== '대기') throw new Error('이미 처리된 신청이에요(' + q.state + '). 새로고침해 주세요');
+    if (state === '승인') leaveWrite_(leaveWho_(q.who), q.date, q.kind, q.memo, me, '승인'); // 오프표 칸이 차 있으면 여기서 멈추고 대기로 남는다
+    sh.getRange(q.row, 8, 1, 4).setValues([[state, me, new Date().toISOString(), reason]]);
+    if (state !== '승인') leaveLog_(state, q.who, q.date, q.kind, reason || q.memo, me, q.id);
+    if (b.action === 'leaveDecide') leaveNotify_([q.by], me, leaveMd_(q.date) + ' ' + q.kind + ' 신청이 ' + (state === '승인' ? '승인됐어요' : '반려됐어요' + (reason ? ' · ' + reason : '')));
+  } finally { lock.releaseLock(); }
+  return leaveVisible_(me);
+}
+// 캘린더·오프표에 실제로 저장(바로 등록과 승인이 함께 씀). 잠금 안에서 부를 것
+function leaveWrite_(who, date, kind, memo, me, act) {
+  var id = 'L' + Date.now().toString(36), synced = offWrite_(who, date, kind, me);
+  if (/^busy:/.test(synced)) throw new Error('오프표 칸에 「' + synced.slice(5) + '」가 있어 ' + act + '하지 않았어요');
+  // 오프표 저장 성공 시 그 칸을 유일한 원본으로 사용: 이후 시트 수정·삭제가 그대로 보인다.
+  var linked = synced === 'ok' || synced === 'same';
+  // H열은 연동 메모 표시용. 연결된 일정의 날짜·종류·존재 여부는 오프표만 따른다.
+  leaveSheet_().appendRow([id, date, who, kind, memo, me, new Date().toISOString(), linked ? 'off' : '']);
+  if (!linked) LEAVE_NOTE_ = '오프표에 해당 직원·날짜 칸이 없어 캘린더에만 저장했어요';
+  leaveLog_(act, who, date, kind, memo, me, id);
+}
 function leaveEdit_(b, me) {
   if (!leaveCanEdit_(me)) throw new Error('연월차 편집 권한이 없어요');
-  LEAVE_NOTE_ = '';
+  LEAVE_NOTE_ = ''; LEAVE_ASKED_ = false;
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var sh = leaveSheet_();
@@ -1537,15 +1613,9 @@ function leaveEdit_(b, me) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) throw new Error('날짜 형식이 올바르지 않습니다');
       if (LEAVE_KINDS.concat(['오프']).indexOf(b.kind) < 0) throw new Error('종류를 확인해 주세요');
       var who = leaveWho_(String(b.who || me).slice(0, 20)); if (who !== canon_(me) && leaveTargets_(me).indexOf(who) < 0) throw new Error('본인 연월차만 등록할 수 있어요');
-      var id = 'L' + Date.now().toString(36), memo = String(b.memo || '').slice(0, 60);
-      var synced = offWrite_(who, b.date, b.kind, me);
-      if (/^busy:/.test(synced)) throw new Error('오프표 칸에 「' + synced.slice(5) + '」가 있어 등록하지 않았어요');
-      // 오프표 저장 성공 시 그 칸을 유일한 원본으로 사용: 이후 시트 수정·삭제가 그대로 보인다.
-      var linked = synced === 'ok' || synced === 'same';
-      // H열은 연동 메모 표시용. 연결된 일정의 날짜·종류·존재 여부는 오프표만 따른다.
-      sh.appendRow([id, b.date, who, b.kind, memo, me, new Date().toISOString(), linked ? 'off' : '']);
-      if (!linked) LEAVE_NOTE_ = '오프표에 해당 직원·날짜 칸이 없어 캘린더에만 저장했어요';
-      leaveLog_('등록', who, b.date, b.kind, memo, me, id);
+      var memo = String(b.memo || '').slice(0, 60);
+      if (b.kind !== '오프' && !leaveDirect_(me)) leaveAsk_(who, b.date, b.kind, memo, me); // 연차·반차는 승인 뒤에 저장
+      else leaveWrite_(who, b.date, b.kind, memo, me, '등록');
     }
   } finally { lock.releaseLock(); }
   return leaveVisible_(me);
@@ -1655,7 +1725,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-24.perm'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-24.leavereq'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
