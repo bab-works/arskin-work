@@ -9,7 +9,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const JS = ['app.js', 'cal-kit.js', 'calls-hub.js', 'config.js', 'content-hub.js', 'gestures.js', 'help.js',
-  'leave-form.js', 'login.js', 'memo-hub.js', 'memo-md.js', 'profile.js', 'revenue-hub.js', 'revenue-model.js',
+  'leave-form.js', 'login.js', 'memo-hub.js', 'memo-md.js', 'mode-kit.js', 'profile.js', 'revenue-hub.js', 'revenue-model.js',
   'sheet-hub.js', 'stock-hub.js', 'trial-hub.js', 'ui-kit.js'];
 const CSS = ['styles.css', 'cal-kit.css', 'ui-kit.css', 'leave-form.css'];
 const HTML = ['index.html', 'content-hub.html'];

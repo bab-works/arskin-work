@@ -157,7 +157,10 @@ dialog.plan-dlg{border:0;border-radius:18px;padding:22px;width:min(480px,calc(10
 .chip.chk[aria-pressed=true] .box{background:#1b64da;border-color:#1b64da;color:#fff}
 /* 리뷰 반영(2026-12): 새로고침·동기화 상태를 제목 줄 오른쪽에(다른 화면의 위쪽 도구 줄과 같은 자리), 경고는 눈에 띄게 */
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+:host([data-view-mode]) :is(.plan-acts,#bulkBox,.save,.row-del,#planNote){display:none!important}
+:host([data-view-mode]) #planBody :is(input,select){pointer-events:none;border-color:transparent;background:none;appearance:none}
 header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap:8px}
+@media(min-width:901px){:host([data-admin]) header>.content-actions{margin-right:216px}}
 .sync-state.warn{background:#fff4e5;color:#b45309;padding:4px 10px;border-radius:999px;font-weight:600}
 @media (max-width:700px){header>.content-actions{margin:0;width:100%}}
 /* 발행물 검색: 입력하면 달력 대신 전체 기간 검색 결과 목록 */

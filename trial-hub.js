@@ -60,7 +60,7 @@
   }
 
   function edit(td) {
-    if (td.isContentEditable) return;
+    if (td.isContentEditable || ModeKit.view) return;
     const before = td.textContent; td.contentEditable = 'plaintext-only'; td.classList.add('editing'); td.focus();
     const sel = getSelection(); sel.selectAllChildren(td);
     const done = async save => {
