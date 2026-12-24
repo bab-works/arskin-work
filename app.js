@@ -603,7 +603,9 @@
   function openReel(u) {
     const src = reelEmbed(u); if (!src) return false;
     document.querySelector('.reel-pop')?.remove();
-    const m = el(`<div class="reel-pop" role="dialog" aria-modal="true" aria-label="영상 보기"><div class="reel-box"><div class="reel-bar"><a href="${esc(u)}" target="_blank" rel="noopener">원본에서 열기 <span aria-hidden="true">↗</span></a><button type="button" class="reel-x" aria-label="닫기">${icon('x', 18)}</button></div><iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen loading="lazy" title="영상"></iframe></div></div>`);
+    const m = el(`<div class="reel-pop" role="dialog" aria-modal="true" aria-label="영상 보기"><div class="reel-box"><div class="reel-bar"><a href="${esc(u)}" target="_blank" rel="noopener">원본에서 열기 <span aria-hidden="true">↗</span></a><button type="button" class="reel-x" aria-label="닫기">${icon('x', 18)}</button></div></div></div>`);
+    if (/instagram\.com/.test(src) && window.UiKit?.igView) m.firstElementChild.append(window.UiKit.igView(u, src)); // 우리 계정 글은 직접 재생(ui-kit.js)
+    else m.firstElementChild.append(el(`<iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen loading="lazy" title="영상"></iframe>`));
     const close = () => { m.remove(); removeEventListener('keydown', esc_, true); }, esc_ = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     m.onclick = e => { if (e.target === m || e.target.closest('.reel-x')) close(); };
     addEventListener('keydown', esc_, true); document.body.append(m); m.querySelector('.reel-x').focus();

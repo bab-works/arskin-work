@@ -83,6 +83,26 @@ test('자동화: 하위 업무 계획(중복 건너뛰기·교체)과 레퍼런�
   assert.deepEqual([...p.skipped.map(x => x.row)], [5, 0]); assert.deepEqual([...p.invalid], ['메시지']); assert.equal(p.add.length, 1); assert.equal(p.add[0][1], '미배치');
 });
 
+test('igMedia: 계정 목록에서 찾아 주소만 돌려주고, 한 계정 오류·남의 글·새 글을 구분한다', () => {
+  const { ctx } = load({ IG_ACCESS_TOKENS: 'bad,good' }), mem = {}, calls = [];
+  ctx.CacheService = { getScriptCache: () => ({ get: k => mem[k] ?? null, put: (k, v) => { mem[k] = v; }, remove: k => { delete mem[k]; } }) };
+  let posts = [{ id: '1', permalink: 'https://www.instagram.com/reel/OURS_1/' }], bad = false;
+  ctx.instagramRequest_ = (path, token) => {
+    calls.push(path); if (token === 'bad') { if (bad) throw new Error('토큰 만료'); return { data: [] }; }
+    if (path.startsWith('me/media')) return { data: posts, paging: { next: 'https://x/?access_token=SECRET' } };
+    return path.startsWith('1?') ? { media_type: 'VIDEO', media_url: 'https://v/1.mp4', thumbnail_url: 'https://t/1.jpg' } : { media_type: 'CAROUSEL_ALBUM', children: { data: [{ media_type: 'IMAGE', media_url: 'https://i/a.jpg' }, { media_type: 'VIDEO' }] } };
+  };
+  const j = c => JSON.parse(JSON.stringify(ctx.igMedia_(c)));
+  assert.deepEqual(j('OURS_1'), { found: true, items: [{ video: true, url: 'https://v/1.mp4', thumb: 'https://t/1.jpg' }] });
+  const n = calls.length; j('OURS_1'); assert.equal(calls.length, n); // 캐시
+  assert.deepEqual(j('OTHERS'), { found: false }); assert.equal(calls.length, n); // 방금 읽은 목록이면 다시 읽지 않음
+  posts = [...posts, { id: '2', permalink: 'https://www.instagram.com/p/NEW_2/' }];
+  Object.keys(mem).filter(k => k.startsWith('igix:')).forEach(k => { const v = JSON.parse(mem[k]); v.t -= 200000; mem[k] = JSON.stringify(v); });
+  bad = true; assert.deepEqual(j('NEW_2').items, [{ video: false, url: 'https://i/a.jpg', thumb: '' }, { video: true, url: '', thumb: '' }]);
+  assert.throws(() => ctx.igMedia_('OTHERS'), /토큰 만료/); assert.throws(() => ctx.igMedia_('../me'), /주소/);
+  assert.ok(!JSON.stringify(mem).includes('SECRET'));
+});
+
 test('id 위치표: 한 번 읽고, 줄을 지우면 아래 줄 위치를 당긴다', () => {
   const { ctx } = load();
   let reads = 0; const ids = ['a', 'b', 'c'];

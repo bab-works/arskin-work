@@ -83,5 +83,35 @@
     return { blob: await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)), mime: 'image/jpeg' };
   }
   const toB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
-  window.UiKit = { focusScope, enhance, editableCells, keepEditing, shrinkImage, toB64 };
+  // 공통 인스타 보기: 연결된 우리 계정 글은 영상·사진을 직접 보여 준다(인스타 삽입 화면은 연령 제한 글을 막음).
+  // 삽입 화면(iframe)은 뒤에서 미리 불러오고, 다른 계정 글이거나 조회에 실패하면 그대로 보여 준다.
+  function igView(url, embedSrc) {
+    const node = (tag, cls, props) => Object.assign(document.createElement(tag), { className: cls || '' }, props);
+    const box = node('div', 'ig-view'), wait = node('div', 'ig-wait', { textContent: '불러오는 중…' }), frame = node('iframe', '', { src: embedSrc, title: 'Instagram 게시물', allowFullscreen: true, allow: 'autoplay; encrypted-media; picture-in-picture; clipboard-write' });
+    wait.setAttribute('role', 'status'); box.append(frame, wait);
+    const code = (String(url).match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reels?|tv)\/([\w-]+)/i) || [])[1];
+    const blocked = item => { // 음원 저작권 등으로 영상 주소를 받을 수 없는 글: 썸네일 + 원본 링크
+      const d = node('div', 'ig-item ig-blocked'), t = node('div', 'ig-note', { textContent: '여기서는 재생할 수 없는 게시물이에요.' });
+      if (item.thumb) { const im = node('img', '', { alt: '게시물 썸네일', referrerPolicy: 'no-referrer', src: item.thumb }); im.onerror = () => im.remove(); d.append(im); }
+      t.append(node('a', '', { href: url, target: '_blank', rel: 'noopener', textContent: '인스타그램에서 열기 ↗' })); d.append(t); return d;
+    };
+    const media = (item, only) => {
+      if (!item.url) return blocked(item);
+      const d = node('div', 'ig-item'), m = item.video
+        ? node('video', '', { controls: true, playsInline: true, autoplay: only, preload: 'metadata', poster: item.thumb || '' })
+        : node('img', '', { alt: '게시물 사진', referrerPolicy: 'no-referrer' });
+      m.onerror = () => d.replaceWith(blocked(item)); m.src = item.url; d.append(m); return d;
+    };
+    (async () => {
+      try {
+        const u = new URL(window.CONFIG.API_URL); Object.entries({ code: localStorage.accessCode || '', action: 'igMedia', media: code }).forEach(([k, v]) => u.searchParams.set(k, v));
+        const j = await (await fetch(u, { signal: AbortSignal.timeout(15000) })).json();
+        if (!box.isConnected) return;
+        if (j.found && j.items?.length) { const list = node('div', 'ig-list'); list.append(...j.items.map(x => media(x, j.items.length === 1))); if (j.items.length > 1) { list.tabIndex = 0; list.setAttribute('aria-label', `사진·영상 ${j.items.length}개, 옆으로 넘기기`); box.append(node('div', 'ig-count', { textContent: `${j.items.length}개 · 옆으로 넘기기` })); } box.prepend(list); frame.remove(); }
+      } catch (e) { console.warn('인스타 게시물 조회 실패: ' + e.message); }
+      wait.remove();
+    })();
+    return box;
+  }
+  window.UiKit = { focusScope, enhance, editableCells, keepEditing, shrinkImage, toB64, igView };
 })();

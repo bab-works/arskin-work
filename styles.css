@@ -1630,7 +1630,7 @@ html.printing .ver-bar{display:none!important}
 .reel-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line);font-size:13px}
 .reel-bar a{color:var(--blue-text);text-decoration:none;font-weight:600}
 .reel-x{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:none;color:var(--text-2)}.reel-x:hover{background:var(--grey100)}
-.reel-box iframe{flex:1;width:100%;border:0;background:#fff}
+.reel-box iframe{flex:1;width:100%;border:0;background:#fff}.reel-box>.ig-view{flex:1}
 @keyframes fadeIn{from{opacity:0}}
 /* 끌어서 옮기기: 잡은 항목이 손에 들린 느낌 + 놓일 자리·칸 표시 */
 html.is-dragging,html.is-dragging *{cursor:grabbing!important;user-select:none}
