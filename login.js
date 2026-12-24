@@ -130,7 +130,7 @@
     d.querySelector('.su-open').onclick = async () => { await check(); if (A.list.length) { A.seen.clear(); alertBox(); } else window.toast?.('대기 중인 신청이 없어요'); };
     return d;
   }
-  function watch() { if (A.timer) return; check(); A.timer = setInterval(() => { if (!document.hidden) check(); }, 60000); }
+  function watch() { if (A.timer) return; check(); A.timer = setInterval(() => { if (!document.hidden && !window.ModeKit?.view) check(); }, 60000); }
 
   // 로그인한 뒤: 지금 계정에 구글 계정 연결 · 해제
   async function linkDialog() {

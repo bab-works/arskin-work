@@ -21,7 +21,7 @@ const staff = [
 function load(leaves = []) {
   const state = { staff, leaves };
   const staffAll = () => staff, disp = n => n;
-  return new Function('staffAll', 'disp', 'state', `${code}; return { lvWho, normalizeLeaves };`)(staffAll, disp, state);
+  return new Function('staffAll', 'disp', 'state', 'ModeKit', `${code}; return { lvWho, normalizeLeaves };`)(staffAll, disp, state, { view: false });
 }
 
 test('오프표 성명을 직원 명단 이름으로 맞춘다', () => {
@@ -41,7 +41,7 @@ test('연차 목록을 맞추면 같은 날 직접 등록한 건이 오프표 �
     { id: 'D1', date: '2026-12-09', who: 'lovehyelorn', kind: '연차' },
     { id: 'D2', date: '2026-12-03', who: '다솜', kind: '오전 반차' },
   ] };
-  const run = new Function('staffAll', 'disp', 'state', `${code}; return normalizeLeaves;`)(() => staff, n => n, state);
+  const run = new Function('staffAll', 'disp', 'state', 'ModeKit', `${code}; return normalizeLeaves;`)(() => staff, n => n, state, { view: false });
   run();
   assert.deepEqual(state.leaves.map(l => `${l.id}:${l.who}`), ['X1:다솜', 'D1:lovehyelorn', 'D2:다솜']);
   assert.equal(state.leaves[0].from, '문다솜'); // 원래 이름은 남겨 둔다

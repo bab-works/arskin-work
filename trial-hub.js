@@ -14,11 +14,12 @@
   const agencies = () => [...new Set(S.sheets.map(s => s.agency))];
   const mine = () => S.sheets.filter(s => s.agency === S.agency);
 
+  const isAdm = () => S.admin && !ModeKit.view; // 일반 유저 모드에서는 시트 추가·빼기가 없다
   function frame() {
     const ags = agencies(); if (S.view === 'table' ? !ags.includes(S.agency) : S.agency && !ags.includes(S.agency)) S.agency = S.view === 'table' ? ags[0] || '' : '';
     const list = mine(); if (!list.some(s => s.id === S.id)) S.id = list[0]?.id || '';
-    host.innerHTML = `<header class="lv-head"><div><h1>체험단</h1><p>방문 일정을 누르면 바로 고칠 수 있어요. 구글 시트와 마케팅 공용 캘린더에 함께 반영돼요.</p></div><div class="seg tc-views" role="group" aria-label="보기">${[['list', '일정'], ['table', '원본 표']].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}" class="${S.view === k ? 'active' : ''}">${l}</button>`).join('')}</div>${S.admin ? '<button type="button" class="tr-add-btn" aria-expanded="false">시트 추가</button>' : ''}</header>
-      ${S.admin ? `<form class="tr-add lv-form" hidden><input name="agency" placeholder="대행사 이름 (예: 메디힌트)" required maxlength="30" aria-label="대행사 이름"><input name="url" placeholder="구글 시트 주소" required aria-label="구글 시트 주소"><button class="primary">추가</button></form>` : ''}
+    host.innerHTML = `<header class="lv-head"><div><h1>체험단</h1><p>방문 일정을 누르면 바로 고칠 수 있어요. 구글 시트와 마케팅 공용 캘린더에 함께 반영돼요.</p></div><div class="seg tc-views" role="group" aria-label="보기">${[['list', '일정'], ['table', '원본 표']].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${S.view === k}" class="${S.view === k ? 'active' : ''}">${l}</button>`).join('')}</div>${isAdm() ? '<button type="button" class="tr-add-btn" aria-expanded="false">시트 추가</button>' : ''}</header>
+      ${isAdm() ? `<form class="tr-add lv-form" hidden><input name="agency" placeholder="대행사 이름 (예: 메디힌트)" required maxlength="30" aria-label="대행사 이름"><input name="url" placeholder="구글 시트 주소" required aria-label="구글 시트 주소"><button class="primary">추가</button></form>` : ''}
       <div class="sc-who tr-agencies" role="group" aria-label="대행사">${S.view === 'table' || !ags.length ? '' : `<button type="button" data-ag="" aria-pressed="${!S.agency}">전체</button>`}${ags.map(a => `<button type="button" data-ag="${esc(a)}" aria-pressed="${a === S.agency}" style="--pc:${agColor(a)}"><i class="lv-dot"></i>${esc(a)}</button>`).join('') || '<p class="muted">등록된 체험단 시트가 없어요</p>'}</div>
       ${S.view === 'table' && list.length > 1 ? `<div class="tr-sheets" role="group" aria-label="시트">${list.map(s => `<button type="button" data-id="${esc(s.id)}" aria-pressed="${s.id === S.id}">${esc(s.title)}</button>`).join('')}</div>` : ''}
       <section class="lv-panel tr-panel"><div class="tr-body">${window.SKEL(5)}</div></section>`;
@@ -48,7 +49,7 @@
     const evTabs = new Set((TE.list || []).filter(e => e.sheet === S.id).map(e => e.tab)), tabs = evTabs.size ? d.tabs.filter(t => evTabs.has(t) || t === d.tab) : d.tabs; // 체험단 일정이 있는 탭만(바이럴·리뷰 탭 등은 숨김)
     body.innerHTML = `<div class="tr-tools">${tabs.length > 1 ? `<div class="tr-tabs" role="tablist" aria-label="탭">${tabs.map(t => `<button type="button" role="tab" data-tab="${esc(t)}" aria-selected="${t === d.tab}">${esc(t)}</button>`).join('')}</div>` : ''}
         <input type="search" class="tr-q" placeholder="이름·시술·날짜 검색" value="${esc(S.q)}" aria-label="검색"><span class="muted tr-count">${items.length}건</span>
-        <a class="tr-open" href="${esc(d.url)}" target="_blank" rel="noopener">구글 시트</a>${S.admin && cur ? '<button type="button" class="tr-del">목록에서 빼기</button>' : ''}</div>
+        <a class="tr-open" href="${esc(d.url)}" target="_blank" rel="noopener">구글 시트</a>${isAdm() && cur ? '<button type="button" class="tr-del">목록에서 빼기</button>' : ''}</div>
       <div class="tr-wrap"><table class="tr-table"><thead><tr>${Array.from({ length: cols }, (_, c) => `<th scope="col">${esc((head[c] || '').replace(/\n/g, ' '))}</th>`).join('')}</tr></thead>
       <tbody>${[...items, ...(q ? [] : [blank])].map(({ r, i, blank }) => `<tr${blank ? ' class="tr-new"' : ''}>${Array.from({ length: cols }, (_, c) => `<td data-r="${i + 1}" data-c="${c + 1}" tabindex="0"${blank && c === 0 ? ' data-ph="+ 새 줄"' : ''}>${esc(r[c] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     body.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === d.tab) return; S.q = ''; body.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === b)); body.querySelector('.tr-wrap').classList.add('loading'); load(b.dataset.tab); });
@@ -60,7 +61,7 @@
   }
 
   function edit(td) {
-    if (td.isContentEditable || ModeKit.view) return;
+    if (td.isContentEditable) return;
     const before = td.textContent; td.contentEditable = 'plaintext-only'; td.classList.add('editing'); td.focus();
     const sel = getSelection(); sel.selectAllChildren(td);
     const done = async save => {
