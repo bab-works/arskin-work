@@ -102,11 +102,11 @@ html.view-mode .sc-ev-wrap input,html.view-mode .cd-edit :is(input,button),html.
 /* 떠 있는 위쪽 버튼(전체 메뉴·모드·마이페이지·알림)은 내용 위에 겹치지 않는다:
    맨 위에서는 제목 줄이 자리를 비워 두고, 스크롤하면 불투명한 띠가 깔려 내용이 버튼 아래로 비치지 않는다. 새 위쪽 버튼도 이 띠(--dock) 안에만 둘 것 */
 :root{--dock:68px}
-.main::before{content:"";display:block;position:sticky;top:0;z-index:45;height:var(--dock);margin:0 -28px calc(var(--dock)*-1);background:var(--bg);box-shadow:0 1px 0 var(--grey200,#e5e8eb);opacity:0;pointer-events:none;transition:opacity 120ms}
-html.scrolled .main::before{opacity:1;pointer-events:auto}
+main.main::before{content:"";display:block;position:sticky;top:0;z-index:45;height:var(--dock);margin:0 -28px calc(var(--dock)*-1);background:var(--bg);box-shadow:0 1px 0 var(--grey200,#e5e8eb);opacity:0;pointer-events:none;transition:opacity 120ms}
+html.scrolled main.main::before{opacity:1;pointer-events:auto}
 html{scroll-padding-top:calc(var(--dock) + 8px)}
-@media(min-width:901px){.main:has(>.topbar:not(.hidden))::before{display:none}}
-@media(max-width:900px){:root{--dock:calc(60px + env(safe-area-inset-top))}.main::before{margin-inline:-16px}.view>*>:is(.lv-head,.rv-heading):first-child>:first-child{flex-basis:100%}}
+@media(min-width:901px){main.main:has(>.topbar:not(.hidden))::before{display:none}}
+@media(max-width:900px){:root{--dock:calc(60px + env(safe-area-inset-top))}main.main::before{margin-inline:-16px}.view>*>:is(.lv-head,.rv-heading):first-child>:first-child{flex-basis:100%}}
 @media(min-width:901px){.cd-ana,.set-nav{top:calc(var(--dock) + 8px)}.cd-ana{max-height:calc(100vh - var(--dock) - 24px)}}
-html:is(.printing,.gated) .main::before{display:none}
-@media print{.main::before{display:none}}
+html:is(.printing,.gated) main.main::before{display:none}
+@media print{main.main::before{display:none}}
