@@ -67,12 +67,12 @@
     const endDrag = async ok => {
       if (!drag) return; const { ghost, src, p, over, timer } = drag; clearTimeout(timer); drag = null;
       removeEventListener('pointermove', onPtrMove); removeEventListener('pointerup', onPtrUp); removeEventListener('pointercancel', onPtrCancel);
-      if (ghost) { justDragged = true; setTimeout(() => { justDragged = false; }, 60); } ghost?.remove(); src.classList.remove('lifted'); w.querySelectorAll('.rb-col.drop').forEach(c => c.classList.remove('drop')); w.classList.remove('dragging');
+      if (ghost) { justDragged = true; setTimeout(() => { justDragged = false; }, 60); } ghost?.remove(); src.classList.remove('lifted'); w.querySelectorAll('.rb-col.drop').forEach(c => c.classList.remove('drop')); w.classList.remove('rb-dragging');
       if (ok && ghost && over) await move(p, +over.dataset.g);
     };
     const lift = () => { const r = drag.src.getBoundingClientRect(), g = drag.src.cloneNode(true);
       g.className = 'rb-card rb-ghost'; Object.assign(g.style, { width: r.width + 'px', left: r.left + 'px', top: r.top + 'px' }); document.body.append(g);
-      drag.ghost = g; drag.dx = drag.x - r.left; drag.dy = drag.y - r.top; drag.src.classList.add('lifted'); w.classList.add('dragging'); navigator.vibrate?.(10); };
+      drag.ghost = g; drag.dx = drag.x - r.left; drag.dy = drag.y - r.top; drag.src.classList.add('lifted'); w.classList.add('rb-dragging'); navigator.vibrate?.(10); };
     function onPtrMove(e) {
       if (!drag) return;
       if (!drag.ghost) { if (drag.touch) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) endDrag(false); return; } if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return; lift(); }
