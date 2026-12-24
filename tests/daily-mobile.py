@@ -44,7 +44,7 @@ def install_daily(context):
 def open_report(page, mobile):
     page.goto(os.environ.get('ARSKIN_TEST_URL', 'http://127.0.0.1:3000'), wait_until='networkidle')
     page.locator(('.bottomnav' if mobile else '#sidebar') + ' [data-view=daily]').first.click()
-    page.locator('#report .titlebar').wait_for()
+    page.locator('#report .titlebar').wait_for(state='attached')
 
 
 with sync_playwright() as p:
@@ -57,16 +57,29 @@ with sync_playwright() as p:
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         open_report(page, mobile)
-        assert page.locator('#report .titlebar').is_visible()
+        assert page.locator('#report .titlebar').is_visible() == (not mobile)  # 모바일은 위 두 줄에 이미 이름·날짜가 있음
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
         if not mobile:
             assert page.locator('#sharedcal').is_visible() and page.locator('#timeline').is_visible()
             assert page.locator('#sharedcal').bounding_box()['y'] < page.locator('#report').bounding_box()['y']
         else:
-            strip = page.locator('#datestrip')
-            active = strip.locator('button.active')
-            assert strip.bounding_box()['width'] >= 220, width
-            assert active.evaluate("(e)=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return a.left>=b.left-1 && a.right<=b.right+1}"), width
+            # 위쪽 두 줄: 버튼이 서로 겹치지 않고 화면 안에, 누르는 높이 40px 이상
+            page.wait_for_timeout(400)
+            boxes = page.evaluate("""()=>[...document.querySelectorAll('#menuBtn,.datestrip button,.topbar .actions>button,#peopleM,.daily-panes button')].filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return [e.className,r.left,r.top,r.right,r.bottom]})""")
+            for k, a in enumerate(boxes):
+                assert a[1] >= 0 and a[3] <= width + 1 and a[4] - a[2] >= 40, (width, a)
+                assert not any(a[1] < b[3] - .5 and b[1] < a[3] - .5 and a[2] < b[4] - .5 and b[2] < a[4] - .5 for b in boxes[k + 1:]), (width, a, boxes)
+            assert max(b[4] for b in boxes) <= 100, boxes
+            # 날짜 이동: 이전 근무일 → 달력에서 오늘로
+            assert page.locator('.ds-next').is_disabled() and '오늘' in page.locator('.ds-day').inner_text()
+            page.locator('.ds-prev').tap(); page.wait_for_timeout(300)
+            assert '오늘' not in page.locator('.ds-day').inner_text() and page.locator('.ds-next').is_enabled()
+            page.locator('.ds-day').tap(); page.locator('.range-pop').get_by_text('오늘로').tap(); page.wait_for_timeout(500)
+            assert '오늘' in page.locator('.ds-day').inner_text() and not page.locator('.range-pop').count()
+            # ⋯ 안에 저장 상태·모드·내 계정
+            page.locator('#toolToggle').tap()
+            assert page.locator('#toolMenu #saveState').is_visible() and page.locator('#toolMenu #meBtn').is_visible()
+            page.locator('#viewDaily').click(position={'x': 5, 'y': 300}, force=True); assert page.locator('#toolMenu').is_hidden()
             assert page.locator('#sharedcal').is_hidden() and page.locator('#timeline').is_hidden()
             assert page.locator('#donePage').is_hidden()
             assert page.locator('.daily-panes [data-pane=report]').get_attribute('aria-pressed') == 'true'

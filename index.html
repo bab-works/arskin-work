@@ -16,9 +16,9 @@
 <script>try{if(!localStorage.accessCode)document.documentElement.classList.add('gated');else if(sessionStorage.lgIn){sessionStorage.removeItem('lgIn');document.documentElement.classList.add('entering')}}catch(e){document.documentElement.classList.add('gated')}
 window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li class="skel-li"><span class="skel" style="width:'+(88-i*9%30)+'%"></span><span class="skel skel-s"></span></li>':k==='grid'?'<div class="skel skel-card"></div>':'<div class="skel skel-row" style="width:'+(100-i*7%28)+'%"></div>';return k==='li'?r:'<div class="skel-wrap'+(k==='grid'?' skel-grid':'')+'" role="status" aria-label="불러오는 중">'+r+'</div>'}</script>
 <style>html.gated body>*:not(.lg-wrap):not(.toast){display:none!important}html.gated body,html.entering body{background:#fff}html.entering body>*:not(.toast){visibility:hidden}html.entering body::before{content:"";position:fixed;inset:0;margin:auto;width:min(64vw,360px);aspect-ratio:1022/304;background:#1d1d1f;-webkit-mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;mask:url(assets/arskin-logo-mask.png) center/contain no-repeat;animation:lgPulse 1.2s ease-in-out infinite alternate}@keyframes lgPulse{from{opacity:1}to{opacity:.35}}</style>
-<link rel="stylesheet" href="styles.css?v=20261224-pubfold">
+<link rel="stylesheet" href="styles.css?v=20261224-board">
 <link rel="stylesheet" href="cal-kit.css?v=20261224-more">
-<link rel="stylesheet" href="ui-kit.css?v=20261224-user">
+<link rel="stylesheet" href="ui-kit.css?v=20261224-board">
 <link rel="stylesheet" href="leave-form.css?v=20261207-form-balances">
 </head>
 <body>
@@ -67,7 +67,7 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
       <div class="actions">
         <button type="button" id="saveState" class="save-state" role="status" aria-live="polite" title="Ctrl+S 로 바로 저장">저장됨</button>
         <button id="btnPrint" title="인쇄 (Ctrl+P)" aria-label="인쇄"><i data-icon="print"></i>인쇄</button>
-        <button id="toolToggle" class="icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="toolMenu" title="도구">☰</button>
+        <button id="toolToggle" class="icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="toolMenu" aria-label="도구" title="도구"><span class="tt-pc" aria-hidden="true">☰</span><span class="tt-m" aria-hidden="true">⋯</span></button>
         <div class="tool-menu" id="toolMenu" role="menu" hidden>
           <button id="btnDoneSort" role="menuitemcheckbox" aria-pressed="true"><i data-icon="sinkdone"></i><span>진행 중 위 · 완료 아래로 정렬</span></button>
           <button id="btnCollapse" role="menuitemcheckbox" aria-pressed="false"><i data-icon="hide"></i><span>완료 업무 접기</span></button>
@@ -83,12 +83,15 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
     </header>
 
     <section id="viewDaily" class="view hidden">
-      <div class="people mobile-only" id="peopleM"></div>
-      <div class="seg mobile-only daily-panes" role="group" aria-label="일간보고서 화면">
+      <div class="daily-top mobile-only">
+      <div class="who-pick" id="peopleM"></div>
+      <div class="daily-panes" role="group" aria-label="일간보고서 화면">
         <button type="button" data-pane="report" class="active" aria-pressed="true" aria-controls="dailyReportPane">보고서</button>
         <button type="button" data-pane="shared" aria-pressed="false" aria-controls="dailySharedPane">공통 업무</button>
         <button type="button" data-pane="timeline" aria-pressed="false" aria-controls="dailyTimelinePane">타임라인</button>
       </div>
+      </div>
+      <section id="reelsBoard" aria-label="릴스 보드" hidden></section>
       <div class="daily" data-daily-pane="report">
         <div class="report-col">
           <div class="daily-shared-pane" id="dailySharedPane">
@@ -150,7 +153,7 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
 <div id="memoFloat" class="mm-float" role="dialog" aria-label="메모 · 회의록" hidden><div class="mm-fbar" title="끌어서 옮기기"><b>메모 · 회의록</b><button type="button" class="mm-close" aria-label="메모 닫기" title="닫기">✕</button></div><div id="memoHub"></div></div>
 <button type="button" id="menuBtn" class="bell menu-btn mobile-only" aria-controls="sidebar" aria-expanded="false" aria-label="전체 메뉴" title="전체 메뉴"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
 <button type="button" id="modeBtn" class="bell mode-btn floating" hidden></button>
-<button type="button" id="meBtn" class="bell me-btn floating" aria-label="마이페이지" title="마이페이지" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/></svg></button>
+<button type="button" id="meBtn" class="bell me-btn floating" aria-label="마이페이지" title="마이페이지" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/></svg><span class="me-l">내 계정</span></button>
 <button type="button" id="bellBtn" class="bell" aria-label="알림 · 업무 요청" aria-haspopup="dialog" aria-expanded="false" title="알림 · 업무 요청" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5c0 3.5-1.5 5-2 5.5h13c-.5-.5-2-2-2-5.5A4.5 4.5 0 0 0 10 3z"/><path d="M8.3 15.5a1.8 1.8 0 0 0 3.4 0"/></svg><span class="bell-n" hidden></span></button>
 <div id="appToast" class="toast hidden" role="status" aria-live="polite"></div>
 
@@ -160,15 +163,15 @@ window.SKEL=function(n,k){n=n||3;var r='';for(var i=0;i<n;i++)r+=k==='li'?'<li c
 <script src="api-kit.js?v=20261221-rt"></script>
 <script src="mode-kit.js?v=20261224-user"></script>
 <script src="cal-kit.js?v=20261224-more"></script>
-<script src="help.js?v=20261224-user"></script>
+<script src="help.js?v=20261224-board"></script>
 <script src="stock-hub.js?v=20261224-user"></script>
 <script src="trial-hub.js?v=20261224-user"></script>
 <script src="login.js?v=20261224-user"></script>
 <script src="ui-kit.js?v=20261224-dock"></script>
 <!-- 콘텐츠·매출·메모·콜 DB·오프표/오버타임 화면 js 는 app.js 가 메뉴를 열 때 받음(버전은 app.js 의 ?v= 를 따라감) -->
 <script src="leave-form.js?v=20261207-no-approval"></script>
-<script src="reels-board.js?v=20261224-drag"></script>
-<script src="app.js?v=20261224-pubfold"></script>
+<script src="reels-board.js?v=20261224-board"></script>
+<script src="app.js?v=20261224-board"></script>
 <script src="gestures.js?v=20261205-ipad"></script>
 </body>
 </html>

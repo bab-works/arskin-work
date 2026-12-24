@@ -1164,15 +1164,16 @@ function directorEdit_(body, me) {
 
 /* ---------- 릴스업무 ↔ 영상 기획: 아직 촬영 안 한 기획을 가져오고, 촬영하면 기획 시트에 ⭕ 표시 ---------- */
 // 기획 시트 열: J 타겟팅, K 방식, L 영상 리스트(제목), M 촬영 여부, N 업로드완료, O 레퍼런스, P 업로드 영상
-function reelsPlan_() { // 기각·업로드 끝난 것 제외. shot: 촬영 표시(⭕) 여부, type: 방식(숙제/내부촬영)
+function reelsPlan_() { // 기각 제외, 업로드 끝난 것은 최근 7일만(릴스 보드 「업로드」 칸, up). shot: 촬영 표시(⭕) 여부, type: 방식(숙제/내부촬영)
   try { var ch = CacheService.getScriptCache(); if (!ch.get('fill-links')) { ch.put('fill-links', '1', 600); fillUploadLinks_(); } } catch (e) {} // 10분에 한 번만(느려지지 않게)
   var ss = SpreadsheetApp.openById(CALENDAR_SS_ID), sh = contentPlanSheet(ss), n = sh.getLastRow() - 3;
   var qr = n > 0 ? sh.getRange(4, 17, n, 2).getDisplayValues() : []; // Q 편집 ⭕, R 단계일(릴스 보드 경과일)
+  var from = shiftKst_(todayKst_(), -6), recent = function (x) { var m = x.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return !!m && [m[1], ('0' + m[2]).slice(-2), ('0' + m[3]).slice(-2)].join('-') >= from; };
   return contentPlanRead(ss).filter(function (r) {
     var v = r.v.map(function (x) { return String(x).trim(); });
-    return /[\p{L}\p{N}]/u.test(v[2]) && v[1] !== '기각' && v[3] !== '기각' && !v[4];
-  }).map(function (r) { var v = r.v.map(function (x) { return String(x).trim(); }), x = qr[r.row - 4] || ['', ''];
-    return { row: r.row, title: v[2], kind: v[0], type: v[1], shot: v[3] === '⭕', edit: String(x[0]).trim() === '⭕', at: String(x[1]).trim(), ref: v[5] }; });
+    return /[\p{L}\p{N}]/u.test(v[2]) && v[1] !== '기각' && v[3] !== '기각' && (!v[4] || recent(v[4]));
+  }).map(function (r) { var v = r.v.map(function (x) { return String(x).trim(); }), x = qr[r.row - 4] || ['', ''], up = !!v[4];
+    return { row: r.row, title: v[2], kind: v[0], type: v[1], shot: up || v[3] === '⭕', edit: up || String(x[0]).trim() === '⭕', up: up, at: String(x[1]).trim(), ref: v[5] }; });
 }
 // 릴스 보드: 영상이 지금 단계에 들어온 날(R열). 촬영·편집·숙제 배치 등 단계가 바뀔 때마다 오늘로
 function reelStageAt_(sh, row) {
