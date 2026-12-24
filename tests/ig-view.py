@@ -50,6 +50,9 @@ with sync_playwright() as pw:
         page.evaluate("document.querySelector('#sidebar [data-view=calendar]').click()")
         page.wait_for_function("()=>!document.querySelector('#contentHub').shadowRoot?.querySelector('#v-ana')?.disabled"); page.locator('#contentHub [data-ck-id]').first.click(); page.locator('#contentHub [data-preview]').click()
         page.locator('#contentHub .embed.ig-view video').wait_for()
+        # 바깥 화면의 .main 규칙이 안쪽 격자에 새지 않아야 함: 넓은 화면은 캘린더(넓게) 왼쪽 + 상세 오른쪽 같은 줄
+        cal, panel = page.locator('#contentHub #calView > *').first.bounding_box(), page.locator('#contentHub #panel').bounding_box()
+        if w > 1100: assert cal['width'] > panel['width'] and cal['x'] < panel['x'] and abs(cal['y'] - panel['y']) < 80, (cal, panel)
         assert page.locator('#contentHub .embed.ig-view').bounding_box()['height'] >= 500
         if out: page.locator('#contentHub .embed').scroll_into_view_if_needed(); page.screenshot(path=f'{out}-{w}-hub.png')
         ctx.close()
