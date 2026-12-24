@@ -258,6 +258,13 @@
 
   /* ---------- report ---------- */
   function sec(title, ...nodes) { const s = el(`<section class="sec"><h3>${esc(title)}</h3></section>`); nodes.forEach(n => s.append(n)); return s; }
+  function foldable(s, key, count) { // 카드 제목 줄을 접기·펼치기 버튼으로(공통 업무와 같은 모양). 접은 상태는 이 기기에 기억
+    const h = s.querySelector('h3'), b = el(`<button type="button" class="sec-toggle">${esc(h.textContent)}${count ? ` <small class="sec-count">${count}</small>` : ''}<span class="chev" aria-hidden="true"></span></button>`);
+    const set = shut => { s.classList.toggle('folded', shut); b.setAttribute('aria-expanded', !shut); b.lastChild.textContent = shut ? '펼치기' : '접기'; };
+    let shut = false; try { shut = localStorage[key] === '1'; } catch {}
+    b.onclick = () => { shut = !shut; try { localStorage[key] = shut ? '1' : '0'; } catch {} set(shut); };
+    set(shut); h.replaceChildren(b);
+  }
   function textarea(cls, value, onSave, ph) {
     const t = el(`<textarea class="${cls}" aria-label="${esc(ph || '내용')}" placeholder="${esc(ph || '')}"></textarea>`); t.value = value;
     t.onchange = () => onSave(t.value); autosize(t); t.oninput = () => autosize(t); return t;
@@ -1002,7 +1009,7 @@
       b.onclick = () => $('sec-' + s.key)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       nav.append(b);
     });
-    if (state.calendar) { const b = el('<button type="button">이번 주 발행</button>'); b.onclick = () => $('sec-pub')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); nav.append(b); }
+    if (state.calendar) { const b = el('<button type="button">이번 주 발행</button>'); b.onclick = () => { $('sec-pub')?.querySelector('.sec-toggle[aria-expanded=false]')?.click(); $('sec-pub')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; nav.append(b); }
     dragScroll(nav);
     return nav;
   }
@@ -1191,7 +1198,7 @@
     addCustomCards(d, cards);
     const pub = publishingFor(d) || el(`<div class="pub-wait">${loadCalendar.err ? `콘텐츠 캘린더를 불러오지 못했어요 <small>${esc(loadCalendar.err)}</small> <button type="button" class="more">다시 불러오기</button>` : '콘텐츠 캘린더 불러오는 중…'}</div>`);
     pub.querySelector?.('.pub-wait .more, .more')?.addEventListener('click', () => { loadCalendar.err = ''; loadCalendar(); renderReport(); });
-    cards.pub = sec('이번 주 발행', pub); cards.pub.id = 'sec-pub';
+    cards.pub = sec('이번 주 발행', pub); cards.pub.id = 'sec-pub'; if (!state.cardEdit && !state.printAll) foldable(cards.pub, 'pubFold', pub.querySelectorAll('.pub-date').length); // 카드 편집·인쇄 때는 항상 펼침
     const memo = sec('메모 · 회의록', textarea('memo', cellText(d, '메모', ''), v => setCellText(d, '메모', '', v), '메모')); memo.classList.add('memo-sec'); memo.id = 'sec-memo'; cards.memo = memo;
     box.append(cardColumns(cards));
     box.querySelectorAll('textarea').forEach(autosize);

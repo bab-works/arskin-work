@@ -372,7 +372,8 @@ button.sc-date:hover b{color:var(--blue-text);text-decoration:underline}
 .sec-toggle{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;min-height:44px;cursor:pointer;border-radius:var(--r-sm)}
 .sec-toggle:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .sec-toggle .chev{margin-left:auto;font-size:14px;font-weight:600;color:var(--blue-text)}
-#sharedtasks.folded>:not(h3){display:none}
+#sharedtasks.folded>:not(h3),.sec.folded>:not(h3){display:none}
+#sec-pub>h3:has(.sec-toggle){margin:-8px 0 4px}#sec-pub.folded>h3:has(.sec-toggle){margin:-8px 0}
 #sharedtasks h3{margin-bottom:4px}
 /* 작업 12: 분류 칩 (표시 전용) */
 .cat{flex:none;align-self:center;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;line-height:1;padding:5px 8px;border-radius:6px;background:var(--grey100);color:var(--text-2)}
