@@ -24,7 +24,7 @@
   ];
   const TASK_KEYS = new Set(TASK_SECTIONS.map(s => s.key));
   const isTaskSec = sec => TASK_KEYS.has(sec) || String(sec).startsWith('카드:'); // 기본 업무 칸 + 직접 만든 카드
-  const mySections = () => TASK_SECTIONS.filter(s => s.key !== '릴스업무' || state.person === (C.REELS_OWNER || state.person)); // 릴스 칸은 릴스 담당자(미스타전)만
+  const mySections = () => TASK_SECTIONS.filter(s => s.key !== '릴스업무'); // 릴스는 칸 대신 위쪽 릴스 보드로(시트의 릴스업무 행은 완료 업무 기록으로 계속 쓴다)
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
   const state = { sharedAnchor: null, sharedMode: localStorage.sharedMode === 'month' ? 'month' : 'week', sharedCollapsed: localStorage.sharedCollapsed === '1', shared: [], person: (C.PEOPLE.find(p => p.name === localStorage.person && !p.director) || C.PEOPLE.find(p => p.name === C.DEFAULT_PERSON) || C.PEOPLE[0]).name, rows: [], dates: [], sel: null, view: 'daily', collapse: localStorage.collapse === '1', expanded: new Set(), calendar: null, team: {}, tags: {}, deletedTags: [], leaves: [], leaveMode: '', selected: new Set(), sharedCat: '', sharedTab: (() => { try { return localStorage.sharedTab || '변동'; } catch { return '변동'; } })(), reelPlan: [], dir: { tasks: [], me: '' }, sharedTasksOpen: (() => { try { return localStorage.sharedTasksOpen !== '0'; } catch { return true; } })(), calWho: (() => { try { return localStorage.calWho || ''; } catch { return ''; } })(), doneLast: localStorage.doneSort !== 'keep' };
 
@@ -132,6 +132,7 @@
     b.className = 'save-state' + (n ? ' bad' : saveState.busy ? ' busy' : '');
     b.textContent = n ? `저장 실패 ${n}건 · 다시 저장` : saveState.busy ? '저장 중…' : t ? `저장됨 ${pad(t.getHours())}:${pad(t.getMinutes())}` : '저장됨';
     b.title = n ? '눌러서(또는 Ctrl+S) 다시 저장' : 'Ctrl+S 로 바로 저장';
+    if (b.parentNode !== (n ? document.querySelector('.topbar') : $('toolMenu'))) placeSave();
   }
   async function manualSave() {
     const a = document.activeElement; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName)) && !a.closest('.mm-float')) a.blur(); // 고치던 칸 확정(저장은 blur 에서)
@@ -330,7 +331,6 @@
     .concat(CARD_REP[r.col] ? [{ label: '반복 끄기', run: () => { updateRow(r, { col: '' }); toast('반복을 껐습니다'); render(); } }] : []);
   function itemRow(r, opts = {}) {
     if (NESTABLE.has(r.section) && isProject(r)) return projectCard(r);
-    if (r.section === '릴스업무' && String(r.col).startsWith('plan:')) return reelRow(r);
     if (r.section === '원장님숙제') return hwRow(r);
     const row = el(`<div class="row${isDone(r) ? ' done' : ''}" data-id="${esc(r.id)}"></div>`);
     if (isTaskSec(r.section) || r.section === '원장님리스트' || r.section === '원장님숙제') row.append(dragHandle(r));
@@ -742,100 +742,71 @@
   }
   /* ---------- 릴스: 제목(링크) + 촬영/편집/업로드 단계 버튼. 셋 다 누르면 완료, 촬영을 누르면 영상 기획 시트에 ⭕ ---------- */
   const REEL_STEPS = ['촬영', '편집', '업로드'];
-  // shortcut: 단계는 행의 '시작' 칸에 "촬영,편집" 처럼, 링크는 '종료' 칸에 저장(릴스 행은 시간 칸을 안 씀). 필드가 더 필요해지면 전용 컬럼으로
-  const reelSteps = r => new Set(String(r.start || '').split(',').filter(x => REEL_STEPS.includes(x)));
-  const reelLink = r => r.end && /^https?:/.test(r.end) ? r.end : `https://docs.google.com/spreadsheets/d/1onONNURdaBteNOeEP4VGANBYLQHlipe451M4rnKqBLo/edit#gid=1655414943&range=L${String(r.col).slice(5)}`;
-  function reelRow(r, virtual = false) {
-    const steps = reelSteps(r), row = el(`<div class="row reel${isDone(r) ? ' done' : ''}${virtual ? ' virtual' : ''}"${virtual ? '' : ` data-id="${esc(r.id)}"`}></div>`);
-    row.dataset.col = r.col; row.dataset.steps = steps.size;
-    const hw = (state.dirHw || {})[r.col]; // 원장님 영상 숙제와 같은 기획 행
-    row.append(virtual ? el('<span class="drag-spacer" aria-hidden="true"></span>') : dragHandle(r));
-    row.append(el(`<span class="pst">${statusIcon(statusCode(r.status))}</span>`));
-    const a = el(`<a class="tx reel-title" target="_blank" rel="noopener" title="영상 기획 열기"></a>`); a.href = reelLink(r); a.textContent = r.text; row.append(a);
-    if (hw) row.append(el(`<span class="reel-hw${isDone(hw) ? ' ok' : ''}" title="원장님 워크시트 숙제">${isDone(hw) ? '원장님 촬영 완료' : '원장님 숙제'}</span>`));
-    row.append(el(`<small class="reel-print">${steps.size ? REEL_STEPS.filter(x => steps.has(x)).join('·') + ' 완료' : ''}</small>`)); // 인쇄용 짧은 표시
-    // 힉의 법칙: 줄마다 눌러야 할 것은 '다음 단계' 하나만 파랗게. 끝낸 단계는 초록(눌러서 되돌리기), 그 뒤 단계는 잠김. 기각은 ⋯ 안에
-    const next = REEL_STEPS.find(x => !steps.has(x)), box = el('<div class="reel-steps" role="group" aria-label="진행 단계"></div>');
-    REEL_STEPS.forEach((st, i) => {
-      const on = steps.has(st), isNext = st === next, later = !on && !isNext;
-      if (i) box.append(el(`<i class="rs-line${on ? ' on' : ''}" aria-hidden="true"></i>`));
-      const b = el(`<button type="button" class="rs${on ? ' on' : ''}${isNext ? ' next' : ''}" aria-pressed="${on}"${later ? ' disabled' : ''} title="${on ? `${st} 완료 (누르면 되돌리기)` : isNext ? `${st} 완료로 표시` : `${next} 먼저 완료하세요`}">${on ? '<span aria-hidden="true">✓ </span>' : ''}${st}</button>`);
-      b.onclick = () => {
-        let target = r;
-        if (virtual) { const { id, ...rest } = r; target = addRow(rest); } // 처음 누를 때 오늘 행으로 저장
-        const set = reelSteps(target); set.has(st) ? set.delete(st) : set.add(st);
-        const status = set.size === REEL_STEPS.length ? 'done' : set.size ? 'doing' : 'todo';
-        updateRow(target, { start: REEL_STEPS.filter(x => set.has(x)).join(','), status });
-        // 영상 기획 시트에도: 촬영 ⭕ / 편집 ⭕ / 업로드 날짜 + 콘텐츠 캘린더의 그날 영상 링크
-        api.post({ action: 'reelsStep', row: String(target.col).slice(5), step: st, on: set.has(st) })
-          .then(j => { if (j.link) { updateRow(target, { end: j.link }); render(); toast('업로드 영상 링크를 연결했습니다'); } else if (st === '업로드' && set.has(st)) toast('콘텐츠 캘린더에 아직 오늘 게시물이 없어요. 올라오면 링크가 자동으로 채워집니다'); })
-          .catch(e => toast('영상 기획 반영 실패: ' + e.message));
-        if (status === 'done') { holdSort(target.id); confetti(b); }
-        if (st === '촬영' && hw && set.has(st) !== isDone(hw)) { const done = set.has(st); Object.assign(hw, { status: done ? 'done' : 'todo', completed: done ? todayKst() : '' }); api.post({ action: 'upsert', who: DIRECTOR_WHO, rows: [hw] }).then(() => toast(done ? '원장님 숙제도 완료로 표시했어요' : '원장님 숙제 완료를 취소했어요')).catch(e => toast('원장님 숙제 반영 실패: ' + e.message)); }
-        render();
-      };
-      box.append(b);
-    });
-    const more = el('<button type="button" class="reel-more" aria-label="더 보기: 기각" aria-expanded="false" title="기각">⋯</button>');
-    more.onclick = () => { const on = row.classList.toggle('show-rej'); more.setAttribute('aria-expanded', on); };
-    const rejB = el('<button type="button" class="reel-rej" title="기각: 내 목록에서 빼고 영상 기획에 기각 표시">기각</button>');
-    const rej = rejB.onclick = async () => {
-      if (!(await ask(`"${r.text}"을(를) 기각할까요?`, { title: '릴스 기각', ok: '기각', danger: true }))) return;
-      api.post({ action: 'reelsReject', row: String(r.col).slice(5) }).then(() => toast('기각했습니다')).catch(e => toast('기각 표시 실패: ' + e.message));
-      state.reelPlan = state.reelPlan.filter(p => 'plan:' + p.row !== r.col);
-      if (virtual) render(); else { deleteRows([r]); render(); }
-    };
-    const del = el(`<button type="button" class="del reel-del" title="삭제 (휴지통 14일)" aria-label="${esc(r.text)} 삭제">${icon('x', 14)}</button>`);
-    del.onclick = async () => { // 삭제: 영상 기획에서도 지움(기각과 별개). 휴지통에서 되살릴 수 있음
-      if (!(await ask(`"${r.text}"`, { title: '릴스 업무를 삭제할까요?', ok: '삭제', danger: true }))) return;
-      const planRow_ = String(r.col).slice(5);
-      state.reelPlan = state.reelPlan.filter(p => 'plan:' + p.row !== r.col); cacheSet('reelsPlan', state.reelPlan);
-      if (!virtual) deleteRows([r]); render();
-      api.post({ action: 'reelsDelete', row: planRow_ }).catch(e => toast('영상 기획 삭제 실패: ' + e.message));
-    };
-    row.append(box, rejB, more, del);
-    // 릴스 줄은 × 대신 '기각'으로 뺀다(모든 줄 폭을 같게). 지우기는 줄 선택 후 Delete 키로도 가능
-    return row;
-  }
   // 보고서 카드 배치(사람별 브라우저 저장): 왼쪽·오른쪽 두 칸, 순서, 카드별 테두리·채우기 색
   /* ---------- 릴스 보드(reels-board.js): 카드를 다른 칸으로 끌면 단계 이동 → 영상 기획 시트 + 오늘 릴스 업무 행 + 완료 업무 ---------- */
   const REEL_STAGE_STEP = ['', '촬영', '편집', '업로드']; // 칸 k → k+1 로 갈 때 켜는 단계(0→1 은 배치)
+  const planOf = r => [r.col, r.start, r.end].map(String).find(x => /^plan:\d+$/.test(x)); // 영상 기획과 연결된 행
+  const hwByPlan = rows => Object.fromEntries((rows || []).filter(r => (r.section === '원장님숙제' || (r.section === '원장님리스트' && r.col === '릴스촬영')) && planOf(r)).map(r => [planOf(r), r])); // 원장님 숙제·내부 촬영 리스트
+  // 보드는 두 화면에서 같이 쓰므로, 지금 열린 시트면 화면 값을, 아니면 그 사람의 오늘 시트를 읽어서 고친다
+  async function sheetOf(who) {
+    const d = todayKst(), local = state.person === who && state.dates.includes(d), rows = local ? state.rows.filter(r => r.date === d) : (await api.get({ who, from: d, to: d })).rows || [];
+    return { rows, put: (r, v) => local ? (r ? updateRow(r, v) : addRow(v)) : api.post({ action: 'upsert', who, rows: [r ? { ...r, ...v } : { id: newId(d), status: '', col: '', text: '', start: '', end: '', ...v }] }),
+      drop: list => local && deleteRows(list) };
+  }
   async function reelStep(p, st, on) {
-    const d = todayKst(), j = await api.post({ action: 'reelsStep', row: p.row, step: st, on });
+    const d = todayKst(), owner = C.REELS_OWNER || state.person, j = await api.post({ action: 'reelsStep', row: p.row, step: st, on });
     if (st === '촬영') p.shot = on; if (st === '편집') p.edit = on; if (st === '업로드') p.up = on; p.at = d;
     const steps = new Set([p.shot && '촬영', p.edit && '편집', p.up && '업로드'].filter(Boolean));
-    const start = REEL_STEPS.filter(x => steps.has(x)).join(','), status = steps.size === REEL_STEPS.length ? 'done' : steps.size ? 'doing' : 'todo';
-    const r = state.rows.find(x => x.date === d && x.section === '릴스업무' && x.col === 'plan:' + p.row);
-    if (r) updateRow(r, { start, status, completed: status === 'done' ? d : '', ...(j.link && { end: j.link }) });
-    else if (steps.size) addRow({ date: d, section: '릴스업무', col: 'plan:' + p.row, text: p.title, start, status, end: j.link || (/^https?:/.test(p.ref || '') ? p.ref : ''), completed: status === 'done' ? d : '' });
-    const doneText = `릴스 ${st} 완료: ${p.title}`, mine = state.rows.filter(x => x.date === d && x.section === '변동업무' && x.text === doneText);
-    if (st !== '업로드') { if (on && !mine.length) addRow({ date: d, section: '변동업무', col: '', text: doneText, status: 'done', completed: d }); if (!on && mine.length) deleteRows(mine); } // 업로드는 릴스 행 자체가 완료
-    const hw = st === '촬영' && (state.dirHw || {})['plan:' + p.row];
-    if (hw && isDone(hw) !== on) { Object.assign(hw, { status: on ? 'done' : 'todo', completed: on ? d : '' }); api.post({ action: 'upsert', who: DIRECTOR_WHO, rows: [hw] }).catch(e => toast('원장님 숙제 반영 실패: ' + e.message)); }
+    const start = REEL_STEPS.filter(x => steps.has(x)).join(','), status = steps.size === REEL_STEPS.length ? 'done' : steps.size ? 'doing' : 'todo', completed = status === 'done' ? d : '';
+    const sheet = await sheetOf(owner), r = sheet.rows.find(x => x.section === '릴스업무' && x.col === 'plan:' + p.row);
+    if (r) await sheet.put(r, { start, status, completed, ...(j.link && { end: j.link }) });
+    else if (steps.size) await sheet.put(null, { date: d, section: '릴스업무', col: 'plan:' + p.row, text: p.title, start, status, end: j.link || (/^https?:/.test(p.ref || '') ? p.ref : ''), completed });
+    if (st !== '업로드' && (state.person === owner || state.dir.me === owner)) { // 완료 업무 기록은 릴스 담당자 본인이 옮겼을 때만(남의 변동업무는 서버가 막음). 업로드는 릴스 행 자체가 완료
+      const text = `릴스 ${st} 완료: ${p.title}`, mine = sheet.rows.filter(x => x.section === '변동업무' && x.text === text);
+      if (on && !mine.length) await sheet.put(null, { date: d, section: '변동업무', text, status: 'done', completed: d }); if (!on && mine.length) sheet.drop(mine);
+    }
+    if (st === '촬영') { // 원장님 숙제·내부 촬영 리스트도 같이 체크
+      const dir = isDirector() ? await sheetOf(DIRECTOR_WHO) : null, hw = (dir ? hwByPlan(dir.rows) : state.dirHw || {})['plan:' + p.row], v = { status: on ? 'done' : 'todo', completed: on ? d : '' };
+      if (hw && isDone(hw) !== on) { if (dir) await dir.put(hw, v); else { Object.assign(hw, v); api.post({ action: 'upsert', who: DIRECTOR_WHO, rows: [hw] }).catch(e => toast('원장님 숙제 반영 실패: ' + e.message)); } }
+    }
     return j;
   }
   async function reelMove(p, to) {
-    const from = window.ReelsBoard.stage(p); let link = '';
+    const from = window.ReelsBoard.stage(p), name = window.ReelsBoard.COLS[to]; let link = '';
     try {
-      if (from === 0 && to > 0) { await api.post({ action: 'reelsType', row: p.row, type: '내부촬영' }); p.type = '내부촬영'; }
+      if (from === 0 && to > 0) { await api.post({ action: 'reelsType', row: p.row, type: '내부촬영' }); p.type = '내부촬영'; p.at = todayKst(); }
       for (let k = from; k < to; k++) if (k > 0) { const j = await reelStep(p, REEL_STAGE_STEP[k], true); link = j.link || link; }
       for (let k = from; k > to; k--) if (k > 1) await reelStep(p, REEL_STAGE_STEP[k - 1], false); else { await api.post({ action: 'reelsType', row: p.row, type: '미배치' }); p.type = '미배치'; }
-      cacheSet('reelsPlan', state.reelPlan);
-      toast(to === 4 && !link ? '올림으로 기록했어요. 콘텐츠 캘린더에 게시물이 올라오면 링크가 채워집니다' : to > from ? `"${p.title}" ${['기획', '촬영 대기', '촬영본 보유', '업로드 대기', '올림'][to]}(으)로 옮기고 완료 업무에 기록했어요` : '단계를 되돌렸어요');
+      toast(to === 4 && !link ? '업로드로 기록했어요. 콘텐츠 캘린더에 게시물이 올라오면 링크가 채워집니다' : `"${p.title}" ${name}(으)로 ${to > from ? '옮겼어요' : '되돌렸어요'}`);
     } catch (e) { toast('영상 기획 반영 실패: ' + e.message); throw e; }
-    finally { render(); }
+    finally { cacheSet('reelsPlan', state.reelPlan); render(); }
   }
   async function reelRename(p, title) {
-    try { await api.post({ action: 'planRename', row: p.row, title, owner: C.REELS_OWNER || '' }); state.rows.filter(x => x.col === 'plan:' + p.row).forEach(x => { x.text = title; }); cacheSet('reelsPlan', state.reelPlan); if (window.ContentHub?.invalidate) window.ContentHub.invalidate(); toast('제목을 바꿨어요 (영상 기획·연결된 보고서 함께)'); render(); }
+    try { await api.post({ action: 'planRename', row: p.row, title, owner: C.REELS_OWNER || '' }); state.rows.filter(x => planOf(x) === 'plan:' + p.row).forEach(x => { x.text = title; }); cacheSet('reelsPlan', state.reelPlan); if (window.ContentHub?.invalidate) window.ContentHub.invalidate(); toast('제목을 바꿨어요 (영상 기획·연결된 보고서 함께)'); render(); }
     catch (e) { toast('제목 바꾸기 실패: ' + e.message); throw e; }
   }
-  function openReelsBoard() {
-    if (!window.ReelsBoard) return toast('릴스 보드를 불러오지 못했습니다. 새로고침해 주세요');
-    const hw = state.dirHw || {};
-    window.ReelsBoard.open({ items: state.reelPlan, today: todayKst(), hwDate: row => hw['plan:' + row]?.date || '', onMove: reelMove, onRename: reelRename });
+  async function reelAdd(text) { // 영상 기획 시트에 새 기획 행으로
+    const title = text.replace(CAT_RE, '').trim() || text;
+    try { const j = await api.post({ action: 'reelsAdd', title }); if (!j.row) throw new Error('기획 행을 찾지 못했습니다');
+      state.reelPlan.push({ row: j.row, title, kind: '국내', type: '내부촬영', shot: false, edit: false, at: todayKst(), ref: '' }); cacheSet('reelsPlan', state.reelPlan); toast('영상 기획 시트에도 추가했습니다'); }
+    catch (e) { toast('추가하지 못했어요: ' + e.message); throw e; }
+  }
+  async function reelDrop(p, reject) { // 기각: 영상 기획에 기각 표시 / 삭제: 영상 기획에서도 지움(휴지통에서 되살릴 수 있음)
+    if (!await ask(`"${p.title}"`, { title: reject ? '릴스를 기각할까요?' : '영상 기획에서 삭제할까요?', ok: reject ? '기각' : '삭제', danger: true })) return;
+    const i = state.reelPlan.indexOf(p); if (i < 0) return; state.reelPlan.splice(i, 1); render();
+    try { await api.post({ action: reject ? 'reelsReject' : 'reelsDelete', row: p.row }); cacheSet('reelsPlan', state.reelPlan); toast(reject ? '기각했습니다' : '삭제했습니다 (휴지통에서 되살릴 수 있어요)');
+      if (state.person === C.REELS_OWNER) { const mine = state.rows.filter(r => r.date === todayKst() && r.section === '릴스업무' && r.col === 'plan:' + p.row && !isDone(r)); if (mine.length) deleteRows(mine); } }
+    catch (e) { state.reelPlan.splice(i, 0, p); render(); toast((reject ? '기각' : '삭제') + '하지 못했어요: ' + e.message); }
+  }
+  let board = null;
+  function paintBoard() { // 일간보고서(릴스 담당)와 원장님 워크시트가 같은 보드 하나를 쓴다
+    const host = $('reelsBoard'); host.hidden = !window.ReelsBoard || !(isDirector() || state.person === C.REELS_OWNER); if (host.hidden) return;
+    board ||= window.ReelsBoard.mount(host, { onMove: reelMove, onRename: reelRename, onAdd: reelAdd, onReject: p => reelDrop(p, true), onDelete: p => reelDrop(p, false) });
+    const hw = isDirector() ? hwByPlan(state.rows.filter(r => r.date === todayKst())) : state.dirHw || {};
+    board.update({ items: state.reelPlan, today: todayKst(), hwDate: row => hw['plan:' + row]?.date || '', readOnly: readOnly() });
   }
 
-  const CARD_DEFAULT = { L: ['주간고정', '데일리고정', '배치예정', '팔로업'], R: ['변동업무', '릴스업무', 'pub', 'memo'] };
+  const CARD_DEFAULT = { L: ['주간고정', '데일리고정', '배치예정', '팔로업'], R: ['변동업무', 'pub', 'memo'] };
   // 직접 만든 카드: 시트 주인(state.person)별로 서버에 저장. 업무 행 구분은 '카드:id'
   const customCards = () => (state.customCards || {})[state.person] || [];
   const addCustomCards = (d, cards) => customCards().forEach(c => { const n = taskSection(d, { key: '카드:' + c.id, L: c.name }); n.classList.add('custom-card'); cards['c:' + c.id] = n; });
@@ -894,14 +865,7 @@
   }
   function taskSection(d, s) {
     const all = rowsFor(d, s.key), done = all.filter(isDone).length;
-    const onAdd = s.key !== '릴스업무' ? undefined : async text => { // 릴스 직접 추가 → 영상 기획 시트에 새 기획 행 → 그 행과 연결된 릴스 업무
-      const title = text.replace(CAT_RE, '').trim() || text;
-      try { const j = await api.post({ action: 'reelsAdd', title }); if (!j.row) throw new Error('기획 행을 찾지 못했습니다');
-        addRow({ date: d, section: '릴스업무', col: 'plan:' + j.row, text: title, status: 'todo', start: '', end: '' }); toast('영상 기획 시트에도 추가했습니다'); }
-      catch (e) { addRow({ date: d, section: '릴스업무', col: '', text, status: 'todo' }); toast('영상 기획 시트에는 쓰지 못했습니다: ' + e.message); }
-      render();
-    };
-    const lopts = { doneLast: true, defaultStatus: s.key === '변동업무' ? 'doing' : 'todo', onAdd };
+    const lopts = { doneLast: true, defaultStatus: s.key === '변동업무' ? 'doing' : 'todo' };
     // 마케터 모두의 변동업무: 선순위(위) · 후순위(아래)로 나눠 드래그로 옮긴다(원장님 제외)
     const split = s.key === '변동업무' && !C.PEOPLE.find(p => p.name === state.person)?.director;
     const body = split ? (() => { const w = el('<div class="prio-split"></div>'); [['선순위', 'prio-high'], ['후순위', 'prio-low']].forEach(([c, cls]) => { const n = rowsFor(d, s.key, c).length; w.append(el(`<h4 class="prio-head ${cls}">${c} <small>${n}</small></h4>`), itemList(d, s.key, c, lopts)); }); return w; })() : itemList(d, s.key, undefined, lopts);
@@ -910,48 +874,6 @@
     if (false && s.key === '팔로업' && !readOnly()) { // shortcut: 섹션 메모는 항목별 메모로 대체(코드·데이터 보관)
       const has = !!cellText(d, '팔로업메모', '').trim(), mb = el(`<button type="button" class="fu-memo-btn${has ? ' has' : ''}" aria-haspopup="dialog">메모${has ? ' •' : ''}</button>`);
       mb.onclick = () => openFollowMemo(d); node.querySelector('h3').append(mb);
-    }
-    if (s.key === '릴스업무' && !readOnly()) { const ob = el('<button type="button" class="rb-open" aria-haspopup="dialog">릴스 보드</button>'); ob.onclick = openReelsBoard; node.querySelector('h3').append(ob); }
-    if (s.key === '릴스업무') { // 영상 기획에서 아직 촬영 안 한 항목: 오늘 행이 없으면 가상 행으로 보여주고 처음 누를 때 저장
-      const have = new Set(all.map(r => r.col)), list = node.querySelector('.task-list'), add = list.querySelector(':scope > .add');
-      const tkey = t => String(t).normalize('NFKC').replace(CAT_RE, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(), seenT = new Set(all.map(r => tkey(r.text)));
-      state.reelPlan.filter(p => !p.shot && !HIDE_REEL.has(p.type) && !have.has('plan:' + p.row) && !seenT.has(tkey(p.title)) && seenT.add(tkey(p.title))).forEach(p => add.before(reelRow({ id: '', date: d, section: '릴스업무', col: 'plan:' + p.row, text: p.title, start: '', end: p.ref, status: 'todo' }, true)));
-      // 정리: 영상 기획 연동 항목(단계 버튼) 묶음 → 직접 추가한 릴스 업무 묶음
-      const planRows = [...list.querySelectorAll(':scope > .row.reel')], manual = [...list.querySelectorAll(':scope > [data-id]:not(.reel)')];
-      if (planRows.length) { // 원장님 영상 숙제 → 진행 중 → 완료, 아직 손대지 않은 기획은 '촬영 대기'로 접어 둠(고를 것 줄이기)
-        const hwSet = state.dirHw || {}, isHw = n => !!hwSet[n.dataset.col], fin = n => n.classList.contains('done');
-        const groups = [['원장님 영상 숙제', planRows.filter(n => isHw(n) && !fin(n))], ['진행 중', planRows.filter(n => !isHw(n) && !fin(n) && +n.dataset.steps > 0)]];
-        const waiting = planRows.filter(n => !isHw(n) && !fin(n) && !(+n.dataset.steps > 0)), done = planRows.filter(fin);
-        let at = null; const put = n => { at ? at.after(n) : list.prepend(n); at = n; };
-        groups.forEach(([t, ns]) => { if (!ns.length) return; put(el(`<h4 class="reel-head${t === '원장님 영상 숙제' ? ' hw' : ''}">${t} · ${ns.length}</h4>`)); ns.forEach(put); });
-        if (waiting.length) { const det = el(`<details class="reel-wait"${state.reelWaitOpen ? ' open' : ''}><summary class="reel-head">촬영 대기 · ${waiting.length} <small>영상 기획에서 아직 촬영 전</small></summary></details>`); det.ontoggle = () => { state.reelWaitOpen = det.open; }; waiting.forEach(n => det.append(n)); put(det); }
-        if (done.length) { put(el(`<h4 class="reel-head">완료 · ${done.length}</h4>`)); done.forEach(put); }
-      }
-      // 직접 추가한 'OO 촬영/편집/업로드' 행들은 제목별로 한 줄로 묶고 단계 버튼으로 보여준다(각 단계 = 원래 행)
-      const STEP_RE = /\s*(촬영|편집|업로드)\s*$/, groups = new Map();
-      manual.forEach(n => { const r = state.rows.find(x => x.id === n.dataset.id); if (!r || isProject(r)) return; const base = r.text.replace(CAT_RE, '').replace(STEP_RE, '').trim(), m = r.text.match(STEP_RE); if (!m) return; (groups.get(base) || groups.set(base, []).get(base)).push({ r, n, step: m[1] }); });
-      groups.forEach((items, base) => {
-        const tag = items[0].r.text.match(CAT_RE)?.[1], done = items.every(i => isDone(i.r));
-        const g = el(`<div class="row reel reel-group${done ? ' done' : ''}"><span class="drag-spacer" aria-hidden="true"></span><span class="pst">${statusIcon(done ? 'done' : items.some(i => isDone(i.r)) ? 'doing' : 'todo')}</span>${tag ? `<span class="cat" data-tag="${esc(tag)}" style="${tagStyle(tag)}">${esc(tagLabel(tag))}</span>` : ''}<span class="tx">${esc(base)}</span><small class="reel-print">${REEL_STEPS.filter(st => items.some(i => i.step === st && isDone(i.r))).join('·')}${items.some(i => isDone(i.r)) ? ' 완료' : ''}</small><div class="reel-steps" role="group" aria-label="${esc(base)} 단계"></div></div>`);
-        const nextSt = REEL_STEPS.find(st => { const it = items.find(i => i.step === st); return it && !isDone(it.r); });
-        REEL_STEPS.forEach((st, i) => {
-          const it = items.find(x => x.step === st), on = !!it && isDone(it.r);
-          if (i) g.querySelector('.reel-steps').append(el(`<i class="rs-line${on ? ' on' : ''}" aria-hidden="true"></i>`));
-          const b = el(`<button type="button" class="rs${on ? ' on' : ''}${st === nextSt ? ' next' : ''}" aria-pressed="${on}"${it ? '' : ' disabled title="이 단계 업무가 없습니다"'}>${on ? '<span aria-hidden="true">✓ </span>' : ''}${st}</button>`);
-          if (it) b.onclick = () => setStatus(it.r, isDone(it.r) ? 'todo' : 'done');
-          g.querySelector('.reel-steps').append(b);
-        });
-        const gd = el(`<button type="button" class="del reel-del" title="삭제" aria-label="${esc(base)} 삭제">${icon('x', 14)}</button>`);
-        gd.onclick = async () => { if (!(await ask(`"${base}"`, { title: '릴스 업무를 삭제할까요?', ok: '삭제', danger: true }))) return; deleteRows(items.map(i => i.r)); render(); };
-        g.append(gd);
-        items[0].n.before(g); items.forEach(i => i.n.remove());
-      });
-      const shown = list.querySelectorAll(':scope > .row').length;
-      let count = node.querySelector('.sec-count');
-      if (!count && shown) { count = el('<small class="sec-count"></small>'); node.querySelector('h3').append(count); }
-      if (count) count.textContent = `${list.querySelectorAll(':scope > .row.done').length}/${shown}`; // 화면에 보이는 줄 기준(기획 미저장 항목 포함, 단계 묶음은 1줄)
-      const rest = [...list.querySelectorAll(':scope > [data-id]:not(.reel), :scope > .reel-group')];
-      if (planRows.length && rest.length) { const h = el(`<h4 class="reel-head">직접 추가 · ${rest.length}</h4>`); add.before(h); rest.forEach(n => add.before(n)); }
     }
     return node;
   }
@@ -1033,7 +955,6 @@
     });
     return g;
   }
-  const HIDE_REEL = new Set(['미배치', '릴스촬영']); // 미배치 레퍼런스·원장님 릴스 촬영 리스트로 간 기획은 미스타전 릴스 업무에서 뺌
   const DIR_COLS = [['원개블', '원개블'], ['그외', '추가 업무'], ['릴스촬영', '내부 촬영 리스트']]; // 시트 열 값(원개블/그외/릴스촬영)은 그대로
   const planLink = (row, ref) => /^https?:/.test(ref || '') ? ref : `https://docs.google.com/spreadsheets/d/1onONNURdaBteNOeEP4VGANBYLQHlipe451M4rnKqBLo/edit#gid=1655414943&range=L${row}`;
   // 숙제 배치: 그날 원장님 시트에 행으로 기록(원장님숙제, '종료' 칸에 plan:행번호 연결)
@@ -1045,13 +966,6 @@
   // 미배치 레퍼런스 배치: 숙제(오늘 원장님 영상숙제로) / 릴스촬영(원장님 내부 촬영 리스트에 링크와 함께) / 기각. 누르는 즉시 목록에서 빼서 여러 번 눌러도 한 번만
   const kindLabel = k => k === '영어' ? '글로벌' : '국내';
   // 영상 기획 한 줄(숙제 리스트 · 미배치 레퍼런스): 내부 촬영 리스트와 같은 모양. 제목 바로 고치기(시트 제목도), 🔗 누르면 팝업, 끌어서 숙제 칸에 놓기
-  // 영상 기획에서 아예 지우기(기각과 별개). 휴지통에 14일 보관
-  async function deletePlan(p) {
-    if (!await ask(`"${p.title}"`, { title: '영상 기획에서 삭제할까요?', ok: '삭제', danger: true })) return;
-    const i = state.reelPlan.indexOf(p); if (i < 0) return; state.reelPlan.splice(i, 1); render();
-    try { await api.post({ action: 'reelsDelete', row: p.row }); cacheSet('reelsPlan', state.reelPlan); toast('삭제했습니다 (휴지통에서 되살릴 수 있어요)'); }
-    catch (e) { state.reelPlan.splice(i, 0, p); render(); toast('삭제하지 못했어요: ' + e.message); }
-  }
   function planRow(p, extra = '', o = {}) {
     const it = el(`<div class="row hw-item plan-row"${o.select ? '' : ' draggable="true"'}>${o.select ? '' : `<span class="drag" aria-hidden="true">${icon('drag', 16)}</span>`}</div>`);
     if (o.select) { const t = el('<div class="tx"></div>'); t.textContent = p.title; it.append(t); }
@@ -1060,7 +974,7 @@
     const link = /^https?:/.test(p.ref || '') ? p.ref : planLink(p.row, '');
     it.append(el(`<span class="row-link"><a class="rl-open" href="${esc(link)}" target="_blank" rel="noopener" title="${esc(link)}" aria-label="${esc(p.title)} 링크 열기">${LINK_SVG}</a></span>`));
     it.insertAdjacentHTML('beforeend', `<small class="hw-kind ${p.kind === '영어' ? 'k-global' : 'k-local'}">${kindLabel(p.kind)}</small>${extra}`);
-    if (!o.select) { const del = el(`<button type="button" class="del plan-del" title="삭제 (휴지통 14일)" aria-label="${esc(p.title)} 삭제">${icon('x', 14)}</button>`); del.onclick = () => deletePlan(p); it.append(del); }
+    if (!o.select) { const del = el(`<button type="button" class="del plan-del" title="삭제 (휴지통 14일)" aria-label="${esc(p.title)} 삭제">${icon('x', 14)}</button>`); del.onclick = () => reelDrop(p, false); it.append(del); }
     if (!o.select) { it.ondragstart = e => { if (e.target.closest?.('.tx')) return e.preventDefault(); e.dataTransfer.setData('text/hw', String(p.row)); e.dataTransfer.effectAllowed = 'copy'; it.classList.add('dragging'); }; it.ondragend = () => it.classList.remove('dragging'); }
     return it;
   }
@@ -1074,7 +988,7 @@
       try {
         if (t === '기각') { await api.post({ action: 'reelsReject', row: p.row }); state.reelPlan = state.reelPlan.filter(x => x !== p); }
         else await api.post({ action: 'reelsType', row: p.row, type: t });
-        if (t === '숙제') { p.type = '숙제'; assignHomework(p, colOf(p), true); }
+        p.at = todayKst(); if (t === '숙제') { p.type = '숙제'; assignHomework(p, colOf(p), true); }
         if (t === '릴스촬영') addRow({ date: state.sel, section: '원장님리스트', col: '릴스촬영', text: p.title, status: 'todo', start: 'plan:' + p.row, end: /^https?:/.test(p.ref || '') ? p.ref : '' });
         ok++;
       } catch (e) { p.type = p._prev; toast(`"${p.title}" 배치하지 못했어요: ${e.message}`); }
@@ -1092,13 +1006,13 @@
     reelSynced.add(r.id); while (r._syncing) await r._syncing; // 같은 행을 두 번 연결하지 않게(완료 직후 다시 그리기와 겹칠 때)
     plan = (String(r[key] || '').match(/^plan:(\d+)/) || [])[1]; let release; r._syncing = new Promise(f => release = f);
     try {
-      if (!plan) { if (!on) return; const j = await api.post({ action: 'reelsAdd', title: r.text, kind: r.col === '영어' ? '영어' : '국내', type: '내부촬영' }); if (!j.row) return; plan = String(j.row); updateRow(r, { [key]: 'plan:' + plan }); }
+      if (!plan) { if (!on) return; const j = await api.post({ action: 'reelsAdd', title: r.text, kind: r.col === '영어' ? '영어' : '국내', type: '내부촬영' }); if (!j.row) return; plan = String(j.row); state.reelPlan.push({ row: j.row, title: r.text, kind: r.col === '영어' ? '영어' : '국내', type: '내부촬영', shot: false, edit: false, at: todayKst(), ref: '' }); updateRow(r, { [key]: 'plan:' + plan }); }
       await homeworkShot({ row: plan, title: r.text, ref: /^https?:/.test(link || '') ? link : '' }, on);
     } catch (e) { toast('미스타전 릴스 업무 연동 실패: ' + e.message); }
     finally { r._syncing = null; release(); }
   }
   async function homeworkShot(p, on) {
-    if ('shot' in p) p.shot = on; else { const x = state.reelPlan.find(y => String(y.row) === String(p.row)); if (x) x.shot = on; }
+    const x = 'shot' in p ? p : state.reelPlan.find(y => String(y.row) === String(p.row)); if (x) { x.shot = on; x.at = todayKst(); paintBoard(); }
     try {
       await api.post({ action: 'reelsStep', row: p.row, step: '촬영', on });
       const owner = C.REELS_OWNER, d = todayKst(); if (!owner) return;
@@ -1139,7 +1053,7 @@
       <p class="hw-how">콘텐츠 스튜디오 → 영상 기획에서 <b>방식</b>을 「숙제」로 고른 영상(아직 촬영·업로드 전)도 여기에 모여요.</p></div>`);
     back.querySelector('.hw-new').onsubmit = async e => { e.preventDefault(); const f = e.target, btn = f.querySelector('button'); btn.disabled = true;
       try { const j = await api.post({ action: 'reelsAdd', title: f.title.value.trim(), kind: f.kind.value, type: '숙제' }); if (!j.row) throw new Error('기획 행을 찾지 못했습니다');
-        state.reelPlan.push({ row: j.row, title: f.title.value.trim(), kind: f.kind.value, type: '숙제', shot: false, ref: '' }); cacheSet('reelsPlan', state.reelPlan); toast('영상 기획에 숙제로 추가했어요. 위로 끌어 올리거나 「배치」를 누르세요'); renderReport(); }
+        state.reelPlan.push({ row: j.row, title: f.title.value.trim(), kind: f.kind.value, type: '숙제', shot: false, at: todayKst(), ref: '' }); cacheSet('reelsPlan', state.reelPlan); toast('영상 기획에 숙제로 추가했어요. 위로 끌어 올리거나 「배치」를 누르세요'); renderReport(); }
       catch (err) { toast('추가하지 못했어요: ' + err.message); btn.disabled = false; } };
     pool.forEach(p => {
       const it = planRow(p, `<button type="button" class="hw-assign">배치</button>`);
@@ -1180,7 +1094,7 @@
 
   const readOnly = () => !!state.dir.me && ((!isDirector() && state.person !== state.dir.me) || !canEdit(isDirector() ? 'director' : 'daily')); // 남의 보고서 또는 보기 전용 권한
   function renderReport() {
-    const d = state.sel, box = $('report'); box.innerHTML = '';
+    const d = state.sel, box = $('report'); box.innerHTML = ''; paintBoard();
     box.classList.toggle('readonly', readOnly()); $('timeline').classList.toggle('readonly', readOnly());
     if (!state.rows.some(r => r.date === d)) {
       box.append(el(`<div class="empty-note">${fmtDate(d)} 보고서가 비어 있습니다.<br><button id="emptyCarry" class="primary">직전 근무일 항목 가져오기</button> <button id="emptyNew">빈 보고서 시작</button></div>`));
@@ -1257,30 +1171,42 @@
     });
   }
   // 여행 예약처럼: 시작일 → 종료일 순서로 누르면 범위가 정해진다
-  function openRangePicker(anchor) {
+  // 날짜 팝업 틀(완료일 범위 · 보고서 날짜 공통): 버튼 아래, 자리가 모자라면 위로. 바깥 클릭·Esc 로 닫힘
+  function calPop(anchor, label) {
     document.querySelector('.range-pop')?.remove();
-    let { from, to } = doneRange(), pick = null, month = (to || todayKst()).slice(0, 7);
-    const pop = el('<div class="range-pop" role="dialog" aria-label="완료일 범위 선택"></div>'); document.body.append(pop);
+    const pop = el(`<div class="range-pop" role="dialog" aria-label="${label}"></div>`); document.body.append(pop);
     const a = anchor.getBoundingClientRect(); pop.style.top = a.bottom + 6 + 'px'; pop.style.left = Math.max(8, Math.min(innerWidth - 340, a.left)) + 'px';
-    // 아래 공간이 모자라면 버튼 위로 연다(내용이 그려진 뒤 높이를 재서)
     const fit = () => { const h = pop.offsetHeight, below = innerHeight - a.bottom - 14, above = a.top - 14; pop.style.top = (h > below && above > below ? Math.max(8, a.top - 6 - h) : Math.min(a.bottom + 6, innerHeight - h - 8)) + 'px'; };
     requestAnimationFrame(fit); new MutationObserver(fit).observe(pop, { childList: true });
     const close = () => { pop.remove(); removeEventListener('pointerdown', outside, true); };
-    const outside = e => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
-    addEventListener('pointerdown', outside, true);
+    const outside = e => { if (!pop.contains(e.target) && !anchor.contains(e.target)) close(); };
+    addEventListener('pointerdown', outside, true); pop.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); anchor.focus(); } });
+    return { pop, close };
+  }
+  const calHead = month => `<div class="rp-head"><button type="button" data-m="-1" aria-label="이전 달">‹</button><b>${+month.slice(0, 4)}년 ${+month.slice(5, 7)}월</b><button type="button" data-m="1" aria-label="다음 달">›</button></div>
+        <div class="rp-dow">${WD.map(w => `<span>${w}</span>`).join('')}</div>`;
+  const calDays = month => { const start = sunStart(month + '-01'), out = []; for (let i = 0; i < 42; i++) { const d = shiftDate(start, i); if (i >= 35 && !d.startsWith(month)) break; out.push(d); } return out; };
+  const calMove = (month, n) => { const d = new Date(month + '-01T00:00:00'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
+  function openDayPicker(anchor) { // 보고서 날짜 고르기(오늘까지)
+    const today = todayKst(), sel = state.sel || today, { pop, close } = calPop(anchor, '보고서 날짜 선택'); let month = sel.slice(0, 7);
+    const paint = () => { pop.innerHTML = `${calHead(month)}<div class="rp-grid">${calDays(month).map(d => `<button type="button" data-d="${d}" class="${d.startsWith(month) ? '' : 'out'}${d === sel ? ' edge' : ''}${d === today ? ' today' : ''}"${d > today ? ' disabled' : ''}>${+d.slice(8)}</button>`).join('')}</div><div class="rp-presets"><button type="button" data-d="${today}">오늘로</button></div>`; if (month >= today.slice(0, 7)) pop.querySelector('[data-m="1"]').disabled = true; };
+    pop.onclick = e => { const m = e.target.closest('[data-m]'), b = e.target.closest('[data-d]'); if (m) { month = calMove(month, +m.dataset.m); paint(); pop.querySelector(`[data-m="${m.dataset.m}"]:not(:disabled)`)?.focus(); } else if (b) { close(); showDate(b.dataset.d); } };
+    paint(); (pop.querySelector('.edge') || pop.querySelector('button')).focus({ preventScroll: true });
+  }
+  function openRangePicker(anchor) {
+    let { from, to } = doneRange(), pick = null, month = (to || todayKst()).slice(0, 7);
+    const { pop, close } = calPop(anchor, '완료일 범위 선택');
     const paint = () => {
-      const first = month + '-01', start = sunStart(first), y = +month.slice(0, 4), mo = +month.slice(5, 7);
-      let cells = ''; for (let i = 0; i < 42; i++) { const d = shiftDate(start, i); if (i >= 35 && !d.startsWith(month)) break;
+      let cells = ''; for (const d of calDays(month)) {
         const lo = pick || from, hi = pick ? pick : to, inR = d >= lo && d <= hi;
         cells += `<button type="button" data-d="${d}" class="${d.startsWith(month) ? '' : 'out'}${inR ? ' in' : ''}${d === lo ? ' edge' : ''}${d === hi ? ' edge' : ''}${d === todayKst() ? ' today' : ''}">${+d.slice(8)}</button>`; }
-      pop.innerHTML = `<div class="rp-head"><button type="button" data-m="-1" aria-label="이전 달">‹</button><b>${y}년 ${mo}월</b><button type="button" data-m="1" aria-label="다음 달">›</button></div>
-        <div class="rp-dow">${['일', '월', '화', '수', '목', '금', '토'].map(w => `<span>${w}</span>`).join('')}</div><div class="rp-grid">${cells}</div>
+      pop.innerHTML = `${calHead(month)}<div class="rp-grid">${cells}</div>
         <p class="rp-hint">${pick ? '끝 날짜를 고르세요' : '시작 날짜를 고르세요'}</p>
         <div class="rp-presets"><button type="button" data-p="w">이번 주</button><button type="button" data-p="m">이번 달</button><button type="button" data-p="l">지난달</button><button type="button" data-p="30">최근 30일</button></div>`;
     };
     const apply = (f, t) => { setPref('doneRange', { from: f, to: t }); close(); loadDone(); };
     pop.onclick = e => {
-      const m = e.target.closest('[data-m]'); if (m) { const d = new Date(month + '-01T00:00:00'); d.setMonth(d.getMonth() + +m.dataset.m); month = iso(d).slice(0, 7); return paint(); }
+      const m = e.target.closest('[data-m]'); if (m) { month = calMove(month, +m.dataset.m); return paint(); }
       const p = e.target.closest('[data-p]'); if (p) { const t = todayKst(), k = p.dataset.p;
         if (k === 'w') return apply(weekStart(t), t); if (k === 'm') return apply(t.slice(0, 8) + '01', t); if (k === '30') return apply(shiftDate(t, -29), t);
         const lm = new Date(t.slice(0, 8) + '01T00:00:00'); lm.setDate(0); return apply(iso(lm).slice(0, 8) + '01', iso(lm)); }
@@ -1574,42 +1500,40 @@
 
 
   /* ---------- shell ---------- */
-  function renderDatestrip() {
-    const s = $('datestrip'); s.innerHTML = '';
-    state.dates.forEach(d => {
-      const dt = new Date(d + 'T00:00:00'); const has = state.rows.some(r => r.date === d);
-      const isToday = d === todayKst();
-      const b = el(`<button class="${d === state.sel ? 'active' : ''}${has ? '' : ' empty'}${isToday ? ' today' : ''}"${isToday ? ' aria-current="date"' : ''}><small>${isToday ? '오늘' : WD[dt.getDay()]}</small><b>${dt.getDate()}</b></button>`);
-      b.title = d; b.onclick = () => { state.sel = d; state.sharedAnchor = d; render(); loadShared(); };
-      s.append(b);
-    });
-    // 지난 날짜 보고서 열기: 고른 날까지 근무일 5일을 보여 준다(서버에서 그 기간을 새로 불러옴)
-    const past = state.dayAnchor && state.dayAnchor < todayKst();
-    if (past) { const t = el('<button type="button" class="ds-today" title="오늘이 있는 주로 돌아가기"><small>돌아가기</small><b>오늘로</b></button>'); t.onclick = () => goDay(''); s.append(t); }
-    const pick = el(`<label class="ds-pick" title="다른 날짜 보고서 열기"><small>날짜</small><b>📅</b><input type="date" max="${todayKst()}" value="${state.sel || ''}" aria-label="열어 볼 날짜"></label>`);
-    pick.querySelector('input').onchange = e => { if (e.target.value) goDay(e.target.value); };
-    pick.onclick = e => { const i = pick.querySelector('input'); if (e.target !== i) { e.preventDefault(); try { i.showPicker(); } catch { i.focus(); i.click(); } } };
-    s.append(pick);
-    requestAnimationFrame(() => {
-      if (s.scrollWidth <= s.clientWidth) return;
-      const active = s.querySelector('.active');
-      if (active) s.scrollLeft += active.getBoundingClientRect().left + active.offsetWidth / 2 - s.getBoundingClientRect().left - s.clientWidth / 2;
-    }); // 좁은 화면에서도 선택한 날짜를 가운데 보여준다
+  const CHEV = { l: '<path d="M12 4l-6 6 6 6"/>', r: '<path d="M8 4l6 6-6 6"/>', d: '<path d="M5 8l5 5 5-5"/>' }, chev = k => `<svg class="ds-ic" viewBox="0 0 20 20" aria-hidden="true">${CHEV[k]}</svg>`;
+  function renderDatestrip() { // ‹ 오늘 12.24 (목) › 달력. 앞뒤는 근무일 단위, 오늘 뒤로는 못 감
+    const s = $('datestrip'), today = todayKst(), d = state.sel || today, isToday = d === today, label = `${d.slice(5).replace('-', '.')} (${WD[new Date(d + 'T00:00:00').getDay()]})`;
+    s.innerHTML = `<span class="ds-nav"><button type="button" class="ds-prev" aria-label="이전 근무일" title="이전 근무일">${chev('l')}</button><button type="button" class="ds-day${isToday ? ' today' : ''}" aria-haspopup="dialog" aria-label="${isToday ? '오늘 ' : ''}${label}, 날짜 고르기">${isToday ? '<b>오늘</b> ' : ''}<span>${label}</span>${chev('d')}</button><button type="button" class="ds-next" aria-label="다음 근무일" title="다음 근무일"${isToday ? ' disabled' : ''}>${chev('r')}</button></span>${isToday ? '' : '<button type="button" class="ds-today">오늘로</button>'}<button type="button" class="ds-cal" aria-haspopup="dialog"><svg class="ds-ic" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v4M13 2v4"/></svg>달력</button>`;
+    s.onclick = e => { const b = e.target.closest('button'); if (!b) return;
+      if (b.matches('.ds-day,.ds-cal')) return openDayPicker(b);
+      if (b.matches('.ds-today')) return showDate(today);
+      const n = b.matches('.ds-prev') ? -1 : 1; let to = d; do to = shiftDate(to, n); while (to < today && !isWorkday(to));
+      showDate(to > today ? today : to); s.querySelector(b.matches('.ds-prev') ? '.ds-prev' : '.ds-next')?.focus({ preventScroll: true }); };
+  }
+  function showDate(d) { // 이미 불러온 날이면 바로, 아니면 그날 기준으로 새로
+    if (state.rows.length && state.dates.includes(d)) { state.sel = d; state.sharedAnchor = d; render(); loadShared(); } else goDay(d);
   }
   function goDay(d) {
     const today = todayKst(); if (d > today) d = today;
-    state.dayAnchor = d && d < today ? d : ''; state.sel = d || today; state.sharedAnchor = state.sel; state.rows = []; load();
+    state.dayAnchor = d && d < today ? d : ''; state.sel = d || today; state.sharedAnchor = state.sel; state.rows = []; renderDatestrip(); load();
   }
   const personInfo = () => C.PEOPLE.find(p => p.name === state.person);
+  function openPerson(name) {
+    if (name === state.person) return setView('daily');
+    state.person = name; localStorage.person = name; state.rows = []; state.sel = null; state.expanded.clear(); setView('daily'); load();
+  }
   function renderPeople() {
     const make = () => C.PEOPLE.filter(p => !p.director).map(p => {
       const b = el(`<button class="${p.name === state.person ? 'active' : ''}">${esc(p.label || p.name)}${p.sheet ? '' : '<small>연결 대기</small>'}</button>`);
-      b.onclick = () => { if (p.name === state.person) return setView('daily'); state.person = p.name; localStorage.person = p.name; state.rows = []; state.sel = null; state.expanded.clear(); setView('daily'); load(); };
+      b.onclick = () => openPerson(p.name);
       return b;
     });
     $('subnav').replaceChildren(...make());
-    if (isDirector()) { const l = el('<button>숙제 목록</button>'), w = el('<button class="active">원장님 워크시트</button>'); l.onclick = () => setView('director'); $('peopleM').replaceChildren(l, w); }
-    else $('peopleM').replaceChildren(...make());
+    // 모바일: 화면 이름 하나만 보이고 누르면 고르는 목록(기기 기본 선택창)
+    const opts = isDirector() ? [['', '원장님 워크시트'], ['list', '숙제 목록']] : C.PEOPLE.filter(p => !p.director).map(p => [p.name, p.label || p.name]), cur = isDirector() ? '' : state.person;
+    $('peopleM').innerHTML = `<span aria-hidden="true">${esc(opts.find(o => o[0] === cur)?.[1] || disp(cur))}${chev('d')}</span><select aria-label="${isDirector() ? '화면' : '사람'} 바꾸기">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    $('peopleM').querySelector('select').onchange = e => { const v = e.target.value; e.target.blur(); if (v === 'list') return setView('director'); if (v) openPerson(v); };
+    paintBoard();
   }
   // 원장님 워크시트는 '원장님 숙제' 메뉴 아래에서 연다. 일간보고서를 누르면 직전 마케터로 돌아간다.
   function openDirSheet() {
@@ -1644,6 +1568,20 @@
     state.leaveMode = null; state.leaveOpen = false; state.ntEditId = null; state.selected.clear(); if (state.cardEdit) $('cardEdit').click();
     if (state.sel) render(); if (state.view && state.view !== 'daily') setView(state.view);
   });
+  // 위쪽 버튼 자리: PC 일간보고서는 ☰ 오른쪽, 다른 화면은 오른쪽 위에 띄움. 모바일 일간보고서는 🔔 와 ⋯ 만 남기고 나머지(저장 상태·인쇄·모드·내 계정)는 ⋯ 안으로
+  const narrow = matchMedia('(max-width:900px)');
+  function placeTop() {
+    const daily = state.view === 'daily', act = document.querySelector('.topbar .actions'), menu = $('toolMenu'), mode = $('modeBtn'), me = $('meBtn'), bell = $('bellBtn'), print_ = $('btnPrint');
+    if (daily && narrow.matches) { menu.append(print_, mode, me); act.prepend(bell); }
+    else { act.prepend(print_); (daily ? act : document.body).append(mode, me, bell); }
+    [mode, me, bell].forEach(b => b.classList.toggle('floating', !daily)); me.classList.toggle('on', state.view === 'me');
+    placeSave();
+  }
+  function placeSave() { // 모바일: 평소엔 ⋯ 안, 저장에 실패하면 화면에 바로 한 줄로
+    const b = $('saveState'), bar = document.querySelector('.topbar');
+    if (!narrow.matches) bar.querySelector('.actions').prepend(b); else if (saveState.failed.size) bar.append(b); else $('toolMenu').prepend(b);
+  }
+  narrow.addEventListener('change', placeTop);
   function setView(v) {
     const previousView = state.view;
     if (v === 'leaves') v = 'hospital'; // 연월차는 연월차 캘린더 안으로 합침
@@ -1676,7 +1614,7 @@
     document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('active', v === 'team' && b.dataset.team === state.teamPage));
     if (v === 'director') { renderDirector(); loadDirector(); }
     window.document.querySelector('.topbar').classList.toggle('hidden', v !== 'daily');
-    { const bell = $('bellBtn'), act = document.querySelector('.topbar .actions'); const meB = $('meBtn'), top = [$('modeBtn'), meB, bell]; (v === 'daily' ? act : document.body).append(...top); top.forEach(b => b.classList.toggle('floating', v !== 'daily')); meB.classList.toggle('on', v === 'me'); } // 일간보고서는 ☰ 오른쪽, 다른 화면은 오른쪽 위
+    placeTop();
     if (v === 'calendar') hub('ContentHub').then(h => h?.open());
     if (v === 'revenue') hub('RevenueHub').then(h => h?.open());
     if (v === 'trial') window.TrialHub.open();
@@ -1737,7 +1675,7 @@
   const toolClose = () => { tm.hidden = true; tt.setAttribute('aria-expanded', 'false'); };
   tt.onclick = e => { e.stopPropagation(); tm.hidden = !tm.hidden; tt.setAttribute('aria-expanded', String(!tm.hidden)); if (!tm.hidden) tm.querySelector('button')?.focus(); };
   tm.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !['btnDoneSort', 'btnCollapse'].includes(b.id)) toolClose(); });
-  addEventListener('pointerdown', e => { if (!tm.hidden && !tm.contains(e.target) && e.target !== tt) toolClose(); });
+  addEventListener('pointerdown', e => { if (!tm.hidden && !tm.contains(e.target) && !tt.contains(e.target)) toolClose(); });
   tm.addEventListener('keydown', e => { if (e.key === 'Escape') { toolClose(); tt.focus(); } });
   $('cardEdit').onclick = () => { state.cardEdit = !state.cardEdit; $('cardEdit').textContent = state.cardEdit ? '편집 완료' : '카드 배치 편집'; $('cardEdit').setAttribute('aria-pressed', state.cardEdit); renderReport(); if (state.cardEdit) $('report').scrollIntoView({ block: 'start' }); };
   // 본문 폭: 모니터마다 다르니 이 기기에만 저장 (기본 800px)
@@ -1758,7 +1696,6 @@
     if (state.view !== 'daily') setView('daily');
     document.documentElement.classList.add('printing');
     state.printAll = true; renderReport();
-    { const r = document.getElementById('sec-릴스업무'), pb = $('sec-pub'); if (r && pb) { const w = el('<div class="print-pair"></div>'); r.before(w); w.append(r, pb); } } // 인쇄: 릴스·이번 주 발행을 좌우 2열로
     // 마케팅 공통 업무도 같은 A4에: 진행 중 + 이날 완료한 것만 보고서 끝에 붙였다가 인쇄 후 제거
     const list = state.shared.filter(r => r.section === '공통업무' && (!isDone(r) || String(r.completed || r.date).slice(0, 10) === state.sel));
     if (list.length && !isDirector()) $('report').append(el(`<section class="sec print-shared"><h3>마케팅 공통 업무 <small class="sec-count">${list.filter(isDone).length}/${list.length}</small></h3><div class="task-list">${list.map(r => `<div class="row${isDone(r) ? ' done' : ''}"><span class="pst">${statusIcon(statusCode(r.status))}</span><div class="tx">${esc(r.text)}</div></div>`).join('')}</div></section>`));
@@ -2454,7 +2391,7 @@
     const rp = cacheGet('reelsPlan'); if (rp && !state.reelPlan.length) { state.reelPlan = rp; renderReport(); }
     api.get({ action: 'reelsPlan' }).then(j => { state.reelPlan = j.items || []; cacheSet('reelsPlan', state.reelPlan); if (asked === state.person) whenIdle('report', renderReport); }).catch(() => {});
     if (state.person === C.REELS_OWNER && !isDirector()) api.get({ who: DIRECTOR_WHO, from: today, to: today }).then(j => { // 원장님 영상 숙제 ↔ 릴스 업무
-      state.dirHw = Object.fromEntries((j.rows || []).filter(r => r.section === '원장님숙제' && String(r.end).startsWith('plan:')).map(r => [r.end, r])); if (asked === state.person) whenIdle('report', renderReport); }).catch(() => {});
+      state.dirHw = hwByPlan(j.rows); if (asked === state.person) whenIdle('report', renderReport); }).catch(() => {});
     loadContentLinks();
     loadCalendar();
     // 체험단·리얼모델 예약 → 오늘 변동업무(진행 중). 밤 00:05 자동 생성이 못 돌았을 때를 위해 하루 한 번 확인
