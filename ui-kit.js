@@ -113,5 +113,8 @@
     })();
     return box;
   }
+  // 스크롤하면 위쪽 버튼 뒤에 불투명한 띠를 깐다(ui-kit.css --dock): 버튼이 내용 위에 겹쳐 떠 있지 않게
+  const onScroll = () => document.documentElement.classList.toggle('scrolled', scrollY > 4);
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
   window.UiKit = { focusScope, enhance, editableCells, keepEditing, shrinkImage, toB64, igView };
 })();
