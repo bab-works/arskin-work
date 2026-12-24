@@ -31,7 +31,7 @@
     const all = d.items, sh = shortList(), out = sh.filter(x => stateOf(x) === 'out').length, q = S.q.trim().toLowerCase();
     const t = TABS.find(x => x[0] === S.tab) || TABS[0], catOf = x => x.team + '|' + x.cat, inTab = all.filter(x => t[2](x)), rows = inTab.filter(x => (!S.cat || catOf(x) === S.cat) && (!q || (x.name + ' ' + x.cat).toLowerCase().includes(q)));
     const rg = monthRange(d); if (!S.day || (rg && (S.day < rg[0] || S.day > rg[1]))) S.day = rg ? (todayK() < rg[0] ? rg[0] : todayK() > rg[1] ? rg[1] : todayK()) : todayK();
-    const ed = ModeKit.ed(d.canEdit), setN = all.filter(x => typeof minOf(x) === 'number').length;
+    const ed = d.canEdit, setN = all.filter(x => typeof minOf(x) === 'number').length;
     [...S.sel].forEach(k => { if (!all.some(x => x.key === k)) S.sel.delete(k); });
     const cats = []; rows.forEach(x => { const g = x.team + ' · ' + x.cat; if (cats[cats.length - 1]?.g !== g) cats.push({ g, xs: [] }); cats[cats.length - 1].xs.push(x); });
     const cl = [...new Set(all.map(catOf))].map(k => [k, inTab.filter(x => catOf(x) === k).length]).filter(([k, n]) => n || k === S.cat);
@@ -44,8 +44,8 @@
         <div class="sk-chips" role="group" aria-label="분류 필터"><button type="button" class="sk-chip" data-cat="" aria-pressed="${!S.cat}">전체 <b>${inTab.length}</b></button>${cl.map(([k, n]) => `<button type="button" class="sk-chip" data-cat="${esc(k)}" aria-pressed="${S.cat === k}"><i class="sk-dot ${k.startsWith('피부') ? 'sk' : 'ns'}" aria-hidden="true"></i>${esc(k.split('|')[1])} <b>${n}</b></button>`).join('')}</div>
         <div class="tr-tools"><div class="tr-tabs" role="tablist" aria-label="품목 보기">${TABS.map(([k, l, fn]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${l} <small>${all.filter(fn).length}</small></button>`).join('')}</div>
           <input type="search" class="tr-q" placeholder="품목 검색" value="${esc(S.q)}" aria-label="품목 검색">
-          <label class="sk-day">${ModeKit.ed(d.canLog) ? '기록 날짜' : '날짜'} <input type="date" class="sk-day-in" value="${S.day}"${rg ? ` min="${rg[0]}" max="${rg[1]}"` : ''}></label></div>
-        <p class="sk-lognote muted">${ModeKit.ed(d.canLog) ? '입력 후 다른 칸을 누르면 자동 저장됩니다.' : '간호·피부팀이 입력한 날짜별 입고·출고를 볼 수 있어요 (보기 전용)'}</p>
+          <label class="sk-day">${d.canLog ? '기록 날짜' : '날짜'} <input type="date" class="sk-day-in" value="${S.day}"${rg ? ` min="${rg[0]}" max="${rg[1]}"` : ''}></label></div>
+        <p class="sk-lognote muted">${d.canLog ? '입력 후 다른 칸을 누르면 자동 저장됩니다.' : '간호·피부팀이 입력한 날짜별 입고·출고를 볼 수 있어요 (보기 전용)'}</p>
         <div class="sk-body">${ed ? `<details class="sk-bulk-settings"${S.bulkOpen ? ' open' : ''}><summary>${S.sel.size ? S.sel.size + '개 선택 · 부족 기준 수정' : '여러 품목의 부족 기준 수정'}</summary><div class="sk-bulk"><label class="sk-chk"><input type="checkbox" class="sk-all" ${rows.length && rows.every(x => S.sel.has(x.key)) ? 'checked' : ''} aria-label="보이는 품목 모두 선택"> 보이는 품목 모두</label><span class="muted">${S.sel.size ? `<b>${S.sel.size}개</b> 선택` : '체크해서 여러 품목 기준을 한 번에 바꿔요'}</span>
           <span class="sk-bulk-in"><input type="number" min="0" inputmode="numeric" class="sk-bulk-n" placeholder="기준 수량" aria-label="선택한 품목 기준 수량"><button type="button" class="primary sk-apply"${S.sel.size ? '' : ' disabled'}>선택 품목에 적용</button><button type="button" class="sk-clear"${S.sel.size ? '' : ' disabled'}>기준 지우기</button></span></div></details>` : ''}
         <div class="sk-table${ed ? ' ed' : ''} lg" role="table" aria-label="재고 목록"><div class="sk-row sk-th" role="row">${ed ? '<span role="columnheader"></span>' : ''}<span role="columnheader">품목</span><span role="columnheader">${md(S.day)} 입고</span><span role="columnheader">${md(S.day)} 출고</span><span role="columnheader" class="sk-th-n">현재고</span><span role="columnheader" class="sk-th-m">부족 기준</span><span role="columnheader">상태</span></div>
@@ -55,10 +55,10 @@
     wire(rows); restoreEditing();
   }
   function row(x) {
-    const st = stateOf(x), mn = minOf(x), ed = ModeKit.ed(S.d.canEdit);
+    const st = stateOf(x), mn = minOf(x), ed = S.d.canEdit;
     const tag = st === 'out' ? '<em class="tc-st off">품절</em>' : st === 'low' ? '<em class="tc-st wait">부족</em>' : st === 'ok' ? '<em class="tc-st ok">충분</em>' : '';
     return `<div class="sk-row${st === 'out' || st === 'low' ? ' sk-' + st : ''}" role="row" data-k="${esc(x.key)}">${ed ? `<label role="cell" class="sk-select"><input type="checkbox" class="sk-sel" ${S.sel.has(x.key) ? 'checked' : ''} aria-label="${esc(x.name)} 선택"></label>` : ''}
-      <span role="cell" class="sk-name"><b>${esc(x.name)}</b><small>이달 입고 ${x.inQ || 0} · 출고 ${x.outQ || 0}</small></span>${ModeKit.ed(S.d.canLog) ? (lg => `<span role="cell" class="sk-in" data-label="입고"><input type="number" min="0" inputmode="numeric" class="sk-log" data-j="0" value="${esc(lg[0])}" placeholder="-" aria-label="${esc(x.name)} ${md(S.day)} 입고"></span><span role="cell" class="sk-out" data-label="출고"><input type="number" min="0" inputmode="numeric" class="sk-log" data-j="1" value="${esc(lg[1])}" placeholder="-" aria-label="${esc(x.name)} ${md(S.day)} 출고"></span>`)((x.log || {})[S.day] || ['', '']) : (lg => `<span role="cell" class="sk-n" data-label="입고">${esc(lg[0]) || '-'}</span><span role="cell" class="sk-n" data-label="출고">${esc(lg[1]) || '-'}</span>`)((x.log || {})[S.day] || ['', ''])}<span role="cell" class="sk-n sk-stock" data-label="현재고">${x.stock ?? '-'}</span>
+      <span role="cell" class="sk-name"><b>${esc(x.name)}</b><small>이달 입고 ${x.inQ || 0} · 출고 ${x.outQ || 0}</small></span>${S.d.canLog ? (lg => `<span role="cell" class="sk-in" data-label="입고"><input type="number" min="0" inputmode="numeric" class="sk-log" data-j="0" value="${esc(lg[0])}" placeholder="-" aria-label="${esc(x.name)} ${md(S.day)} 입고"></span><span role="cell" class="sk-out" data-label="출고"><input type="number" min="0" inputmode="numeric" class="sk-log" data-j="1" value="${esc(lg[1])}" placeholder="-" aria-label="${esc(x.name)} ${md(S.day)} 출고"></span>`)((x.log || {})[S.day] || ['', '']) : (lg => `<span role="cell" class="sk-n" data-label="입고">${esc(lg[0]) || '-'}</span><span role="cell" class="sk-n" data-label="출고">${esc(lg[1]) || '-'}</span>`)((x.log || {})[S.day] || ['', ''])}<span role="cell" class="sk-n sk-stock" data-label="현재고">${x.stock ?? '-'}</span>
       <span role="cell" class="sk-minc" data-label="부족 기준">${ed ? `<input type="number" min="0" inputmode="numeric" class="sk-min" value="${typeof mn === 'number' ? mn : ''}" placeholder="없음" aria-label="${esc(x.name)} 부족 기준">` : `<span class="sk-n">${typeof mn === 'number' ? mn : '<span class="muted">없음</span>'}</span>`}</span><span role="cell" class="sk-status">${tag}</span></div>`;
   }
   function wire(rows) {
@@ -73,7 +73,7 @@
       const k = i.closest('[data-k]').dataset.k, x = S.d.items.find(y => y.key === k), v = i.value.trim(), j = +i.dataset.j; if (v !== '' && !(+v >= 0)) return toast('0 이상의 숫자로 넣어 주세요');
       const was = (x.log || {})[S.day] || ['', '']; i.disabled = true;
       save({ op: 'log', key: k, date: S.day, [j ? 'outQ' : 'inQ']: v === '' ? '' : +v, was: [String(was[0]).replace(/,/g, ''), String(was[1]).replace(/,/g, '')] }, `${x.name} ${md(S.day)} ${j ? '출고' : '입고'} 저장했어요`); }; });
-    if (!ModeKit.ed(S.d.canEdit)) return;
+    if (!S.d.canEdit) return;
     host.querySelectorAll('.sk-min').forEach(i => { i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { const k = i.closest('[data-k]').dataset.k, v = i.value.trim(); if (v !== '' && !(+v >= 0)) return toast('0 이상의 숫자로 넣어 주세요'); save({ op: 'min', mins: { [k]: v === '' ? null : +v } }, v === '' ? '기준을 지웠어요' : '기준을 저장했어요'); }; });
     host.querySelectorAll('.sk-sel').forEach(c => c.onchange = () => { const k = c.closest('[data-k]').dataset.k; c.checked ? S.sel.add(k) : S.sel.delete(k); paint(); });
     host.querySelector('.sk-all').onchange = e => { rows.forEach(x => e.target.checked ? S.sel.add(x.key) : S.sel.delete(x.key)); paint(); };

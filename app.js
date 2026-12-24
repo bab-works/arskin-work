@@ -162,7 +162,7 @@
   addEventListener('keydown', e => { // 입력칸 안에서는 브라우저 기본(글자 되돌리기)
     if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
     const a = document.activeElement; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
-    if (document.querySelector('dialog[open]') || !$('memoFloat').hidden && $('memoFloat').contains(a) || ModeKit.view) return;
+    if (document.querySelector('dialog[open]') || !$('memoFloat').hidden && $('memoFloat').contains(a)) return;
     e.preventDefault(); undo();
   });
   // 체험단)·리얼모델) 업무에 1600 같은 시각이 있으면 바로 타임라인 1시간 블록 (서버 하루 1번 동기화를 기다리지 않음, 같은 원본id로 중복 방지)
@@ -1181,7 +1181,7 @@
       $('emptyNew').onclick = () => { addRow({ date: d, section: '메모', text: ' ' }); render(); };
       return;
     }
-    if (readOnly() && !ModeKit.view) box.append(el(`<div class="ro-banner">${esc(disp(state.person))}님 보고서 · 보기 전용 (각자 자기 보고서만 고칠 수 있어요)</div>`));
+    if (readOnly()) box.append(el(`<div class="ro-banner">${esc(disp(state.person))}님 보고서 · 보기 전용 (각자 자기 보고서만 고칠 수 있어요)</div>`));
     box.append(el(`<div class="titlebar" style="--tb-bg:${C.PEOPLE.find(p => p.name === state.person)?.color || '#191f28'}"><span>${isDirector() ? '원장님 워크시트' : '업무보고 및 회의록'}</span><span class="meta">${fmtDate(d)} · ${esc(disp(state.person))}</span></div>`));
     applyMainW();
     if (isDirector()) return renderDirectorReport(d, box);
@@ -1438,7 +1438,6 @@
   const nearSlot = () => { const k = new Date(Date.now() + 9 * 36e5), m = Math.min(23 * 60, Math.round((k.getUTCHours() * 60 + k.getUTCMinutes()) / 30) * 30); return { start: toTime(m), end: toTime(m + 60) }; };
   let editing = null;
   function openEditor(r, anchor, isNew) {
-    if (ModeKit.view) return isNew ? undefined : bigPeek([r.date, r.start && r.start + (r.end ? '~' + r.end : '')].filter(Boolean).join(' '), r.text);
     editing = { r, isNew };
     const p = $('blockEditor'); p.classList.remove('hidden');
     $('beTitle').value = r.text; $('beStart').value = r.start; $('beEnd').value = r.end;
@@ -1631,7 +1630,8 @@
     if (state.view === v && ['home', 'team', 'me', 'settings'].includes(v)) setView(v);
   }
   window.appRefresh = pullRefresh;
-  addEventListener('modechange', () => { // 관리자 ↔ 보기 모드(mode-kit.js): 열린 편집창을 닫고 지금 화면을 다시 그림
+  addEventListener('modechange', () => { // 관리자 ↔ 일반 유저 모드(mode-kit.js): 권한을 바꿔 끼우고 지금 화면을 다시 그림
+    applyIdentity(applyIdentity.raw); state.hospFeed = null; loadLeaves();
     closeEditor(); document.querySelectorAll('.tr-pop,.xn-pop,.hosp-pop,.tag-pop').forEach(n => n.remove());
     { const p = document.querySelector('.slide-panel'); p?._releaseFocus?.(false); p?.remove(); }
     state.leaveMode = null; state.leaveOpen = false; state.ntEditId = null; state.selected.clear(); if (state.cardEdit) $('cardEdit').click();
@@ -1641,7 +1641,7 @@
     const previousView = state.view;
     if (v === 'leaves') v = 'hospital'; // 연월차는 연월차 캘린더 안으로 합침
     if (state.revOnly && v !== 'revenue') v = 'revenue';
-    if (v === 'settings' && ModeKit.view) v = 'clinic'; // 보기 모드에서는 설정을 숨김
+    if (v === 'settings' && ModeKit.view) v = 'clinic'; // 일반 유저에게는 설정이 없음
     if (v === 'inventory') v = 'stock'; // 재고조사표는 재고 관리 화면으로 합침
     state.view = v;
     if (!setView.popping && previousView !== v) history[history.state?.v ? 'pushState' : 'replaceState']({ v }, ''); // 마우스·브라우저 뒤로가기
@@ -1791,7 +1791,7 @@
   }
   // 캘린더 일정 옮기기: 주간 칸은 0.8초 꾹 눌러 들기, 월간(quick)은 마우스로 바로 끌기(터치는 꾹 누르기). 짧게 누르면 편집
   function longPressMove(e, wrap, r, quick) {
-    if (e.button !== 0 || ModeKit.view) return;
+    if (e.button !== 0) return;
     const x0 = e.clientX, y0 = e.clientY, mouseNow = quick && e.pointerType === 'mouse'; let ghost = null, over = null, to = '';
     const lift = () => {
       wrap.dragged = true; navigator.vibrate?.(15); dragOn(true);
@@ -1851,7 +1851,7 @@
     state.hospError = false; state.hospPending = true;
     if (state.view === 'hospital') renderHospital();
     try {
-      const j = await api.get({ action: 'hospitalLeaves' }, 25000);
+      const j = ModeKit.leaveFeed(await api.get({ action: 'hospitalLeaves' }, 25000), state.dir.me, lvWho);
       if (!Array.isArray(j.leaves) || typeof j.selfRegistration !== 'boolean' || !Array.isArray(j.registerTargets)) throw new Error('연월차 서버 응답을 확인하지 못했어요');
       if (seq !== state.hospSeq) return;
       const rows = j.leaves.map(l => ({ ...l, who: lvWho(l.who) }));
@@ -2067,7 +2067,7 @@
   // 메뉴 권한 (관리자가 설정에서 사람별로 끔). 관리자는 항상 전부.
   const PERMS = [['calendar', '콘텐츠 스튜디오'], ['daily', '일간보고서'], ['director', '원장님 워크시트'], ['team', '마케팅 공용'], ['team:check', '└ 업무 체크'], ['hospital', '연월차 캘린더'], ['revenue', '월간 매출표'], ['trial', '체험단'], ['calls', '광고 콜 DB'], ['stock', '간호·피부 재고 관리'], ['overtime', '오버타임'], ['overtime:dl', '└ 오버타임 엑셀·히스토리'], ['offsheet', '오프표 · 연차'], ['offsheet:dl', '└ 오프표 엑셀·히스토리']];
   const can = k => !(state.deny || []).includes(k);
-  const canEdit = k => !ModeKit.view && (state.admin || (can(k) && !(state.ro || []).includes(k))); // 보기 모드(mode-kit.js)·보기 전용 메뉴는 화면도 읽기만
+  const canEdit = k => state.admin || (can(k) && !(state.ro || []).includes(k)); // 보기 전용 메뉴는 화면도 읽기만
   // 메모·회의록: 마케터·고객케어팀(상담·코디)·원장님·관리자는 기본으로 보이고, 나머지는 '메뉴 순서 편집'에서 직접 켠다
   const memoDefault = () => state.admin || state.marketer || state.dir?.me === DIRECTOR_WHO || ['상담', '코디'].includes(staffOf(state.dir?.me || '').team);
   const memoOn = () => { try { const v = localStorage.memoMenu; return v == null ? memoDefault() : v === '1'; } catch { return memoDefault(); } };
@@ -2153,7 +2153,7 @@
     if (!changes.length) return;
     const j = await api.post({ action: 'calendarPermissionSave', changes });
     if (!Array.isArray(j.leavePerms)) throw new Error('연월차 권한 저장 응답을 확인하지 못했어요');
-    state.leavePerms = j.leavePerms;
+    state.leavePerms = j.leavePerms; if (applyIdentity.raw) applyIdentity.raw.leavePerms = j.leavePerms;
     if (state.admin) j.leavePerms.forEach(r => {
       state.perms[r.name] = (state.perms[r.name] || []).filter(k => k !== 'hospital');
       state.permsRo[r.name] = (state.permsRo[r.name] || []).filter(k => k !== 'hospital');
@@ -2362,7 +2362,13 @@
   function applyBoot(j) {
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
     document.querySelectorAll('[data-team="check"]').forEach(b => { b.hidden = j.me === DIRECTOR_WHO; });
-    state.dir = { tasks: j.tasks || [], me: j.me || '', ok: true }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.inventory = j.inventory || { read: false, edit: false }; state.admin = !!j.admin; ModeKit.setAdmin(state.admin); state.sv = j.sv || ''; state.leavePerms = Array.isArray(j.leavePerms) ? j.leavePerms : null; state.selfLeave = j.selfLeave === true; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.deny = j.deny || []; state.ro = j.ro || []; state.perms = j.perms || {}; state.permsRo = j.permsRo || state.permsRo || {}; state.staff = j.staff || []; normalizeLeaves(); state.marketer = !!j.marketer; state.offboard = !!j.offboard; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyPerms(); applyMemo(); if (can('stock')) window.StockHub?.refresh(); document.querySelector('.gear').hidden = !state.admin && !state.leavePerms; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
+    state.dir = { tasks: j.tasks || [], me: j.me || '', ok: true }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.perms = j.perms || {}; state.permsRo = j.permsRo || state.permsRo || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyIdentity(j);
+  }
+  // 접속한 사람의 권한. 일반 유저 모드면 ModeKit.as 가 일반 마케터 권한으로 바꿔 준 값을 쓰므로, 화면은 state.admin·can()·canEdit() 만 보면 된다
+  function applyIdentity(raw) {
+    applyIdentity.raw = raw; ModeKit.setAdmin(raw.admin, raw.me); const j = ModeKit.as(raw);
+    state.admin = !!j.admin; state.inventory = j.inventory || { read: false, edit: false }; state.leavePerms = Array.isArray(j.leavePerms) ? j.leavePerms : null; state.selfLeave = j.selfLeave === true; state.deny = j.deny || []; state.ro = j.ro || []; state.offboard = !!j.offboard; normalizeLeaves();
+    applyPerms(); applyMemo(); if (can('stock')) window.StockHub?.refresh(); document.querySelector('.gear').hidden = !state.admin && !state.leavePerms; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
   }
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });
@@ -2552,7 +2558,7 @@
   });
   addEventListener('pointerup', () => { selPending = false; document.body.classList.remove('row-selecting'); });
   document.addEventListener('keydown', e => {
-    if (ModeKit.view || !state.selected.size || typing(e.target) || document.querySelector('dialog[open]')) return;
+    if (!state.selected.size || typing(e.target) || document.querySelector('dialog[open]')) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteRows([...state.selected].map(rowById).filter(Boolean)); render(); }
     if (e.key === 'Escape') { state.selected.clear(); paintSel(); }
   });
@@ -2847,7 +2853,7 @@
     }
     const today = todayKst(), evs = (state.notices?.notices || []).filter(x => isEventN(x) && (isPermN(x) || ((x.from || '') <= today && today <= x.to)));
     host.querySelector('.np-evs').innerHTML = evs.length ? `<span>진행 중 이벤트</span>${evs.map(x => `<button type="button" class="np-ev" data-nid="${esc(x.id)}">${esc(x.title.replace(/^\[이벤트\]\s*/, ''))}</button>`).join('')}` : '';
-    host.querySelector('.np-meta').innerHTML = d ? `단위 만원(M) · 시트 ${esc(d.at)} 기준${d.url ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">시트에서 수정</a>` : ''}` : '';
+    host.querySelector('.np-meta').innerHTML = d ? `단위 만원(M) · 시트 ${esc(d.at)} 기준${d.url && !ModeKit.view ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">시트에서 수정</a>` : ''}` : '';
     const body = host.querySelector('.np-body');
     if (!d) { body.innerHTML = P.err ? `<p class="muted">${esc(P.err)} <button type="button" class="link-btn np-retry">다시 시도</button></p>` : SKEL(4, 'grid'); return; }
     const tr = P.tr[lang], cap = (ko, zh) => { const t = lang === 'zh' ? zh : tr?.[ko]; return lang && ko && t && t !== ko ? `<small class="np-cap" lang="${lang}">${esc(t)}</small>` : ''; };
@@ -3193,6 +3199,7 @@
   }
   const staffOf = n => { const a = staffAll(); return a.find(p => p.name === n) || a.find(p => p.name === lvWho(n, a)) || { name: n, label: disp(n), color: '#495057' }; };
   function normalizeLeaves() { // state.leaves의 이름을 직원 명단 이름으로 맞춰 요약 카드·월별 표·캘린더가 같은 기준으로 집계되게
+    if (ModeKit.view) state.leaves = (state.leaves || []).filter(l => lvWho(l.who) === lvWho(state.dir.me)); // 일반 유저는 본인 것만
     (state.leaves || []).forEach(l => { const n = lvWho(l.who); if (n !== l.who) { l.from = l.from || l.who; l.who = n; } });
     const own = new Set((state.leaves || []).filter(l => !l.src).map(l => l.who + '|' + l.date)); // 같은 날 직접 등록한 건이 있으면 오프표 건은 빼기
     if (own.size) state.leaves = (state.leaves || []).filter(l => !l.src || !own.has(l.who + '|' + l.date));

@@ -218,15 +218,15 @@
     body.innerHTML = `<form class="hp-form"><div class="hp-kinds" role="radiogroup" aria-label="종류">${['건의', '오류 제보', '질문'].map((k, i) => `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}>${k}</label>`).join('')}</div>
       <textarea aria-label="건의·오류 제보 내용" name="text" rows="4" maxlength="2000" required placeholder="불편한 점, 바라는 기능, 오류가 난 상황(어느 화면에서 무엇을 눌렀는지)을 적어 주세요."></textarea>
       <div class="hp-send"><small>관리자에게 보내져요. 처리 상황은 아래에서 볼 수 있어요.</small><button class="primary">보내기</button></div></form>
-      <h3 class="hp-sub">${fb?.admin ? '받은 건의 · 제보 (전체)' : '내가 보낸 건의 · 제보'}</h3><div class="hp-list">${fb ? '' : window.SKEL(3)}</div>`;
+      <h3 class="hp-sub">${fb?.admin && !ModeKit.view ? '받은 건의 · 제보 (전체)' : '내가 보낸 건의 · 제보'}</h3><div class="hp-list">${fb ? '' : window.SKEL(3)}</div>`;
     const form = body.querySelector('form');
     form.onsubmit = async e => { e.preventDefault(); const btn = form.querySelector('.primary'); btn.disabled = true;
       try { fb = await call({ op: 'add', kind: form.kind.value, text: form.text.value }); form.reset(); toast('보냈어요. 고맙습니다!'); paintList(body); } catch (err) { toast('보내지 못했어요: ' + err.message); } btn.disabled = false; };
     if (fb) paintList(body); else call({ op: 'list' }).then(j => { fb = j; if (dlg.open && tab === 'fb') paintFb(body); }).catch(err => { body.querySelector('.hp-list').innerHTML = `<p class="muted">목록을 불러오지 못했어요 (${esc(err.message)})</p>`; });
   }
   function paintList(body) {
-    const box = body.querySelector('.hp-list'), adm = fb.admin;
-    box.innerHTML = fb.items.length ? fb.items.map(x => `<article class="hp-fb st-${['접수', '확인 중', '처리됨'].indexOf(x.status)}" data-id="${esc(x.id)}"><header><span class="hp-kind">${esc(x.kind)}</span>${adm ? `<b>${esc(x.who)}</b>` : ''}<time>${when(x.at)}</time><span class="hp-st">${esc(x.status)}</span></header><p>${esc(x.text)}</p>
+    const box = body.querySelector('.hp-list'), adm = fb.admin && !ModeKit.view, items = adm || !fb.admin ? fb.items : fb.items.filter(x => x.who === ModeKit.me);
+    box.innerHTML = items.length ? items.map(x => `<article class="hp-fb st-${['접수', '확인 중', '처리됨'].indexOf(x.status)}" data-id="${esc(x.id)}"><header><span class="hp-kind">${esc(x.kind)}</span>${adm ? `<b>${esc(x.who)}</b>` : ''}<time>${when(x.at)}</time><span class="hp-st">${esc(x.status)}</span></header><p>${esc(x.text)}</p>
       ${adm ? `<div class="hp-admin"><select aria-label="상태">${['접수', '확인 중', '처리됨'].map(s => `<option${s === x.status ? ' selected' : ''}>${s}</option>`).join('')}</select><input placeholder="답변 (선택)" value="${esc(x.reply)}" maxlength="1000" aria-label="답변"><button type="button">저장</button></div>` : x.reply ? `<p class="hp-reply"><b>답변</b> ${esc(x.reply)}</p>` : ''}</article>`).join('')
       : '<p class="muted">아직 없어요.</p>';
     if (adm) box.querySelectorAll('.hp-fb').forEach(a => a.querySelector('button').onclick = async () => {
