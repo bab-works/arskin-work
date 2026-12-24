@@ -87,3 +87,4 @@
 .ck-row.done span{text-decoration:line-through;color:#8e8e93}
 .ck-agnone{margin:0;padding:2px 0 2px 38px;font-size:13px;color:#8e8e93}
 .ck-agd.empty{padding:6px 0}
+.ck-its:not(.ck-open)>.ck-it.ck-x{display:none}

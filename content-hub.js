@@ -97,7 +97,7 @@ function renderCal(){
   visible().forEach(function(p){ var k = K.shift(p.date.getFullYear()+'-'+String(p.date.getMonth()+1).padStart(2,'0')+'-'+String(p.date.getDate()).padStart(2,'0'), 0); (byDay[k] = byDay[k] || []).push(p); });
   var items = function(d){ return (byDay[d] || []).map(function(p){ return { id: p.id, text: p.title, color: 'var(--c-'+p.ch+')', cls: p.id===selId ? 'sel' : '', title: CH[p.ch].name+' · '+p.title }; }); };
   $('grid').innerHTML = K.head({ month: month, sub: '콘텐츠 캘린더' }) + K.grid({ month: month, items: items, label: (cur.m+1)+'월 발행물' });
-  K.bind($('grid'), { onNav: function(n){ var d = n ? new Date(cur.y,cur.m+n,1) : new Date(); cur = {y:d.getFullYear(),m:d.getMonth()}; render(); }, onItem: function(id){ showPost(+id); }, onMore: function(d){ showPost(byDay[d][4].id); } });
+  K.bind($('grid'), { onNav: function(n){ var d = n ? new Date(cur.y,cur.m+n,1) : new Date(); cur = {y:d.getFullYear(),m:d.getMonth()}; render(); }, onItem: function(id){ showPost(+id); }, });
 }
 
 function delta(a,b){
