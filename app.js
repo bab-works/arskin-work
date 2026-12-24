@@ -2175,6 +2175,8 @@
     const teamOf = n => n === DIRECTOR_WHO ? '원장님' : C.PEOPLE.some(p => p.name === n && !p.director) ? '마케팅' : (staffOf(n).team || '미지정');
     const dirty = () => Object.keys(draft).reduce((c, n) => c + keys.filter(k => draft[n][k] !== orig[n][k]).length, 0);
     const cell = (n, k) => { const v = draft[n][k]; return `<button type="button" class="pm-c lv-${v}${v !== orig[n][k] ? ' chg' : ''}" data-n="${esc(n)}" data-k="${k}" aria-label="${esc(disp(n))} · ${esc(short[k])}: ${LV[v][0]}" title="${esc(short[k])}: ${LV[v][0]} (눌러서 바꾸기)"><i aria-hidden="true">${LV[v][1]}</i><span>${LV[v][0]}</span></button>`; };
+    // 관리자(미스타전) 줄: 늘 전부 편집이라 보여만 주고 잠근다(스스로 권한을 꺼서 못 들어오는 일 방지)
+    const adminRow = () => { const n = state.dir.me; return !n || q && !(n + disp(n) + '관리자').includes(q) ? '' : `<tr class="pm-team"><th colspan="${keys.length + 1}">관리자 <small>항상 전부 편집 · 잠김</small></th></tr><tr class="pm-admin"><th scope="row" class="pm-who"><div><b>${esc(disp(n))}</b>${disp(n) !== n ? `<small>${esc(n)}</small>` : ''}</div></th>${keys.map(k => `<td><span class="pm-fix lv-edit" title="${esc(short[k])}: 관리자는 항상 편집">✎ 편집</span></td>`).join('')}</tr>`; };
     const barHtml = nd => `<span>${nd ? `바뀐 칸 <b>${nd}</b>개` : '바뀐 칸이 없어요'}</span><button type="button" class="pm-undo"${nd ? '' : ' disabled'}>되돌리기</button><button type="button" class="primary pm-save"${nd ? '' : ' disabled'}>권한 저장</button>`;
     const paintAll = () => {
       const names = Object.keys(draft).filter(n => !q || (n + disp(n) + teamOf(n)).includes(q)), groups = {};
@@ -2183,7 +2185,7 @@
       box.innerHTML = `<div class="pm-top"><p class="muted">칸을 누르면 <b class="lv-txt lv-none">없음</b> → <b class="lv-txt lv-view">보기</b> → <b class="lv-txt lv-edit">편집</b> 순서로 바뀌어요. 마우스로 누른 채 끌면 같은 값으로 한 번에 칠해져요(아이패드·폰은 톡 눌러야만 바뀌고, 스크롤로는 안 바뀌어요). 저장 전에 한 번 더 확인해요. 「역할로 채우기」로 한 줄을 채운 뒤 필요한 칸만 바꾸세요. 맨 위 메뉴 이름을 누르면 그 열 전체가 바뀌어요. 관리자는 항상 전부 편집이에요.</p>
         <input type="search" class="pm-q" placeholder="이름·팀 검색" aria-label="이름·팀 검색" value="${esc(q)}"></div>
         <div class="pm-wrap"><table class="pm-table"><thead><tr><th scope="col" class="pm-who">사람</th>${keys.map(k => `<th scope="col"><button type="button" class="pm-col" data-k="${k}" title="이 열 전체 바꾸기">${esc(short[k])}</button></th>`).join('')}</tr></thead>
-        <tbody>${order.map(t => `<tr class="pm-team"><th colspan="${keys.length + 1}">${esc(t)} <small>${groups[t].length}명</small></th></tr>${groups[t].map(n => `<tr><th scope="row" class="pm-who"><div><b>${esc(disp(n))}</b>${disp(n) !== n ? `<small>${esc(n)}</small>` : ''}</div><select class="pm-role" data-n="${esc(n)}" aria-label="${esc(disp(n))} 역할로 채우기"><option value="">역할로 채우기…</option>${Object.keys(ROLE_PRESETS).map(r => `<option>${esc(r)}</option>`).join('')}</select></th>${keys.map(k => `<td>${cell(n, k)}</td>`).join('')}</tr>`).join('')}`).join('')}</tbody></table></div>
+        <tbody>${adminRow()}${order.map(t => `<tr class="pm-team"><th colspan="${keys.length + 1}">${esc(t)} <small>${groups[t].length}명</small></th></tr>${groups[t].map(n => `<tr><th scope="row" class="pm-who"><div><b>${esc(disp(n))}</b>${disp(n) !== n ? `<small>${esc(n)}</small>` : ''}</div><select class="pm-role" data-n="${esc(n)}" aria-label="${esc(disp(n))} 역할로 채우기"><option value="">역할로 채우기…</option>${Object.keys(ROLE_PRESETS).map(r => `<option>${esc(r)}</option>`).join('')}</select></th>${keys.map(k => `<td>${cell(n, k)}</td>`).join('')}</tr>`).join('')}`).join('')}</tbody></table></div>
         <div class="pm-bar${nd ? ' on' : ''}" role="status">${barHtml(nd)}</div>`;
       const qi = box.querySelector('.pm-q'); qi.oninput = () => { q = qi.value.trim(); const at = qi.selectionStart; paintAll(); const n2 = box.querySelector('.pm-q'); n2.focus(); n2.setSelectionRange(at, at); };
     };
@@ -2305,7 +2307,7 @@
       <label>부서${deptSel(p.team || '')}</label>
       <label>직책<input name="pos" maxlength="20" value="${esc(p.pos || '')}" list="orgPos" placeholder="예: 팀장"><datalist id="orgPos">${POSITIONS.map(x => `<option value="${x}">`).join('')}</datalist></label>
       <div class="org-two"><label>입사일<input type="date" name="hired" value="${esc(p.hired || '')}"></label><label>생일<input type="date" name="birth" value="${esc(p.birth || '')}"></label></div>
-      ${canPerm ? `<fieldset class="org-perm"><legend>메뉴 권한 <small>없음 · 보기 · 편집</small></legend>${PERMS.map(([k, l]) => `<div class="op-row"><span>${l.replace('└ ', '')}</span>${lvSeg(p.name, k)}</div>`).join('')}</fieldset>` : ''}
+      ${canPerm ? `<fieldset class="org-perm"><legend>메뉴 권한 <small>없음 · 보기 · 편집</small></legend>${PERMS.map(([k, l]) => `<div class="op-row"><span>${l.replace('└ ', '')}</span>${lvSeg(p.name, k)}</div>`).join('')}</fieldset>` : state.admin && p.name === state.dir.me ? '<fieldset class="org-perm"><legend>메뉴 권한</legend><p class="muted">관리자 계정이라 모든 메뉴가 항상 편집이에요.</p></fieldset>' : ''}
       <div class="tr-acts"><button type="button" class="al-x">취소</button><button class="primary">저장</button></div></form></dialog>`);
     if (!p.team) d.querySelector('select[name=team]').insertAdjacentHTML('afterbegin', '<option value="" selected>미지정</option>');
     document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('.al-x').onclick = () => d.close();
