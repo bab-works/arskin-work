@@ -189,9 +189,7 @@
       <small class="muted">저장하면 원래 구글 시트의 같은 칸에 바로 기록돼요</small>
       <div class="be-actions"><button type="button" class="tp-cancel">취소</button><button class="primary">저장</button></div>`;
     document.body.append(p);
-    const a = anchor.getBoundingClientRect(), w = Math.min(340, innerWidth - 16);
-    p.style.left = Math.max(8, Math.min(innerWidth - w - 8, a.left - w - 10 < 8 ? a.right + 10 : a.left - w - 10)) + 'px';
-    p.style.top = Math.max(8, Math.min(innerHeight - p.offsetHeight - 8, a.top)) + 'px';
+    placePop(p, anchor, { side: true, gap: 10 });
     const close = () => { p.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); };
     const out = e => { if (!p.contains(e.target) && !anchor.contains(e.target)) close(); }, esc_ = e => { if (e.key === 'Escape') close(); };
     addEventListener('pointerdown', out, true); addEventListener('keydown', esc_, true);

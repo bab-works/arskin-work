@@ -589,8 +589,8 @@
   }
   function dupMenu(anchor, r) {
     document.querySelector('.dup-pop')?.remove();
-    const b = anchor.getBoundingClientRect(), pop = el(`<div class="dup-pop" role="menu"><button type="button" role="menuitem">복제</button></div>`);
-    Object.assign(pop.style, { left: b.left + 'px', top: b.bottom + 4 + 'px' }); document.body.append(pop); pop.querySelector('button').focus();
+    const pop = el(`<div class="dup-pop" role="menu"><button type="button" role="menuitem">복제</button></div>`);
+    document.body.append(pop); placePop(pop, anchor, { gap: 4 }); pop.querySelector('button').focus();
     pop.querySelector('button').onclick = () => { pop.remove(); duplicateRow(r); };
     setTimeout(() => addEventListener('pointerdown', function off(e) { if (!pop.contains(e.target)) { pop.remove(); removeEventListener('pointerdown', off); } }), 0);
     pop.onkeydown = e => { if (e.key === 'Escape') { pop.remove(); anchor.focus(); } };
@@ -920,14 +920,13 @@
   }, true);
   function tagPop(anchor, t) {
     document.querySelector('.tag-pop')?.remove();
-    const cur = state.tags[t] || {}, b = anchor.getBoundingClientRect();
+    const cur = state.tags[t] || {};
     const pop = el(`<form class="tag-pop" role="dialog" aria-label="${esc(t)} 태그 편집"><div class="tp-head"><span class="cat" style="${tagStyle(t)}">${esc(tagLabel(t))}</span><code>${esc(t)})</code></div>
       <input name="label" placeholder="표시 이름" value="${esc(cur.label || '')}" maxlength="20" aria-label="표시 이름">
       <div class="swatches" role="radiogroup" aria-label="색">${Object.entries(TAG_COLORS).map(([k, c]) => `<label title="${k}"><input type="radio" name="color" value="${k}"${cur.color === k ? ' checked' : ''}><span style="background:${c[0]};border-color:${c[1]}"></span></label>`).join('')}</div>
       <input name="desc" placeholder="설명" value="${esc(cur.desc || '')}" maxlength="60" aria-label="설명">
       <div class="tp-acts"><button type="button" class="tp-del">태그 삭제</button><button class="primary">저장</button></div></form>`);
-    Object.assign(pop.style, { left: Math.max(8, Math.min(innerWidth - 300, b.left)) + 'px', top: Math.min(innerHeight - 260, b.bottom + 6) + 'px' });
-    document.body.append(pop); pop.label.focus();
+    document.body.append(pop); placePop(pop, anchor); pop.label.focus();
     const close = () => { pop.remove(); removeEventListener('pointerdown', off, true); }, off = e => { if (!pop.contains(e.target)) close(); };
     setTimeout(() => addEventListener('pointerdown', off, true), 0);
     pop.onkeydown = e => { if (e.key === 'Escape') close(); };
@@ -944,7 +943,7 @@
     const off = e => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
     pop.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
     document.body.append(pop);
-    const left = Math.max(8, Math.min(innerWidth - 300, b.left + b.width / 2 - 140)); pop.style.left = left + 'px'; pop.style.top = b.bottom + 10 + 'px'; pop.style.setProperty('--tail', (b.left + b.width / 2 - left) + 'px');
+    const left = Math.max(8, Math.min(innerWidth - 288, b.left + b.width / 2 - 140)); placePop(pop, { getBoundingClientRect: () => ({ left, top: b.top, bottom: b.bottom }) }, { gap: 10 }); pop.style.setProperty('--tail', (b.left + b.width / 2 - left) + 'px');
     setTimeout(() => addEventListener('pointerdown', off, true), 0); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   }
   function openFollowMemo(d) {
@@ -1417,10 +1416,8 @@
     $('beWhoWrap').hidden = r.section !== '일정'; if (r.section === '일정') $('beWho').innerHTML = ['공용', ...marketers().map(p => p.name)].map(n => `<option value="${esc(n)}"${n === (r.col || '공용') ? ' selected' : ''}>${n === '공용' ? '마케팅 공용 (모두)' : esc(disp(n))}</option>`).join(''); // 공용은 모든 담당자 필터에 보임
     { const on = r.section === '일정' && !isNew && !isDirector(); $('beAlarmWrap').hidden = !on; if (on) { $('beAlarm').checked = !calMuted().has(String(r.id)); $('beAlarm').disabled = calMuteAll(); $('beAlarmNote').textContent = calMuteAll() ? '캘린더 오른쪽 위에서 전체 알림이 꺼져 있어요' : '아침 요약·30분 전 알림 · 나에게만 적용'; } }
     $('beCopyWrap').hidden = !!isNew; $('beCopyDate').value = shiftDate(r.date, 7);
-    const a = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2 - 130, top: innerHeight / 2 - 80, width: 0 };
-    p.style.left = Math.max(8, Math.min(innerWidth - 350, a.left - 350)) + 'px';
-    p.style.top = Math.max(8, Math.min(innerHeight - 170, a.top)) + 'px';
-    $('beTitle').focus();
+    placePop(p, anchor, { side: true, gap: 10 }); p.scrollTop = 0;
+    $('beTitle').focus({ preventScroll: true });
   }
   function closeEditor() { $('blockEditor').classList.add('hidden'); editing = null; }
   addEventListener('pointerdown', e => { if (editing && !$('blockEditor').contains(e.target) && !e.target.closest('.sc-add,.sc-ev,.tl-block,.tl-grid')) closeEditor(); }, true);
@@ -1816,12 +1813,11 @@
     document.querySelector('.month-pop')?.remove();
     let y = +anchor.slice(0, 4);
     const pop = el('<div class="month-pop range-pop" role="dialog" aria-label="달 고르기"></div>'); document.body.append(pop);
-    const r = anchorEl.getBoundingClientRect(); pop.style.top = r.bottom + 6 + 'px'; pop.style.left = Math.max(8, Math.min(innerWidth - 300, r.left + r.width / 2 - 150)) + 'px';
     const close = () => { pop.remove(); removeEventListener('pointerdown', out, true); }, out = e => { if (!pop.contains(e.target) && e.target !== anchorEl) close(); };
     addEventListener('pointerdown', out, true);
     const paint = () => { pop.innerHTML = `<div class="rp-head"><button type="button" data-y="-1" aria-label="이전 해">‹</button><b>${y}년</b><button type="button" data-y="1" aria-label="다음 해">›</button></div><div class="mp-grid">${Array.from({ length: 12 }, (_, i) => `<button type="button" data-mo="${i + 1}" class="${y === +anchor.slice(0, 4) && i + 1 === +anchor.slice(5, 7) ? 'edge' : ''}">${i + 1}월</button>`).join('')}</div>`; };
     pop.onclick = e => { const yb = e.target.closest('[data-y]'); if (yb) { y += +yb.dataset.y; return paint(); } const m = e.target.closest('[data-mo]'); if (m) { close(); go(`${y}-${String(m.dataset.mo).padStart(2, '0')}-01`); } };
-    paint(); pop.querySelector('.edge, [data-mo]')?.focus();
+    paint(); placePop(pop, anchorEl); pop.querySelector('.edge, [data-mo]')?.focus();
   }
   // 연월차: 공통 시트 leaves 탭
   const LEAVE_KINDS = ['연차', '오전 반차', '오후 반차', '오프'];
@@ -3153,12 +3149,11 @@
   function hospAdd(anchor, date) {
     if (!canRegisterLeave() || !state.hospFeed) return;
     document.querySelector('.hosp-pop')?.remove();
-    const self = staffOf(state.dir.me), b = anchor.getBoundingClientRect(), targets = leaveTargets();
+    const self = staffOf(state.dir.me), targets = leaveTargets();
     const pop = el(`<form class="hosp-pop" role="dialog" aria-label="${date} 연월차 등록"><b>${+date.slice(5, 7)}/${+date.slice(8)} ${state.hospFeed.needsApproval ? '연반차 신청 · 오프 등록' : '연월차 등록'}</b>${targets.length ? `<label>직원<select name="who" aria-label="직원" required><option value="">직원을 선택하세요</option>${targets.map(n => `<option value="${esc(n)}"${state.hospWho === n ? ' selected' : ''}>${esc(staffOf(n).label)}</option>`).join('')}</select></label>` : `<span class="hosp-self">${state.hospFeed.needsApproval ? '신청자' : '등록자'}: ${esc(self.label)}</span>`}<div class="hosp-kinds" role="radiogroup">${LEAVE_KINDS.map((k, i) => `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}>${k}</label>`).join('')}</div><input name="memo" aria-label="연월차 메모" placeholder="메모 (선택)" maxlength="60">${state.hospFeed.needsApproval ? '<small class="muted hosp-ask"></small>' : ''}<div class="hosp-acts"><button type="button" data-x>취소</button><button class="primary">등록</button></div></form>`);
     const hint = pop.querySelector('.hosp-ask'), sync = () => { if (!hint) return; const off = pop.elements.kind.value === '오프'; hint.textContent = off ? '오프는 승인 없이 바로 등록돼요' : '차가영 실장님이 승인하면 캘린더와 오프표에 들어가요'; pop.querySelector('.primary').textContent = off ? '등록' : '신청'; };
     pop.onchange = sync; sync();
-    Object.assign(pop.style, { left: Math.min(innerWidth - 280, Math.max(8, b.left - 120)) + 'px', top: Math.min(innerHeight - 280, b.bottom + 4) + 'px' });
-    document.body.append(pop); (pop.querySelector('select') || pop.querySelector('input[name=kind]:checked')).focus();
+    document.body.append(pop); placePop(pop, anchor, { gap: 4 }); (pop.querySelector('select') || pop.querySelector('input[name=kind]:checked')).focus();
     pop.onsubmit = e => { e.preventDefault(); const f = e.target; pop.remove(); leaveEdit({ action: 'leaveAdd', who: f.elements.who?.value, date, kind: f.kind.value, memo: f.memo.value.trim() }); };
     pop.querySelector('[data-x]').onclick = () => pop.remove();
     pop.onkeydown = e => { if (e.key === 'Escape') pop.remove(); };
