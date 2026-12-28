@@ -53,7 +53,7 @@
       <div class="tr-wrap"><table class="tr-table"><thead><tr>${Array.from({ length: cols }, (_, c) => `<th scope="col">${esc((head[c] || '').replace(/\n/g, ' '))}</th>`).join('')}</tr></thead>
       <tbody>${[...items, ...(q ? [] : [blank])].map(({ r, i, blank }) => `<tr${blank ? ' class="tr-new"' : ''}>${Array.from({ length: cols }, (_, c) => `<td data-r="${i + 1}" data-c="${c + 1}" tabindex="0"${blank && c === 0 ? ' data-ph="+ 새 줄"' : ''}>${esc(r[c] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     body.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === d.tab) return; S.q = ''; body.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === b)); body.querySelector('.tr-wrap').classList.add('loading'); load(b.dataset.tab); });
-    const qi = body.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; table(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(pos, pos); };
+    const qi = body.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; table(); const n = host.querySelector('.tr-q'); n.focus({ preventScroll: true }); n.setSelectionRange(pos, pos); };
     const del = body.querySelector('.tr-del'); if (del) del.onclick = () => window.ask?.(`${cur.agency} · ${cur.title}`, { title: '체험단 목록에서 뺄까요?', ok: '빼기', danger: true }).then(async ok => { if (!ok) return; try { S.sheets = (await call({ op: 'sheetRemove', id: S.id })).sheets; mem('sheets', S.sheets); TE.load(true); frame(); show(); } catch (e) { toast(e.message); } });
     const tb = body.querySelector('tbody');
     tb.onclick = e => { const td = e.target.closest('td'); if (td) edit(td); };
@@ -118,7 +118,7 @@
     body.querySelectorAll('[data-recent]').forEach(b=>b.onclick=()=>window.TrialEditor(recent[+b.dataset.recent],paintEv));
     body.querySelectorAll('[data-when]').forEach(b => b.onclick = () => { S.when = b.dataset.when; paintEv(); });
     paintCal(body.querySelector('.tc-calbox'), found);
-    const qi = body.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; paintEv(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(pos, pos); };
+    const qi = body.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; paintEv(); const n = host.querySelector('.tr-q'); n.focus({ preventScroll: true }); n.setSelectionRange(pos, pos); };
     const rf = body.querySelector('.tc-refresh'); rf.onclick = () => { rf.disabled = true; TE.load(true).then(paintEv).catch(e => toast(e.message)).finally(() => { rf.disabled = false; }); };
     body.querySelectorAll('[data-i]').forEach(b => b.onclick = () => window.TrialEditor(rows[+b.dataset.i], paintEv));
   }
