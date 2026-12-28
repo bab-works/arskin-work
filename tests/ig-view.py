@@ -32,6 +32,7 @@ with sync_playwright() as pw:
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if q.get('action') == 'igMedia': asked.append(q['media'])
             if q.get('media') == 'SLOW': return  # 답하지 않음
+            if q.get('action') == 'igAll': return rt.fulfill(status=200, content_type='application/json', body=json.dumps({'media': {'BULK1': MEDIA['OURS1']['items']}}), headers={'Access-Control-Allow-Origin': '*'})
             if q.get('action') in ('igMedia', 'content'):
                 j = MEDIA[q['media']] if q['action'] == 'igMedia' else {'updated': '', 'instagram': {'configured': True, 'accounts': []}, 'hongzz': [], 'plan': [], 'arskin': [[TODAY, '검수 게시물', 'https://www.instagram.com/reel/OURS1/', '1', '1', '1']]}
                 return rt.fulfill(status=200, content_type='application/json', body=json.dumps(j), headers={'Access-Control-Allow-Origin': '*'})
@@ -57,6 +58,17 @@ with sync_playwright() as pw:
         page.evaluate("()=>{const a=document.createElement('a');a.href='https://www.instagram.com/reel/SLOW/';document.body.append(a);a.click();a.remove()}")
         assert page.locator('.reel-pop iframe').count() == 1 and page.locator('.ig-wait').count() == 0; page.keyboard.press('Escape')
         for c in ('OTHER', 'ERROR'): r = pop(c); assert (r['frame'], r['video']) == (1, 0), r
+        # 미리 받은 묶음 + 마우스 올리기: 서버에 묻지 않고 누른 뒤 0.1초 안에 썸네일이 보인다
+        page.wait_for_function("()=>localStorage['c:ig']", timeout=12000); n = len(asked)
+        page.evaluate("()=>{const a=document.createElement('a');a.id='bulk';a.href='https://www.instagram.com/reel/BULK1/';a.textContent='링크';a.style.cssText='position:fixed;left:40%;top:40%;z-index:99999;background:#fff';document.body.append(a)}")
+        page.locator('#bulk').hover(); page.locator('.reel-warm video').wait_for(state='attached'); page.wait_for_timeout(300)
+        assert page.locator('.reel-pop').count() == 0 and page.evaluate("document.querySelector('.reel-warm video').autoplay") is False
+        ms, shown = page.evaluate("()=>new Promise(r=>{const a=document.querySelector('#bulk'),t=performance.now();a.click();requestAnimationFrame(()=>requestAnimationFrame(()=>r([performance.now()-t,getComputedStyle(document.querySelector('.reel-pop')).opacity])))})")
+        st = (page.locator('.reel-pop video').is_visible(), page.locator('.reel-warm').count(), asked[n:]); assert st == (True, 0, []) and shown == '1', (st, shown); print(w, '팝업 표시', round(ms), 'ms'); assert ms < 100, ms
+        page.keyboard.press('Escape'); page.evaluate("document.querySelector('#bulk').remove()")
+        # 만료된 주소는 쓰지 않고 새로 받는다
+        page.evaluate("()=>{const s=JSON.parse(localStorage['c:ig']);s.m={OURS1:[{video:true,url:'https://scontent.cdninstagram.com/a.mp4?oe=5F000000',thumb:''}]};localStorage['c:ig']=JSON.stringify(s)}"); page.reload(wait_until='networkidle')
+        n = len(asked); r = pop('OURS1'); assert len(asked) == n + 1 and r['video'] == 1, r
         # 콘텐츠 스튜디오 상세 미리보기(shadow DOM)도 같은 모듈
         page.evaluate("document.querySelector('#sidebar [data-view=calendar]').click()")
         page.wait_for_function("()=>!document.querySelector('#contentHub').shadowRoot?.querySelector('#v-ana')?.disabled"); page.locator('#contentHub [data-ck-id]').first.click(); page.locator('#contentHub [data-preview]').click()

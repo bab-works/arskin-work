@@ -624,15 +624,30 @@
   // 릴스 링크는 새 창 대신 화면 위 팝업으로(배경·닫기·Esc 로 닫힘). Ctrl/⌘/가운데 클릭은 원래대로 새 탭
   const reelEmbed = u => { const m = String(u).match(/instagram\.com\/(?:[\w.]+\/)?(reels?|p|tv)\/([\w-]+)/i); if (m) return `https://www.instagram.com/${m[1] === 'tv' ? 'tv' : m[1].startsWith('reel') ? 'reel' : 'p'}/${m[2]}/embed/`;
     const y = String(u).match(/(?:youtube\.com\/(?:shorts\/|watch\?v=)|youtu\.be\/)([\w-]{6,})/i); return y ? `https://www.youtube.com/embed/${y[1]}` : ''; };
+  function buildReel(u, src, hold) {
+    const m = el(`<div class="reel-pop" role="dialog" aria-modal="true" aria-label="영상 보기"><div class="reel-box"><div class="reel-bar"><a href="${esc(u)}" target="_blank" rel="noopener">원본에서 열기 <span aria-hidden="true">↗</span></a><button type="button" class="reel-x" aria-label="닫기">${icon('x', 18)}</button></div></div></div>`);
+    m.firstElementChild.append(/instagram\.com/.test(src) && window.UiKit?.igView ? window.UiKit.igView(u, src, hold) // 우리 계정 글은 직접 재생(ui-kit.js)
+      : el(`<iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen title="영상"></iframe>`));
+    return m;
+  }
+  // 링크에 마우스를 올리면 팝업을 숨긴 채 미리 만들어 두고(한 번에 하나, 20초 안에 안 누르면 버림), 누르면 보이기만 한다
+  let warm = null;
+  const dropWarm = () => { if (warm) { clearTimeout(warm.t); warm.m.remove(); warm = null; } };
+  function warmReel(u) {
+    if (warm?.u === u || document.querySelector('.reel-pop')) return;
+    const src = reelEmbed(u); if (!src) return;
+    dropWarm(); const m = buildReel(u, src, true); m.className = 'reel-warm'; m.inert = true; document.body.append(m);
+    warm = { u, m, t: setTimeout(dropWarm, 20000) };
+  }
   function openReel(u) {
     const src = reelEmbed(u); if (!src) return false;
     document.querySelector('.reel-pop')?.remove();
-    const m = el(`<div class="reel-pop" role="dialog" aria-modal="true" aria-label="영상 보기"><div class="reel-box"><div class="reel-bar"><a href="${esc(u)}" target="_blank" rel="noopener">원본에서 열기 <span aria-hidden="true">↗</span></a><button type="button" class="reel-x" aria-label="닫기">${icon('x', 18)}</button></div></div></div>`);
-    if (/instagram\.com/.test(src) && window.UiKit?.igView) m.firstElementChild.append(window.UiKit.igView(u, src)); // 우리 계정 글은 직접 재생(ui-kit.js)
-    else m.firstElementChild.append(el(`<iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen loading="lazy" title="영상"></iframe>`));
+    let m;
+    if (warm?.u === u) { m = warm.m; clearTimeout(warm.t); warm = null; m.className = 'reel-pop'; m.inert = false; m.querySelector('.ig-view')?.go?.(); }
+    else { dropWarm(); m = buildReel(u, src); document.body.append(m); }
     const close = () => { m.remove(); removeEventListener('keydown', esc_, true); }, esc_ = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     m.onclick = e => { if (e.target === m || e.target.closest('.reel-x')) close(); };
-    addEventListener('keydown', esc_, true); document.body.append(m); m.querySelector('.reel-x').focus();
+    addEventListener('keydown', esc_, true); m.querySelector('.reel-x').focus();
     return true;
   }
   document.addEventListener('click', e => {
@@ -640,6 +655,9 @@
     const a = e.target.closest?.('a[href]'); if (!a || a.closest('.reel-pop')) return;
     if (openReel(a.href)) e.preventDefault();
   });
+  let hoverT; // 스치기만 한 링크는 건너뜀(80ms). 터치는 누르는 순간 준비
+  document.addEventListener('pointerover', e => { clearTimeout(hoverT); const a = e.target.closest?.('a[href]'); if (a && e.pointerType === 'mouse' && !a.closest('.reel-pop')) hoverT = setTimeout(() => warmReel(a.href), 80); });
+  document.addEventListener('pointerdown', e => { const a = e.button === 0 && e.target.closest?.('a[href]'); if (a && !a.closest('.reel-pop')) warmReel(a.href); });
   function startDrag(e, node, r, opts = {}) {
     if (e.button !== 0) return;
     e.preventDefault();
