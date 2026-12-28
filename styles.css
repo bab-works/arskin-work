@@ -374,6 +374,11 @@ kbd{font:600 12px/1 inherit;padding:4px 7px;border-radius:6px;background:var(--g
 .row .tx,.subtask-text{transition:color var(--dur) var(--ease)}
 .st .sti{transition:transform var(--dur-fast) var(--ease)}
 .st:active .sti{transform:scale(.88)}
+/* 꾹 누르기: 0.2초 뒤부터 고리가 차오르고 1초에 완료(app.js HOLD_MS) */
+@property --hold{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes st-hold{to{--hold:360deg}}
+.st{position:relative;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.st.holding::after{content:'';position:absolute;inset:5px;border-radius:50%;pointer-events:none;background:conic-gradient(var(--st-done) var(--hold),transparent 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));mask:radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));animation:st-hold .8s linear .2s both}
 .st.just-done .sti{animation:st-pop var(--dur) var(--ease)}
 @keyframes st-pop{0%{transform:scale(.7)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){:root{--dur-fast:0ms;--dur:0ms}.st.just-done .sti{animation:none}}

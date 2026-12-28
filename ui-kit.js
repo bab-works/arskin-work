@@ -1,4 +1,10 @@
 // 공통 접근성 동작: 서랍·슬라이드 패널의 초점과 스크롤 표의 키보드 접근.
+// 화면을 다시 그리는 함수를 감싸면 그리는 동안 보던 스크롤 자리가 유지된다
+window.keepScroll = fn => (...a) => {
+  const x = scrollX, y = scrollY, out = fn(...a);
+  if (Math.abs(scrollY - y) > 1) scrollTo({ left: x, top: y, behavior: 'instant' });
+  return out;
+};
 (() => {
   const focusable = host => [...host.querySelectorAll('a[href],button,input,select,textarea,[tabindex],[contenteditable]')]
     .filter(el => !el.disabled && el.tabIndex >= 0 && !el.closest('[inert],[hidden],.hidden') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');

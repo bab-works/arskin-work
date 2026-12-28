@@ -48,7 +48,7 @@
     host.querySelectorAll('[data-camp]').forEach(b => b.onclick = () => { S.camp = b.dataset.camp; S.open = ''; paint(); });
     host.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { S.st = b.dataset.st; S.open = ''; paint(); });
     host.querySelector('.cd-reload').onclick = () => load(true);
-    const qi = host.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; paint(); const n = host.querySelector('.tr-q'); n.focus(); n.setSelectionRange(pos, pos); };
+    const qi = host.querySelector('.tr-q'); qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; paint(); const n = host.querySelector('.tr-q'); n.focus({ preventScroll: true }); n.setSelectionRange(pos, pos); };
     const list = host.querySelector('.cd-list');
     list.onclick = e => { const h = e.target.closest('.cd-head'); if (h && !e.target.closest('a')) { S.open = S.open === h.dataset.k ? '' : h.dataset.k; paint(); const o = host.querySelector('.cd-item.open'); o?.querySelector('input,button.cd-chip')?.focus({ preventScroll: true }); } };
     list.querySelectorAll('.cd-item.open').forEach(wireEdit);

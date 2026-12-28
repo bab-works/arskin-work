@@ -375,18 +375,35 @@
     }
     row.append(del); return row;
   }
-  // 상태 버튼: 클릭/Space/Enter = 다음 상태, 우클릭·길게 누르기·Shift+F10 = 상태 바로 선택 메뉴
+  // 상태 버튼: 클릭/Space/Enter = 다음 상태, 1초 꾹 누르기 = 바로 완료, 우클릭·Shift+F10 = 상태 바로 선택 메뉴(휴대폰은 업무의 ⋯ 메뉴)
+  const HOLD_MS = 1000; // styles.css 의 .st.holding 채워지는 시간과 같게
   function statusButton(r, set) {
-    const c = statusCode(r.status), n = nextStatus(c);
-    const b = el(`<button type="button" class="st st-${c}" title="${STAT[c].label} · 클릭: ${STAT[n].label} / 우클릭: 상태 선택" aria-label="상태: ${STAT[c].label}. 눌러서 ${STAT[n].label}(으)로 변경" aria-haspopup="menu">${statusIcon(c)}</button>`);
+    const c = statusCode(r.status), n = nextStatus(c), can = c !== 'done';
+    const b = el(`<button type="button" class="st st-${c}" title="${STAT[c].label} · 클릭: ${STAT[n].label}${can ? ' / 1초 꾹: 바로 완료' : ''} / 우클릭: 상태 선택" aria-label="상태: ${STAT[c].label}. 눌러서 ${STAT[n].label}(으)로 변경${can ? ', 1초 꾹 누르면 바로 완료' : ''}" aria-haspopup="menu">${statusIcon(c)}</button>`);
     b.dataset.rid = r.id;
-    let timer = null, longPressed = false;
-    const apply = k => { set(k); requestAnimationFrame(() => document.querySelector(`.st[data-rid="${CSS.escape(r.id)}"]`)?.focus()); }; // 다시 그려도 키보드 포커스 유지
-    b.onclick = e => { if (longPressed) { longPressed = false; return; } apply(n); };
-    b.oncontextmenu = e => { e.preventDefault(); statusMenu(b, c, apply); };
-    b.onpointerdown = e => { if (e.pointerType === 'mouse') return; longPressed = false; timer = setTimeout(() => { longPressed = true; statusMenu(b, c, apply); }, 450); };
-    b.onpointerup = b.onpointercancel = b.onpointerleave = () => clearTimeout(timer);
+    let touch = false;
+    const apply = k => { set(k); requestAnimationFrame(() => document.querySelector(`.st[data-rid="${CSS.escape(r.id)}"]`)?.focus({ preventScroll: true })); }; // 다시 그려도 키보드 포커스 유지(화면은 따라가지 않음)
+    b.onclick = () => apply(n);
+    b.oncontextmenu = e => { e.preventDefault(); if (!touch) statusMenu(b, c, apply); }; // 터치로 꾹 누를 때 브라우저가 보내는 우클릭은 무시
+    b._finish = () => apply('done');
+    b.onpointerdown = e => { touch = e.pointerType !== 'mouse'; if (can && e.button === 0) holdDone(e, b); };
+    b.onkeydown = () => { touch = false; };
     return b;
+  }
+  function holdDone(e, b) {
+    const x = e.clientX, y = e.clientY, ends = ['pointerup', 'pointercancel', 'blur'];
+    const stop = ev => { if (ev?.type === 'blur' && ev.target !== window) return; /* 다른 칸에서 초점이 옮겨온 것은 취소가 아님 */ clearTimeout(timer); b.classList.remove('holding'); ends.forEach(t => removeEventListener(t, stop, true)); removeEventListener('pointermove', move, true); };
+    const move = ev => { if (Math.hypot(ev.clientX - x, ev.clientY - y) > 12) stop(); }; // 스크롤·밖으로 나가면 취소
+    const timer = setTimeout(() => {
+      stop();
+      const eat = ev => { ev.preventDefault(); ev.stopPropagation(); }; // 손을 뗄 때 따라오는 클릭이 새로 그린 버튼을 누르지 않게
+      addEventListener('click', eat, true);
+      const up = () => { ['pointerup', 'pointercancel'].forEach(t => removeEventListener(t, up, true)); setTimeout(() => removeEventListener('click', eat, true), 60); };
+      ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, up, true));
+      const now = b.isConnected ? b : document.querySelector(`.st[data-rid="${CSS.escape(b.dataset.rid)}"]`); // 누르는 사이 다시 그려졌으면 새 버튼으로
+      if (!now?.classList.contains('st-done')) now?._finish(); navigator.vibrate?.(15);
+    }, HOLD_MS);
+    b.classList.add('holding'); ends.forEach(t => addEventListener(t, stop, true)); addEventListener('pointermove', move, true);
   }
   function statusMenu(anchor, current, set, onDelete, extras = []) {
     document.querySelector('.st-menu')?.remove();
@@ -396,7 +413,7 @@
     m.style.left = Math.min(innerWidth - m.offsetWidth - 8, a.left) + 'px';
     m.style.top = (a.bottom + h + 8 > innerHeight ? a.top - h - 4 : a.bottom + 4) + 'px';
     const items = [...m.querySelectorAll('button')];
-    const close = (refocus = true) => { m.remove(); removeEventListener('pointerdown', outside, true); if (refocus && anchor.isConnected) anchor.focus(); };
+    const close = (refocus = true) => { m.remove(); removeEventListener('pointerdown', outside, true); if (refocus && anchor.isConnected) anchor.focus({ preventScroll: true }); };
     const outside = e => { if (!m.contains(e.target)) close(false); };
     addEventListener('pointerdown', outside, true);
     items.forEach((it, i) => {
@@ -1625,6 +1642,12 @@
   addEventListener('stockchange', () => { if (state.view === 'clinic') renderClinic(); }); // 재고 부족 수가 바뀌면 홈 카드도
   function render() { renderDatestrip(); renderShared(); renderReport(); renderTimeline(); loadDone(); $('btnCollapse').classList.toggle('on', state.collapse); $('btnCollapse').setAttribute('aria-pressed', state.collapse); $('btnDoneSort').classList.toggle('on', state.doneLast); $('btnDoneSort').setAttribute('aria-pressed', state.doneLast); }
 
+  // 다시 그리는 동안 화면이 잠깐 짧아져도 보던 자리를 지킨다(버튼을 눌렀는데 위로 튀지 않게). 새 render 함수도 여기에 넣을 것
+  { const k = window.keepScroll || (f => f);
+    render = k(render); renderReport = k(renderReport); renderShared = k(renderShared); renderTimeline = k(renderTimeline); renderDone = k(renderDone);
+    renderDirector = k(renderDirector); renderHome = k(renderHome); renderMe = k(renderMe); renderTeam = k(renderTeam); renderSettings = k(renderSettings);
+    renderNoticeHub = k(renderNoticeHub); paintNotices = k(paintNotices); renderHospital = k(renderHospital); renderLeaves = k(renderLeaves); renderClinic = k(renderClinic); }
+
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
     if (b.dataset.view === 'memo') return hub('MemoHub').then(h => h?.toggle()); // 메모는 지금 화면 위에 떠 있는 창
     if (b.classList.contains('active') && b.dataset.view !== 'clinic') {
@@ -2138,7 +2161,7 @@
         <div class="pm-wrap"><table class="pm-table"><thead><tr><th scope="col" class="pm-who">사람</th>${keys.map(k => `<th scope="col"><button type="button" class="pm-col" data-k="${k}" title="이 열 전체 바꾸기">${esc(short[k])}</button></th>`).join('')}</tr></thead>
         <tbody>${adminRow()}${order.map(t => `<tr class="pm-team"><th colspan="${keys.length + 1}">${esc(t)} <small>${groups[t].length}명</small></th></tr>${groups[t].map(n => `<tr><th scope="row" class="pm-who"><div><b>${esc(disp(n))}</b>${disp(n) !== n ? `<small>${esc(n)}</small>` : ''}</div><select class="pm-role" data-n="${esc(n)}" aria-label="${esc(disp(n))} 역할로 채우기"><option value="">역할로 채우기…</option>${Object.keys(ROLE_PRESETS).map(r => `<option>${esc(r)}</option>`).join('')}</select></th>${keys.map(k => `<td>${cell(n, k)}</td>`).join('')}</tr>`).join('')}`).join('')}</tbody></table></div>
         <div class="pm-bar${nd ? ' on' : ''}" role="status">${barHtml(nd)}</div>`;
-      const qi = box.querySelector('.pm-q'); qi.oninput = () => { q = qi.value.trim(); const at = qi.selectionStart; paintAll(); const n2 = box.querySelector('.pm-q'); n2.focus(); n2.setSelectionRange(at, at); };
+      const qi = box.querySelector('.pm-q'); qi.oninput = () => { q = qi.value.trim(); const at = qi.selectionStart; paintAll(); const n2 = box.querySelector('.pm-q'); n2.focus({ preventScroll: true }); n2.setSelectionRange(at, at); };
     };
     const setCell = (n, k, v) => { if (!draft[n] || draft[n][k] === v) return; draft[n][k] = v; const b = box.querySelector(`.pm-c[data-n="${CSS.escape(n)}"][data-k="${k}"]`); if (b) b.outerHTML = cell(n, k); };
     const bar = () => { const nd = dirty(), b = box.querySelector('.pm-bar'); b.classList.toggle('on', !!nd); b.innerHTML = barHtml(nd); };
