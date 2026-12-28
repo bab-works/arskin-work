@@ -2550,17 +2550,18 @@ thead .pm-who{z-index:3}
 .rb-tabs button b{color:var(--text)}.rb-tabs button.hot b{color:var(--red)}
 .rb-cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding-bottom:20px}
 .rb-col{min-width:0;display:flex;flex-direction:column;min-height:180px;max-height:440px;box-sizing:border-box;background:var(--grey100);border-radius:var(--r-md);padding:10px 8px 8px;transition:background var(--dur-fast),box-shadow var(--dur-fast)}
-.rb-col.c2{background:color-mix(in srgb,var(--st-check) 8%,var(--grey100))}
+.rb-col.c3{background:color-mix(in srgb,var(--st-check) 8%,var(--grey100))}
 .rb-col.c4{background:color-mix(in srgb,var(--st-done) 7%,var(--grey100))}
-.rb-col.drop{box-shadow:inset 0 0 0 2px var(--blue);background:var(--blue-weak)}
+.rb :is(.rb-col,.rb-lane).drop{box-shadow:inset 0 0 0 2px var(--blue);background:var(--blue-weak)}
 .rb-col h3{display:flex;align-items:baseline;gap:6px;margin:0 6px 6px;font-size:14px;font-weight:700}
 .rb-col h3 span{color:var(--text-2);font-weight:600;font-size:13px}
 .rb-col h3 :is(em,small){margin-left:auto;font-style:normal;font-size:12px;font-weight:700;color:var(--red);white-space:nowrap}.rb-col h3 small{font-weight:500;color:var(--text-2)}
 .rb-scroll{flex:1;min-height:0;overflow-y:auto;padding:0 2px 2px}
-.rb-grp{display:flex;align-items:center;margin:10px 6px 4px;font-size:12px;font-weight:600;color:var(--text-2)}.rb-grp:first-child{margin-top:2px}
-.rb-grp span{margin-left:5px;font-weight:500}
-.rb-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;flex:none}
-.rb-hw{background:#8b3dd9}.rb-in-dot{background:#0a7f86}.rb-me{background:#b45309}.rb-none{background:var(--text-3)}
+/* 숙제·내부촬영: 위 국내 / 아래 국외. 상자 없이 가는 선 하나로만 나누고 카드는 칸 너비를 다 쓴다. 적은 쪽은 다 보이고 많은 쪽(big)이 줄어들어 두 줄 모두 늘 보인다 */
+.rb-lane{flex:1 0 auto;min-height:76px;display:flex;flex-direction:column;border-radius:var(--r-sm,8px)}.rb-lane.big{flex-shrink:1;min-height:130px}
+.rb-lane h4{display:flex;align-items:center;gap:5px;margin:0 6px;min-height:24px;font-size:12px;font-weight:600;color:var(--text-2)}.rb-lane h4 span{font-weight:500}
+.rb-lane h4::after{content:"";flex:1;height:1px;margin-left:4px;background:var(--border-strong,#d1d6db)}
+.rb-lane+.rb-lane{margin-top:6px}
 .rb-cards{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .rb-card{display:flex;align-items:center;gap:4px;min-height:38px;padding:0 4px 0 10px;background:var(--card);border-radius:8px;box-shadow:0 1px 1px rgba(0,0,0,.06);cursor:grab;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .rb.ro .rb-card{cursor:default;padding-right:10px}
