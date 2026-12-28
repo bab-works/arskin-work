@@ -216,7 +216,7 @@ function doPost_(e) {
   if (body.action === 'planRename') { try { return json(planRename_(body.row, body.title, body.owner)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsDelete') { try { return json(reelsDelete_(body.row)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsTitle') { try { return json(reelsTitle_(body.row, body.title)); } catch (err) { return json({ error: err.message }); } }
-  if (body.action === 'reelsType') { try { return json(reelsType_(body.row, body.type)); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'reelsType') { try { return json(reelsType_(body.row, body.type, body.kind)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsReject') { try { return json({ ok: reelsShot_(body.row, '기각') }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'reelsShot') { try { return json({ ok: reelsShot_(body.row, body.undo ? '' : undefined) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'leaveLog') { try { return json({ log: leaveLogList_(memberFor_(body.code)) }); } catch (err) { return json({ error: err.message }); } }
@@ -2217,15 +2217,18 @@ function reelsRefAdd_(b) {
   } finally { lock.releaseLock(); }
 }
 
-// 영상 기획 행의 방식(K열)만 바꾼다: 미배치 레퍼런스를 숙제/내부촬영/릴스촬영(원장님 릴스 촬영 리스트로 옮김)으로 배치
+// 영상 기획 행의 방식(K열)과, kind 를 주면 타겟팅(J열, 국내/영어)도 바꾼다. 단계일은 방식이 바뀔 때만 새로 적는다: 미배치 레퍼런스를 숙제/내부촬영/릴스촬영(원장님 릴스 촬영 리스트로 옮김)으로 배치
 var REEL_TYPES_ = ['미배치', '숙제', '내부촬영', '릴스촬영'];
-function reelsType_(row, type) {
+function reelsType_(row, type, kind) {
   row = Number(row); if (REEL_TYPES_.indexOf(type) < 0) throw new Error('방식을 확인해 주세요');
+  if (kind && kind !== '국내' && kind !== '영어') throw new Error('타겟팅을 확인해 주세요');
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var sh = contentPlanSheet(SpreadsheetApp.openById(CALENDAR_SS_ID));
     if (!Number.isInteger(row) || row < 4 || row > sh.getLastRow()) throw new Error('기획 행 번호가 올바르지 않습니다');
-    sh.getRange(row, 11).setValue(type); reelStageAt_(sh, row); SpreadsheetApp.flush(); contentDirty_();
+    if (kind) sh.getRange(row, 10).setValue(kind);
+    if (String(sh.getRange(row, 11).getDisplayValue()).trim() !== type) { sh.getRange(row, 11).setValue(type); reelStageAt_(sh, row); }
+    SpreadsheetApp.flush(); contentDirty_();
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
