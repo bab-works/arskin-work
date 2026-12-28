@@ -11,8 +11,9 @@ d = lambda n: (datetime.date.fromisoformat(TODAY) - datetime.timedelta(days=n)).
 PLAN = [
     dict(row=10, title='검수 보유본 오래됨', kind='국내', type='릴스촬영', shot=True, edit=False, at=d(16), ref='https://www.instagram.com/reel/ABC123/'),
     dict(row=11, title='검수 원장님 숙제', kind='국내', type='숙제', shot=False, edit=False, at=d(3), ref=''),
-    dict(row=12, title='검수 업로드 대기', kind='국내', type='내부촬영', shot=True, edit=True, at=d(1), ref=''),
+    dict(row=12, title='검수 마케터 직접', kind='', type='내부촬영', shot=False, edit=False, at=d(1), ref=''),
     dict(row=13, title='검수 미배치 기획', kind='국내', type='미배치', shot=False, edit=False, at='', ref=''),
+    dict(row=14, title='검수 국외 릴스', kind='영어', type='릴스촬영', shot=False, edit=False, at=d(2), ref=''),
 ]
 
 with sync_playwright() as pw:
@@ -47,45 +48,58 @@ with sync_playwright() as pw:
         assert page.locator('.rb-toggle').get_attribute('aria-expanded') == 'true' and page.locator('.rb-fold').bounding_box()['height'] > 150
         assert page.evaluate("localStorage.reelsBoardOpen") == '1'
         if vw[0] == 1440: assert page.locator('.rb').bounding_box()['y'] < page.locator('#sharedcal').bounding_box()['y']
-        assert page.locator('.rb-card').count() == 4 and page.locator('.rb-col').count() == 5
-        first = page.locator('.rb-col[data-g="2"] .rb-card').first
+        assert page.locator('.rb-card').count() == 5 and page.locator('.rb-col').count() == 5
+        assert [t.split('\n')[0].rstrip('0123456789') for t in page.locator('.rb-col h3').all_inner_texts()] == ['미배치', '숙제', '내부촬영', '촬영본 보유', '업로드']
+        lane = lambda g, k: page.locator(f'.rb-lane[data-g="{g}"][data-kind="{k}"]')
+        assert lane(1, '국내').locator('.rb-card').count() == 1 and lane(1, '영어').locator('.rb-card').count() == 0
+        assert '검수 마케터 직접' in lane(2, '국내').inner_text() and '검수 국외 릴스' in lane(2, '영어').inner_text(), '타겟팅이 비면 국내'
+        first = page.locator('.rb-col[data-g="3"] .rb-card').first
         assert '검수 보유본 오래됨' in first.inner_text() and 'D+16' in first.inner_text(), first.inner_text()
         assert page.locator('.rb-card.a2').count() >= 1
         if out: page.wait_for_timeout(300); page.screenshot(path=f'{out}-{vw[0]}.png')
         if vw[0] == 1440:
-            # 끌어 옮기기: 보유 → 업로드 대기
-            b = first.bounding_box(); t = page.locator('.rb-col[data-g="3"]').bounding_box()
-            page.mouse.move(b['x'] + 30, b['y'] + b['height'] / 2); page.mouse.down()
-            page.mouse.move(b['x'] + 60, b['y'] + 20, steps=3)
-            page.mouse.move(t['x'] + t['width'] / 2, t['y'] + 100, steps=8)
-            assert page.locator('.rb-col.drop[data-g="3"]').count() == 1
-            # 끄는 동안 보드가 반투명해지면 뒤 화면이 겹쳐 보인다(공통 .dragging 규칙과 이름 충돌 재발 방지)
-            assert page.evaluate("getComputedStyle(document.querySelector('.rb')).opacity") == '1', '끄는 동안 보드가 반투명함'
-            if out: page.screenshot(path=f'{out}-drag.png')
-            page.mouse.up(); page.wait_for_timeout(1500)
-            st = [c for c in calls if c.get('action') == 'reelsStep']
-            assert st and st[0]['step'] == '편집' and st[0]['on'] is True and str(st[0]['row']) == '10', st
-            rows = [r for c in calls if c.get('action') == 'upsert' for r in c['rows']]
+            def drag(title, target, check=None):
+                b = page.locator('.rb-card', has_text=title).bounding_box(); t = target.bounding_box()
+                page.mouse.move(b['x'] + 30, b['y'] + b['height'] / 2); page.mouse.down(); page.mouse.move(b['x'] + 60, b['y'] + 20, steps=3)
+                page.mouse.move(t['x'] + t['width'] / 2, t['y'] + t['height'] - 20, steps=8)
+                if check: check()
+                page.mouse.up(); page.wait_for_timeout(1500)
+            col = lambda g: page.locator(f'.rb-col[data-g="{g}"]')
+            acts = lambda a: [c for c in calls if c.get('action') == a]
+            # 보유 → 업로드: 편집 + 업로드
+            def over():
+                assert page.locator('.rb-col.drop[data-g="4"]').count() == 1
+                # 끄는 동안 보드가 반투명해지면 뒤 화면이 겹쳐 보인다(공통 .dragging 규칙과 이름 충돌 재발 방지)
+                assert page.evaluate("getComputedStyle(document.querySelector('.rb')).opacity") == '1', '끄는 동안 보드가 반투명함'
+                if out: page.screenshot(path=f'{out}-drag.png')
+            drag('검수 보유본 오래됨', col(4), over)
+            assert [(c['step'], c['on'], str(c['row'])) for c in acts('reelsStep')] == [('편집', True, '10'), ('업로드', True, '10')], calls
+            rows = [r for c in acts('upsert') for r in c['rows']]
             assert any(r['section'] == '변동업무' and r['status'] == 'done' and '검수 보유본 오래됨' in r['text'] for r in rows), rows
             assert any(r['section'] == '릴스업무' and r['col'] == 'plan:10' and r['start'] == '촬영,편집' for r in rows), rows
-            assert page.locator('.rb-col[data-g="3"] .rb-card', has_text='검수 보유본 오래됨').count() == 1
-            # 되돌리기: 업로드 대기 → 촬영본 보유
-            c = page.locator('.rb-col[data-g="3"] .rb-card', has_text='검수 보유본 오래됨'); b = c.bounding_box(); t = page.locator('.rb-col[data-g="2"]').bounding_box()
-            page.mouse.move(b['x'] + 30, b['y'] + b['height'] / 2); page.mouse.down(); page.mouse.move(t['x'] + t['width'] / 2, t['y'] + 100, steps=8); page.mouse.up(); page.wait_for_timeout(1200)
-            st = [c for c in calls if c.get('action') == 'reelsStep']
-            assert st[-1]['step'] == '편집' and st[-1]['on'] is False, st
+            assert col(4).locator('.rb-card', has_text='검수 보유본 오래됨').count() == 1
+            # 되돌리기: 업로드 → 보유
+            calls.clear(); drag('검수 보유본 오래됨', col(3))
+            assert [(c['step'], c['on']) for c in acts('reelsStep')] == [('업로드', False), ('편집', False)] and not acts('reelsType'), calls
+            # 국내 → 국외: 타겟팅만 바뀌고 방식은 그대로. 제자리에 놓으면 아무것도 저장하지 않는다
+            calls.clear(); drag('검수 국외 릴스', lane(2, '영어')); assert not calls, calls
+            drag('검수 국외 릴스', lane(2, '국내')); assert [(c['type'], c['kind']) for c in acts('reelsType')] == [('릴스촬영', '국내')] and not acts('reelsStep'), calls
+            assert lane(2, '국내').locator('.rb-card', has_text='검수 국외 릴스').count() == 1
+            # 미배치 → 숙제 국외 → 내부촬영 국내 → 미배치
+            calls.clear(); drag('검수 미배치 기획', lane(1, '영어')); drag('검수 미배치 기획', lane(2, '국내')); drag('검수 미배치 기획', col(0))
+            assert [(c['type'], c.get('kind')) for c in acts('reelsType')] == [('숙제', '영어'), ('내부촬영', '국내'), ('미배치', None)] and not acts('reelsStep'), calls
             # 제목 고치기
-            page.locator('.rb-card .rb-t', has_text='검수 업로드 대기').click(); page.keyboard.press('End'); page.keyboard.type(' 수정'); page.keyboard.press('Enter'); page.wait_for_timeout(800)
+            page.locator('.rb-card .rb-t', has_text='검수 마케터 직접').click(); page.keyboard.press('End'); page.keyboard.type(' 수정'); page.keyboard.press('Enter'); page.wait_for_timeout(800)
             rn = [c for c in calls if c.get('action') == 'planRename']
-            assert rn and rn[-1]['title'] == '검수 업로드 대기 수정' and str(rn[-1]['row']) == '12', rn
+            assert rn and rn[-1]['title'] == '검수 마케터 직접 수정' and str(rn[-1]['row']) == '12', rn
             # 링크 팝업은 보드 위에
             page.locator('.rb-card', has_text='검수 보유본 오래됨').locator('.rb-ln').click(); page.locator('.reel-pop').wait_for()
             if out: page.screenshot(path=f'{out}-pop.png')
             page.keyboard.press('Escape'); page.wait_for_timeout(300)
-            # 추가(Enter) → 영상 기획 + 촬영 대기 카드
+            # 추가(Enter) → 영상 기획 + 내부촬영 카드
             page.locator('.rb-add').fill('검수 새 릴스'); page.keyboard.press('Enter'); page.wait_for_timeout(500)
             assert [c for c in calls if c.get('action') == 'reelsAdd'][-1]['title'] == '검수 새 릴스'
-            assert page.locator('.rb-col[data-g="1"] .rb-card', has_text='검수 새 릴스').count() == 1 and page.locator('.rb-add').input_value() == ''
+            assert lane(2, '국내').locator('.rb-card', has_text='검수 새 릴스').count() == 1 and page.locator('.rb-add').input_value() == ''
             # 쓰는 중에 화면을 다시 그려도 글자가 남는다
             page.locator('.rb-add').fill('쓰는 중'); page.evaluate("document.querySelector('#btnCollapse').click()"); page.wait_for_timeout(200)
             assert page.locator('.rb-add').input_value() == '쓰는 중'; page.locator('.rb-add').fill('')
@@ -98,8 +112,7 @@ with sync_playwright() as pw:
             # 원장님 워크시트: 같은 보드. 원장님 시트에는 아무것도 쓰지 않고 릴스 담당자 시트의 릴스업무 행만 고친다
             page.evaluate("document.querySelector('#sidebar [data-view=director]').click()"); page.wait_for_timeout(1000)
             assert page.locator('.rb').is_visible() and page.locator('.rb-col').count() == 5
-            calls.clear(); c = page.locator('.rb-col[data-g="1"] .rb-card', has_text='검수 원장님 숙제'); b = c.bounding_box(); t = page.locator('.rb-col[data-g="2"]').bounding_box()
-            page.mouse.move(b['x'] + 30, b['y'] + 20); page.mouse.down(); page.mouse.move(t['x'] + t['width'] / 2, t['y'] + 100, steps=8); page.mouse.up(); page.wait_for_timeout(1500)
+            calls.clear(); drag('검수 원장님 숙제', col(3))
             ups = [(c['who'], r['section'], r.get('start')) for c in calls if c.get('action') == 'upsert' for r in c['rows']]
             assert ('전성환', '릴스업무', '촬영') in ups and not any(w == '원장님' and s in ('릴스업무', '변동업무') for w, s, _ in ups), ups
             # 다른 마케터 보고서에는 보드가 없다

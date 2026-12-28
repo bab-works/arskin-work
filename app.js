@@ -761,7 +761,6 @@
   const REEL_STEPS = ['촬영', '편집', '업로드'];
   // 보고서 카드 배치(사람별 브라우저 저장): 왼쪽·오른쪽 두 칸, 순서, 카드별 테두리·채우기 색
   /* ---------- 릴스 보드(reels-board.js): 카드를 다른 칸으로 끌면 단계 이동 → 영상 기획 시트 + 오늘 릴스 업무 행 + 완료 업무 ---------- */
-  const REEL_STAGE_STEP = ['', '촬영', '편집', '업로드']; // 칸 k → k+1 로 갈 때 켜는 단계(0→1 은 배치)
   const planOf = r => [r.col, r.start, r.end].map(String).find(x => /^plan:\d+$/.test(x)); // 영상 기획과 연결된 행
   const hwByPlan = rows => Object.fromEntries((rows || []).filter(r => (r.section === '원장님숙제' || (r.section === '원장님리스트' && r.col === '릴스촬영')) && planOf(r)).map(r => [planOf(r), r])); // 원장님 숙제·내부 촬영 리스트
   // 보드는 두 화면에서 같이 쓰므로, 지금 열린 시트면 화면 값을, 아니면 그 사람의 오늘 시트를 읽어서 고친다
@@ -788,13 +787,14 @@
     }
     return j;
   }
-  async function reelMove(p, to) {
-    const from = window.ReelsBoard.stage(p), name = window.ReelsBoard.COLS[to]; let link = '';
+  async function reelMove(p, to, kind) { // to: ReelsBoard.COLS 번호, kind: 숙제·내부촬영 칸의 국내/영어(국외)
+    const from = window.ReelsBoard.stage(p), name = window.ReelsBoard.COLS[to] + (kind ? (kind === '영어' ? ' 국외' : ' 국내') : ''); let link = '';
+    const type = to === 0 ? '미배치' : to === 1 ? '숙제' : /^(내부|릴스)촬영$/.test(p.type) || (to > 2 && p.type === '숙제') ? p.type : '내부촬영';
     try {
-      if (from === 0 && to > 0) { await api.post({ action: 'reelsType', row: p.row, type: '내부촬영' }); p.type = '내부촬영'; p.at = todayKst(); }
-      for (let k = from; k < to; k++) if (k > 0) { const j = await reelStep(p, REEL_STAGE_STEP[k], true); link = j.link || link; }
-      for (let k = from; k > to; k--) if (k > 1) await reelStep(p, REEL_STAGE_STEP[k - 1], false); else { await api.post({ action: 'reelsType', row: p.row, type: '미배치' }); p.type = '미배치'; }
-      toast(to === 4 && !link ? '업로드로 기록했어요. 콘텐츠 캘린더에 게시물이 올라오면 링크가 채워집니다' : `"${p.title}" ${name}(으)로 ${to > from ? '옮겼어요' : '되돌렸어요'}`);
+      if (from > 2) for (const [st, k] of [['업로드', 'up'], ['편집', 'edit'], ['촬영', 'shot']]) if (p[k] && to < (st === '촬영' ? 3 : 4)) await reelStep(p, st, false);
+      if (type !== p.type || (kind && kind !== p.kind)) { await api.post({ action: 'reelsType', row: p.row, type, ...(kind && { kind }) }); if (type !== p.type) p.at = todayKst(); p.type = type; if (kind) p.kind = kind; }
+      if (to > 2) for (const [st, k] of [['촬영', 'shot'], ['편집', 'edit'], ['업로드', 'up']]) if (!p[k] && (st === '촬영' || to === 4)) { const j = await reelStep(p, st, true); link = j.link || link; }
+      toast(to === 4 && !link ? '업로드로 기록했어요. 콘텐츠 캘린더에 게시물이 올라오면 링크가 채워집니다' : `"${p.title}" ${name}(으)로 ${to >= from ? '옮겼어요' : '되돌렸어요'}`);
     } catch (e) { toast('영상 기획 반영 실패: ' + e.message); throw e; }
     finally { cacheSet('reelsPlan', state.reelPlan); render(); }
   }
