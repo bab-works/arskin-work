@@ -2598,3 +2598,4 @@ thead .pm-who{z-index:3}
   .rb-col{flex:0 0 88%;scroll-snap-align:start;max-height:60dvh}
   .rb-card{min-height:44px}.rb-ln,.rb-more-btn{width:40px;height:40px}.rb-more{min-height:40px}.rb-add{min-height:44px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){.rb-fold,.rb-sub>span{transition:none}}
+@media(min-width:601px){.lvm-nums:has(>div:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}} /* 이월 칸이 있을 때 */

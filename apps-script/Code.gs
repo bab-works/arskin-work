@@ -1760,7 +1760,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-28.igall'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-28.carry2'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -1821,6 +1821,7 @@ function staffSheet_() {
   if (!sh) { sh = ss.insertSheet('staff'); sh.getRange('A:F').setNumberFormat('@'); sh.appendRow(['이름', '부서', '색', '별칭', '입사일', '생일']); sh.setFrozenRows(1); }
   if (sh.getRange(1, 6).getValue() !== '생일') { sh.getRange(1, 4, 1, 3).setValues([['별칭', '입사일', '생일']]); sh.getRange('E:F').setNumberFormat('@'); }
   if (sh.getRange(1, 7).getValue() !== '직책') { sh.getRange(1, 7).setValue('직책'); sh.getRange('G:G').setNumberFormat('@'); }
+  if (sh.getRange(1, 8).getValue() !== '이월 연차') { sh.getRange('H:I').setNumberFormat('@'); sh.getRange(1, 8, 1, 2).setValues([['이월 연차', '이월 적용 시작일']]); } // 이월은 적용 시작일(입사 기념일)이 지금 연차 기간과 같을 때만 더한다
   return sh;
 }
 // 접속 계정 이름이 직원 명단의 별칭(예: 골져스차)이면 본명(차가영)으로 본다. 이름 목록 권한(관리자급·공지 작성 등)과 오프표 이름 맞추기에 쓴다
@@ -1828,15 +1829,15 @@ var CANON_ = null;
 function canon_(n) { n = String(n || '').trim(); if (!CANON_) { CANON_ = {}; try { staffList_().forEach(function (x) { CANON_[x.name] = x.name; if (x.alias) CANON_[String(x.alias).trim()] = x.name; }); } catch (e) {} } return CANON_[n] || n; }
 function namesOf_(n) { var c = canon_(n), out = [String(n || '').trim(), c]; try { staffList_().forEach(function (x) { if (x.name === c && x.alias) out.push(String(x.alias).trim()); }); } catch (e) {} return out.filter(function (x, i, a) { return x && a.indexOf(x) === i; }); }
 function inList_(list, me) { return !!me && (list.indexOf(me) >= 0 || list.indexOf(canon_(me)) >= 0); }
-function staffList_() { var sh = staffSheet_(); if (sh.getLastRow() < 2) return []; return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues().filter(function (r) { return r[0]; }).map(function (r) { return { name: r[0], team: r[1], color: r[2], alias: r[3], hired: r[4], birth: r[5], pos: r[6] }; }); }
+function staffList_() { var sh = staffSheet_(); if (sh.getLastRow() < 2) return []; return sh.getRange(2, 1, sh.getLastRow() - 1, 9).getDisplayValues().filter(function (r) { return r[0]; }).map(function (r) { return { name: r[0], team: r[1], color: r[2], alias: r[3], hired: r[4], birth: r[5], pos: r[6], carry: r[7], carryFrom: r[8] }; }); }
 function staffSave_(list) {
   var clean = (list || []).filter(function (x) { return x && String(x.name || '').trim(); }).slice(0, 200);
   clean.forEach(function (x) { var w = String(x.was || ''); if (w && w !== String(x.name).trim() && (w === ADMIN || w === DIRECTOR || OFFBOARDERS.indexOf(w) >= 0 || isMarketer_(w))) throw new Error(w + '님은 다른 기능과 이름이 묶여 있어 본명을 바꿀 수 없어요. 별칭을 써 주세요'); });
-  var old = {}; staffList_().forEach(function (y) { old[y.name] = y.pos; }); // 직책을 안 보낸 화면(연월차 명단 등)은 기존 직책 유지
-  var rows = clean.map(function (x) { return [String(x.name).trim().slice(0, 20), String(x.team || '').slice(0, 20), String(x.color || '').slice(0, 10), String(x.alias || '').trim().slice(0, 20), /^\d{4}-\d{2}-\d{2}$/.test(String(x.hired || '')) ? String(x.hired) : '', /^\d{4}-\d{2}-\d{2}$/.test(String(x.birth || '')) ? String(x.birth) : '', String(x.pos != null ? x.pos : (old[x.was || x.name] || '')).trim().slice(0, 20)]; });
+  var old = {}; staffList_().forEach(function (y) { old[y.name] = y; }); // 직책·이월을 안 보낸 화면은 기존 값 유지
+  var rows = clean.map(function (x) { var o = old[x.was || x.name] || {}, cs = x.carry != null ? x : o, cn = Number(cs.carry), cok = cn > 0 && cn <= 99 && cn * 2 % 1 === 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(cs.carryFrom || '')); return [String(x.name).trim().slice(0, 20), String(x.team || '').slice(0, 20), String(x.color || '').slice(0, 10), String(x.alias || '').trim().slice(0, 20), /^\d{4}-\d{2}-\d{2}$/.test(String(x.hired || '')) ? String(x.hired) : '', /^\d{4}-\d{2}-\d{2}$/.test(String(x.birth || '')) ? String(x.birth) : '', String(x.pos != null ? x.pos : (o.pos || '')).trim().slice(0, 20), cok ? String(cn) : '', cok ? String(cs.carryFrom) : '']; });
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
-    var sh = staffSheet_(); if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 7).clearContent(); if (rows.length) sh.getRange(2, 1, rows.length, 7).setValues(rows);
+    var sh = staffSheet_(); if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 9).clearContent(); if (rows.length) sh.getRange(2, 1, rows.length, 9).setValues(rows);
     // 이름을 바꾼 사람은 지난 연월차 기록의 이름도 함께 바꾼다
     var ren = clean.filter(function (x) { return x.was && String(x.was) !== String(x.name).trim(); });
     if (ren.length) { var ls = leaveSheet_(), n = ls.getLastRow(); if (n > 1) { var who = ls.getRange(2, 3, n - 1, 1).getValues(); who.forEach(function (w) { ren.forEach(function (x) { if (String(w[0]) === String(x.was)) w[0] = String(x.name).trim().slice(0, 20); }); }); ls.getRange(2, 3, n - 1, 1).setValues(who); } }

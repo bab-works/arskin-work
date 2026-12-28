@@ -140,3 +140,13 @@ test('반려·신청 취소는 저장하지 않고, 남의 신청은 취소도 �
  t.act('차가영',{ok:false,reason:'인원 부족'});assert.equal(c.leaveReqVisible_('직원A')[0].reason,'인원 부족');
  c.leaveReqEdit_({action:'leaveWithdraw',id:t.rows[1][0]},'직원B');assert.equal(t.rows[1][7],'신청 취소');assert.equal(t.st.wrote,undefined);assert.equal(t.saved.length,0);
 });
+test('이월 연차: 저장·검증, 이월을 안 보낸 화면은 기존 값 유지',()=>{
+ const c=load();let rows=[['차가영','상담','','','2025-04-07','','실장','11','2026-04-07'],['직원B','상담','','','2025-04-07','','','','']];
+ c.PropertiesService={getScriptProperties:()=>({getProperty:()=>null,setProperty(){}})};
+ c.staffSheet_=()=>({getLastRow:()=>rows.length+1,getRange:()=>({getDisplayValues:()=>rows,clearContent(){},setValues:v=>{rows=v}})});
+ vm.runInContext(fs.readFileSync('apps-script/Code.gs','utf8').match(/^function staffList_\(\).*$/m)[0],c);
+ const [a,b]=c.staffSave_([{name:'차가영',team:'상담',hired:'2025-04-07'},{name:'직원B',carry:'3.5',carryFrom:'2026-04-07'}]);
+ assert.deepEqual([a.carry,a.carryFrom,a.pos,b.carry],['11','2026-04-07','실장','3.5']);
+ const r=c.staffSave_([{name:'차가영',carry:'',carryFrom:''},{name:'직원B',carry:'-2',carryFrom:'2026-04-07'}]);
+ assert.deepEqual(Array.from(r,x=>x.carry),['','']);
+});
