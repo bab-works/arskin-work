@@ -106,6 +106,16 @@ test('igMedia: 계정 목록에서 찾아 주소만 돌려주고, 한 계정 오
   assert.ok(!JSON.stringify(mem).includes('SECRET'));
 });
 
+test('igAll: 계정별 주소 묶음을 캐시하고 igMedia 와 함께 쓰며, 오류 계정은 건너뛴다', () => {
+  const { ctx } = load({ IG_ACCESS_TOKENS: 'bad,good' }), mem = {}; let calls = 0;
+  ctx.CacheService = { getScriptCache: () => ({ get: k => mem[k] ?? null, put: (k, v) => { mem[k] = v; }, putAll: o => Object.assign(mem, o), getAll: ks => Object.fromEntries(ks.filter(k => k in mem).map(k => [k, mem[k]])) }) };
+  ctx.instagramRequest_ = (p, token) => { calls++; if (token === 'bad') throw new Error('토큰 만료'); return { data: [{ permalink: 'https://www.instagram.com/reel/OURS_1/', media_type: 'VIDEO', media_url: 'v', thumbnail_url: 't' }], paging: { next: 'https://x/?access_token=SECRET' } }; };
+  const want = { media: { OURS_1: [{ video: true, url: 'v', thumb: 't' }] } }, run = () => JSON.parse(JSON.stringify(ctx.igAll_()));
+  assert.deepEqual(run(), want); assert.equal(calls, 2); assert.deepEqual(run(), want);
+  assert.equal(ctx.igMedia_('OURS_1').items[0].url, 'v'); assert.equal(calls, 2);
+  assert.ok(!JSON.stringify(mem).includes('SECRET'));
+});
+
 test('계정별 이름의 인스타 토큰: 연결됨으로 보고, 시트에는 쓰지 않는다', () => {
   const { ctx } = load({ IG_ACCESS_TOKEN: 'a', IG_ACCESS_TOKEN_ARSKIN: 'a', IG_ACCESS_TOKEN_FIGO: 'b', SUPABASE_SECRET: 'x' });
   assert.deepEqual([...ctx.igTokens_()], ['a', 'b']);

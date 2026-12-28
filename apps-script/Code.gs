@@ -76,6 +76,7 @@ function doGet_(e) {
   if (p.action === 'ping') return json({ v: 28, auth: 'code', content: true, instagram: true, revenue: true }); // 웹앱이 사람별 시트 지원 여부를 확인
   if (p.action === 'content') { try { return json(contentData(p.fresh === '1')); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'calendar') { var cg = calendarGrid(); sbSnapPut_('calendar', { grid: cg }); return json({ grid: cg }); }
+  if (p.action === 'igAll') return json(igAll_());
   if (p.action === 'igMedia') { try { return json(igMedia_(p.media)); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'director') { try { return json({ tasks: directorList_(), me: memberFor_(p.code) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'trash') { try { if (readScope_(memberFor_(p.code), p.code, p.who) !== 'all') return json({ error: '권한이 없습니다' }); return json({ rows: trashList_(p.who) }); } catch (err) { return json({ error: err.message }); } }
@@ -626,6 +627,29 @@ function igIndex_(token, i, fresh) {
   try { cache.put(ck, JSON.stringify({ t: Date.now(), m: map }), 21600); } catch (e) {} // 캐시 한도(100KB)를 넘으면 캐시 없이
   return map;
 }
+function igPick_(m) {
+  var kids = m.children && m.children.data || [];
+  return { found: true, items: (kids.length ? kids : [m]).map(function (x) { return { video: x.media_type === 'VIDEO', url: x.media_url || '', thumb: x.thumbnail_url || '' }; }) };
+}
+// 화면이 한가할 때 미리 받아 두는 묶음(action=igAll): 연결된 계정마다 최근 100개의 주소. 1시간 캐시(글마다 한 칸, igMedia 와 함께 씀).
+function igAll_() {
+  var cache = CacheService.getScriptCache(), all = {};
+  igTokens_().forEach(function (token, i) {
+    try {
+      var codes = JSON.parse(cache.get('igall:' + i) || 'null');
+      if (codes) { var got = cache.getAll(codes.map(function (c) { return 'igm:' + c; })); codes.forEach(function (c) { if (got['igm:' + c]) all[c] = JSON.parse(got['igm:' + c]).items; }); return; }
+      codes = []; var put = {}, after = '';
+      for (var page = 0; page < 2; page++) {
+        var batch = instagramRequest_('me/media?fields=permalink,media_type,media_url,thumbnail_url,children%7Bmedia_type,media_url,thumbnail_url%7D&limit=50' + (after ? '&after=' + encodeURIComponent(after) : ''), token);
+        (batch.data || []).forEach(function (m) { if (!m.permalink) return; var c = instagramLinkKey_(m.permalink), v = igPick_(m); codes.push(c); all[c] = v.items; put['igm:' + c] = JSON.stringify(v); });
+        after = batch.paging && batch.paging.next && batch.paging.cursors && batch.paging.cursors.after;
+        if (!after) break;
+      }
+      cache.putAll(put, 3600); cache.put('igall:' + i, JSON.stringify(codes), 3500);
+    } catch (err) { console.warn('인스타 주소 묶음 실패: ' + err.message); cache.put('igall:' + i, '[]', 600); } // 읽지 못한 계정은 10분간 건너뜀
+  });
+  return { media: all };
+}
 function igMedia_(code) {
   code = String(code || ''); if (!/^[\w-]{5,40}$/.test(code)) throw new Error('게시물 주소를 확인해 주세요.');
   var tokens = igTokens_();
@@ -634,9 +658,8 @@ function igMedia_(code) {
   for (var pass = 0; pass < 2; pass++) for (var i = 0; i < tokens.length; i++) {
     try {
       var id = igIndex_(tokens[i], i, pass === 1)[code]; if (!id) continue;
-      var pick = function (x) { return { video: x.media_type === 'VIDEO', url: x.media_url || '', thumb: x.thumbnail_url || '' }; };
       var m = instagramRequest_(id + '?fields=media_type,media_url,thumbnail_url,children%7Bmedia_type,media_url,thumbnail_url%7D', tokens[i]);
-      var kids = m.children && m.children.data || [], out = { found: true, items: (kids.length ? kids : [m]).map(pick) };
+      var out = igPick_(m);
       cache.put('igm:' + code, JSON.stringify(out), 3600); // 주소는 만료되므로 1시간만
       return out;
     } catch (err) { failed = err.message; } // 한 계정 오류가 다른 계정 조회를 막지 않게
@@ -1737,7 +1760,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-28.igfast'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-28.igall'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
