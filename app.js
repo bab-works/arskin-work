@@ -589,8 +589,8 @@
   }
   function dupMenu(anchor, r) {
     document.querySelector('.dup-pop')?.remove();
-    const b = anchor.getBoundingClientRect(), pop = el(`<div class="dup-pop" role="menu"><button type="button" role="menuitem">복제</button></div>`);
-    Object.assign(pop.style, { left: b.left + 'px', top: b.bottom + 4 + 'px' }); document.body.append(pop); pop.querySelector('button').focus();
+    const pop = el(`<div class="dup-pop" role="menu"><button type="button" role="menuitem">복제</button></div>`);
+    document.body.append(pop); placePop(pop, anchor, { gap: 4 }); pop.querySelector('button').focus();
     pop.querySelector('button').onclick = () => { pop.remove(); duplicateRow(r); };
     setTimeout(() => addEventListener('pointerdown', function off(e) { if (!pop.contains(e.target)) { pop.remove(); removeEventListener('pointerdown', off); } }), 0);
     pop.onkeydown = e => { if (e.key === 'Escape') { pop.remove(); anchor.focus(); } };
@@ -920,14 +920,13 @@
   }, true);
   function tagPop(anchor, t) {
     document.querySelector('.tag-pop')?.remove();
-    const cur = state.tags[t] || {}, b = anchor.getBoundingClientRect();
+    const cur = state.tags[t] || {};
     const pop = el(`<form class="tag-pop" role="dialog" aria-label="${esc(t)} 태그 편집"><div class="tp-head"><span class="cat" style="${tagStyle(t)}">${esc(tagLabel(t))}</span><code>${esc(t)})</code></div>
       <input name="label" placeholder="표시 이름" value="${esc(cur.label || '')}" maxlength="20" aria-label="표시 이름">
       <div class="swatches" role="radiogroup" aria-label="색">${Object.entries(TAG_COLORS).map(([k, c]) => `<label title="${k}"><input type="radio" name="color" value="${k}"${cur.color === k ? ' checked' : ''}><span style="background:${c[0]};border-color:${c[1]}"></span></label>`).join('')}</div>
       <input name="desc" placeholder="설명" value="${esc(cur.desc || '')}" maxlength="60" aria-label="설명">
       <div class="tp-acts"><button type="button" class="tp-del">태그 삭제</button><button class="primary">저장</button></div></form>`);
-    Object.assign(pop.style, { left: Math.max(8, Math.min(innerWidth - 300, b.left)) + 'px', top: Math.min(innerHeight - 260, b.bottom + 6) + 'px' });
-    document.body.append(pop); pop.label.focus();
+    document.body.append(pop); placePop(pop, anchor); pop.label.focus();
     const close = () => { pop.remove(); removeEventListener('pointerdown', off, true); }, off = e => { if (!pop.contains(e.target)) close(); };
     setTimeout(() => addEventListener('pointerdown', off, true), 0);
     pop.onkeydown = e => { if (e.key === 'Escape') close(); };
@@ -944,7 +943,7 @@
     const off = e => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
     pop.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
     document.body.append(pop);
-    const left = Math.max(8, Math.min(innerWidth - 300, b.left + b.width / 2 - 140)); pop.style.left = left + 'px'; pop.style.top = b.bottom + 10 + 'px'; pop.style.setProperty('--tail', (b.left + b.width / 2 - left) + 'px');
+    const left = Math.max(8, Math.min(innerWidth - 288, b.left + b.width / 2 - 140)); placePop(pop, { getBoundingClientRect: () => ({ left, top: b.top, bottom: b.bottom }) }, { gap: 10 }); pop.style.setProperty('--tail', (b.left + b.width / 2 - left) + 'px');
     setTimeout(() => addEventListener('pointerdown', off, true), 0); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   }
   function openFollowMemo(d) {
@@ -1417,10 +1416,8 @@
     $('beWhoWrap').hidden = r.section !== '일정'; if (r.section === '일정') $('beWho').innerHTML = ['공용', ...marketers().map(p => p.name)].map(n => `<option value="${esc(n)}"${n === (r.col || '공용') ? ' selected' : ''}>${n === '공용' ? '마케팅 공용 (모두)' : esc(disp(n))}</option>`).join(''); // 공용은 모든 담당자 필터에 보임
     { const on = r.section === '일정' && !isNew && !isDirector(); $('beAlarmWrap').hidden = !on; if (on) { $('beAlarm').checked = !calMuted().has(String(r.id)); $('beAlarm').disabled = calMuteAll(); $('beAlarmNote').textContent = calMuteAll() ? '캘린더 오른쪽 위에서 전체 알림이 꺼져 있어요' : '아침 요약·30분 전 알림 · 나에게만 적용'; } }
     $('beCopyWrap').hidden = !!isNew; $('beCopyDate').value = shiftDate(r.date, 7);
-    const a = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2 - 130, top: innerHeight / 2 - 80, width: 0 };
-    p.style.left = Math.max(8, Math.min(innerWidth - 350, a.left - 350)) + 'px';
-    p.style.top = Math.max(8, Math.min(innerHeight - 170, a.top)) + 'px';
-    $('beTitle').focus();
+    placePop(p, anchor, { side: true, gap: 10 }); p.scrollTop = 0;
+    $('beTitle').focus({ preventScroll: true });
   }
   function closeEditor() { $('blockEditor').classList.add('hidden'); editing = null; }
   addEventListener('pointerdown', e => { if (editing && !$('blockEditor').contains(e.target) && !e.target.closest('.sc-add,.sc-ev,.tl-block,.tl-grid')) closeEditor(); }, true);
@@ -1816,12 +1813,11 @@
     document.querySelector('.month-pop')?.remove();
     let y = +anchor.slice(0, 4);
     const pop = el('<div class="month-pop range-pop" role="dialog" aria-label="달 고르기"></div>'); document.body.append(pop);
-    const r = anchorEl.getBoundingClientRect(); pop.style.top = r.bottom + 6 + 'px'; pop.style.left = Math.max(8, Math.min(innerWidth - 300, r.left + r.width / 2 - 150)) + 'px';
     const close = () => { pop.remove(); removeEventListener('pointerdown', out, true); }, out = e => { if (!pop.contains(e.target) && e.target !== anchorEl) close(); };
     addEventListener('pointerdown', out, true);
     const paint = () => { pop.innerHTML = `<div class="rp-head"><button type="button" data-y="-1" aria-label="이전 해">‹</button><b>${y}년</b><button type="button" data-y="1" aria-label="다음 해">›</button></div><div class="mp-grid">${Array.from({ length: 12 }, (_, i) => `<button type="button" data-mo="${i + 1}" class="${y === +anchor.slice(0, 4) && i + 1 === +anchor.slice(5, 7) ? 'edge' : ''}">${i + 1}월</button>`).join('')}</div>`; };
     pop.onclick = e => { const yb = e.target.closest('[data-y]'); if (yb) { y += +yb.dataset.y; return paint(); } const m = e.target.closest('[data-mo]'); if (m) { close(); go(`${y}-${String(m.dataset.mo).padStart(2, '0')}-01`); } };
-    paint(); pop.querySelector('.edge, [data-mo]')?.focus();
+    paint(); placePop(pop, anchorEl); pop.querySelector('.edge, [data-mo]')?.focus();
   }
   // 연월차: 공통 시트 leaves 탭
   const LEAVE_KINDS = ['연차', '오전 반차', '오후 반차', '오프'];
@@ -3062,7 +3058,8 @@
     if (!en) return null;
     const used = (state.leaves || []).filter(l => l.who === name && l.date >= en.from && l.date <= today)
       .reduce((n, l) => n + (l.kind === '연차' ? 1 : /반차/.test(l.kind) ? .5 : 0), 0);
-    return { en, used, left: en.days - used };
+    const carry = st.carryFrom === en.from ? +st.carry || 0 : 0, total = en.days + carry; // 이월: 직원 명단에 넣은 값, 그 연차 기간에만
+    return { en, used, carry, total, left: total - used };
   }
   function renderHospital() {
     // 한 화면: 사람별 요약 카드(작게) → 캘린더 → 등록 → 월별 사용(잔여) → 예정·지난 내역
@@ -3093,7 +3090,7 @@
     box.querySelector('.lv-form-open').onclick = () => {
       const name = mgr && state.hospWho ? state.hospWho : me;
       const person = p => { const st = (state.staff || []).find(x => x.name === p.name) || {}, b = leaveBalance(p.name, today);
-        return { ...p, position: st.pos || '', balance: b ? { total: b.en.days, used: b.used, left: b.left } : null }; };
+        return { ...p, position: st.pos || '', balance: b ? { total: b.total, used: b.used, left: b.left } : null }; };
       window.LeaveForm.open({ me: person(staffOf(name)), people: (mgr ? staffAll() : [staffOf(name)]).map(person), today, selectedDate: sel });
     };
     paintNotices();
@@ -3152,12 +3149,11 @@
   function hospAdd(anchor, date) {
     if (!canRegisterLeave() || !state.hospFeed) return;
     document.querySelector('.hosp-pop')?.remove();
-    const self = staffOf(state.dir.me), b = anchor.getBoundingClientRect(), targets = leaveTargets();
+    const self = staffOf(state.dir.me), targets = leaveTargets();
     const pop = el(`<form class="hosp-pop" role="dialog" aria-label="${date} 연월차 등록"><b>${+date.slice(5, 7)}/${+date.slice(8)} ${state.hospFeed.needsApproval ? '연반차 신청 · 오프 등록' : '연월차 등록'}</b>${targets.length ? `<label>직원<select name="who" aria-label="직원" required><option value="">직원을 선택하세요</option>${targets.map(n => `<option value="${esc(n)}"${state.hospWho === n ? ' selected' : ''}>${esc(staffOf(n).label)}</option>`).join('')}</select></label>` : `<span class="hosp-self">${state.hospFeed.needsApproval ? '신청자' : '등록자'}: ${esc(self.label)}</span>`}<div class="hosp-kinds" role="radiogroup">${LEAVE_KINDS.map((k, i) => `<label><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}>${k}</label>`).join('')}</div><input name="memo" aria-label="연월차 메모" placeholder="메모 (선택)" maxlength="60">${state.hospFeed.needsApproval ? '<small class="muted hosp-ask"></small>' : ''}<div class="hosp-acts"><button type="button" data-x>취소</button><button class="primary">등록</button></div></form>`);
     const hint = pop.querySelector('.hosp-ask'), sync = () => { if (!hint) return; const off = pop.elements.kind.value === '오프'; hint.textContent = off ? '오프는 승인 없이 바로 등록돼요' : '차가영 실장님이 승인하면 캘린더와 오프표에 들어가요'; pop.querySelector('.primary').textContent = off ? '등록' : '신청'; };
     pop.onchange = sync; sync();
-    Object.assign(pop.style, { left: Math.min(innerWidth - 280, Math.max(8, b.left - 120)) + 'px', top: Math.min(innerHeight - 280, b.bottom + 4) + 'px' });
-    document.body.append(pop); (pop.querySelector('select') || pop.querySelector('input[name=kind]:checked')).focus();
+    document.body.append(pop); placePop(pop, anchor, { gap: 4 }); (pop.querySelector('select') || pop.querySelector('input[name=kind]:checked')).focus();
     pop.onsubmit = e => { e.preventDefault(); const f = e.target; pop.remove(); leaveEdit({ action: 'leaveAdd', who: f.elements.who?.value, date, kind: f.kind.value, memo: f.memo.value.trim() }); };
     pop.querySelector('[data-x]').onclick = () => pop.remove();
     pop.onkeydown = e => { if (e.key === 'Escape') pop.remove(); };
@@ -3220,13 +3216,15 @@
       if (e.target.closest('.del')) { ask('지난 연월차 기록은 그대로 남아요.', { title: `${p.label}을(를) 명단에서 뺄까요?`, ok: '빼기', danger: true }).then(ok => ok && saveStaff(plain().filter(x => x.name !== p.name))); return; }
       if (!e.target.closest('.lv-edit')) return;
       mgrEl.querySelector('.lv-edit-form')?.remove();
-      const st = stored(p.name), fm = el(`<form class="lv-edit-form"><label>이름<input name="name" value="${esc(p.name)}" maxlength="20" required${p.mk ? ' readonly title="마케터 이름은 접속 코드와 연결돼 있어 여기서 바꾸지 않아요"' : ''}></label><label>별칭<input name="alias" value="${esc(st.alias || (p.mk && p.label !== p.name ? p.label : ''))}" maxlength="20" placeholder="화면에 보일 이름"></label><label>부서${deptSel(p.team || '')}</label><label>입사일<input type="date" name="hired" value="${esc(st.hired || '')}" max="${today}"></label><label>생일<input type="date" name="birth" value="${esc(st.birth || '')}" max="${today}"></label><div class="lv-sw" role="radiogroup" aria-label="배경 색">${sw(p.color)}</div><div class="lv-edit-acts"><button type="button" data-x>취소</button><button class="primary">저장</button></div></form>`);
+      const st = stored(p.name), fm = el(`<form class="lv-edit-form"><label>이름<input name="name" value="${esc(p.name)}" maxlength="20" required${p.mk ? ' readonly title="마케터 이름은 접속 코드와 연결돼 있어 여기서 바꾸지 않아요"' : ''}></label><label>별칭<input name="alias" value="${esc(st.alias || (p.mk && p.label !== p.name ? p.label : ''))}" maxlength="20" placeholder="화면에 보일 이름"></label><label>부서${deptSel(p.team || '')}</label><label>입사일<input type="date" name="hired" value="${esc(st.hired || '')}" max="${today}"></label><label>생일<input type="date" name="birth" value="${esc(st.birth || '')}" max="${today}"></label><label>이월 연차<input type="number" name="carry" value="${leaveBalance(p.name, today)?.carry || ''}" min="0" max="99" step="0.5" placeholder="없으면 비움" title="전년도에서 넘어온 연차. 다음 입사 기념일 전까지 잔여에 더해요"></label><div class="lv-sw" role="radiogroup" aria-label="배경 색">${sw(p.color)}</div><div class="lv-edit-acts"><button type="button" data-x>취소</button><button class="primary">저장</button></div></form>`);
       li.after(fm); fm.querySelector('input[name=alias]').focus();
       fm.querySelector('input[name=custom]').oninput = ev => { fm.querySelectorAll('input[name=color]').forEach(r => r.checked = false); ev.target.dataset.used = '1'; };
       fm.querySelector('[data-x]').onclick = () => fm.remove();
       fm.onsubmit = ev => { ev.preventDefault();
         const name = fm.name.value.trim(), color = fm.querySelector('input[name=color]:checked')?.value || (fm.custom.dataset.used ? fm.custom.value : p.color);
-        const rec = { name, was: p.name, alias: fm.alias.value.trim(), team: fm.team.value.trim(), color, hired: fm.hired.value, birth: fm.birth.value };
+        const rec = { name, was: p.name, alias: fm.alias.value.trim(), team: fm.team.value.trim(), color, hired: fm.hired.value, birth: fm.birth.value }, from = entitle(rec.hired, today)?.from || '', cv = +fm.carry.value || 0;
+        if (cv && !from) return toast('이월 연차는 입사일을 먼저 넣어 주세요');
+        Object.assign(rec, { carry: cv ? String(cv) : '', carryFrom: cv ? from : '' }); // 이번 연차 기간(입사 기념일 기준)에만 적용
         const list = plain(); const i = list.findIndex(x => x.name === p.name); if (i >= 0) list[i] = { ...list[i], ...rec }; else list.push(rec);
         saveStaff(list, `${rec.alias || name} 정보를 저장했습니다`); };
     };
@@ -3238,21 +3236,21 @@
     if (!mgr) { // 본인 카드(크게) + 개인 설정
       const p = staffOf(me), st = (state.staff || []).find(x => x.name === me) || {}, b = balance(me), mine = list, up = sum(mine.filter(l => l.date >= today)), on = memoOn();
       const card = el(`<section class="lv-panel lv-me" style="--pc:${esc(p.color)}"><div class="lvm-top"><i class="lv-dot"></i><div><h2>${esc(p.label)}${p.label !== me ? ` <small>(${esc(me)})</small>` : ''}</h2><p class="muted">${esc(p.team || st.team || '')}${st.hired ? ` · 입사 ${esc(st.hired.replace(/-/g, '. '))}` : ''}${b ? ` · ${b.en.years ? `근속 ${b.en.years}년` : `입사 ${b.en.months}개월`}` : ''}</p></div></div>
-        <dl class="lvm-nums"><div><dt>잔여</dt><dd class="${b && b.left < 0 ? 'neg' : ''}">${b ? b.left : '—'}<small>일</small></dd></div><div><dt>발생</dt><dd>${b ? b.en.days : '—'}<small>일</small></dd></div><div><dt>사용</dt><dd>${b ? b.used : sum(mine.filter(l => l.date <= today))}<small>일</small></dd></div><div><dt>예정</dt><dd>${up}<small>일</small></dd></div></dl>
-        <span class="lv-meter lvm-meter" aria-hidden="true"><i style="width:${b && b.en.days ? Math.min(100, b.used / b.en.days * 100) : 0}%"></i></span>
+        <dl class="lvm-nums"><div><dt>잔여</dt><dd class="${b && b.left < 0 ? 'neg' : ''}">${b ? b.left : '—'}<small>일</small></dd></div><div><dt>발생</dt><dd>${b ? b.en.days : '—'}<small>일</small></dd></div>${b?.carry ? `<div><dt>이월</dt><dd>${b.carry}<small>일</small></dd></div>` : ''}<div><dt>사용</dt><dd>${b ? b.used : sum(mine.filter(l => l.date <= today))}<small>일</small></dd></div><div><dt>예정</dt><dd>${up}<small>일</small></dd></div></dl>
+        <span class="lv-meter lvm-meter" aria-hidden="true"><i style="width:${b && b.total ? Math.min(100, b.used / b.total * 100) : 0}%"></i></span>
         ${b ? '' : '<p class="muted lvm-note">입사일이 등록되면 잔여 연차가 계산돼요. 관리자에게 입사일 등록을 요청해 주세요.</p>'}
         <button type="button" class="lvm-go" data-set="me"><b>개인 설정은 마이페이지에서</b><small>별칭 · 구글 연동 · 알림 · 로그아웃</small><i aria-hidden="true">›</i></button></section>`);
       card.querySelector('.lvm-go').onclick = () => setView('me');
       box.append(card);
     } else box.append(el(`<ul class="lv-people lv-roster" aria-label="직원별 연차 · 눌러서 캘린더 필터">${ppl.map(p => { const mine = list.filter(l => l.who === p.name), up = sum(mine.filter(l => l.date >= today)), b = balance(p.name), on = state.hospWho === p.name;
-      const tip = b ? `발생 ${b.en.days} · 사용 ${b.used} · 예정 ${up} · ${b.en.years ? `근속 ${b.en.years}년` : `입사 ${b.en.months}개월`}` : '입사일을 넣으면 잔여 연차가 계산돼요';
+      const tip = b ? `발생 ${b.en.days}${b.carry ? ` + 이월 ${b.carry} = 총 ${b.total}` : ''} · 사용 ${b.used} · 예정 ${up} · ${b.en.years ? `근속 ${b.en.years}년` : `입사 ${b.en.months}개월`}` : '입사일을 넣으면 잔여 연차가 계산돼요';
       return `<li><button type="button" class="lv-row${on ? ' on' : ''}" style="--pc:${col(p.name)}" data-who="${esc(p.name)}" aria-pressed="${on}" title="${esc(tip)}">
         <i class="lv-dot"></i><b>${esc(p.label)}</b><small>${esc(p.team || '')}</small>
-        <span class="lv-meter" aria-hidden="true"><i style="width:${b && b.en.days ? Math.min(100, b.used / b.en.days * 100) : 0}%"></i></span>
-        <span class="lv-sub2">${b ? `사용 ${b.used}/${b.en.days}${up ? ` · 예정 ${up}` : ''}` : `사용 ${sum(mine)}`}</span>
+        <span class="lv-meter" aria-hidden="true"><i style="width:${b && b.total ? Math.min(100, b.used / b.total * 100) : 0}%"></i></span>
+        <span class="lv-sub2">${b ? `사용 ${b.used}/${b.total}${b.carry ? ` (이월 ${b.carry})` : ''}${up ? ` · 예정 ${up}` : ''}` : `사용 ${sum(mine)}`}</span>
         <span class="lv-num${b && b.left < 0 ? ' neg' : ''}">${b ? `<strong>${b.left}</strong>일` : '<span class="muted">—</span>'}</span></button></li>`; }).join('')}</ul>`));
     box.append(el(`<section class="lv-panel"><h2>월별 사용 · 잔여</h2><div class="lv-table-wrap"><table class="lv-table"><thead><tr><th scope="col">이름</th>${months.map(m => `<th scope="col"${m === curM ? ' class="cur"' : ''}>${+m}월</th>`).join('')}<th scope="col">합계</th><th scope="col" class="lv-leftcol">잔여</th></tr></thead><tbody>${ppl.map(p => { const mine = list.filter(l => l.who === p.name);
-      return `<tr style="--pc:${col(p.name)}"><th scope="row"><i class="lv-dot"></i>${esc(p.label)}</th>${months.map(m => { const v = sum(mine.filter(l => l.date.slice(5, 7) === m)); return `<td class="${m === curM ? 'cur' : ''}${v ? ' on' : ''}">${v ? `<span style="--a:${Math.min(1, .25 + v * .25)}">${v}</span>` : ''}</td>`; }).join('')}<td class="lv-total">${sum(mine)}</td>${(() => { const b = balance(p.name); return `<td class="lv-left${b && b.left < 0 ? ' neg' : ''}" title="${b ? `발생 ${b.en.days}일 - 사용 ${b.used}일` : '입사일을 넣으면 계산돼요'}">${b ? b.left : '—'}</td>`; })()}</tr>`; }).join('')}</tbody></table></div></section>`));
+      return `<tr style="--pc:${col(p.name)}"><th scope="row"><i class="lv-dot"></i>${esc(p.label)}</th>${months.map(m => { const v = sum(mine.filter(l => l.date.slice(5, 7) === m)); return `<td class="${m === curM ? 'cur' : ''}${v ? ' on' : ''}">${v ? `<span style="--a:${Math.min(1, .25 + v * .25)}">${v}</span>` : ''}</td>`; }).join('')}<td class="lv-total">${sum(mine)}</td>${(() => { const b = balance(p.name); return `<td class="lv-left${b && b.left < 0 ? ' neg' : ''}" title="${b ? `발생 ${b.en.days}일${b.carry ? ` + 이월 ${b.carry}일` : ''} - 사용 ${b.used}일` : '입사일을 넣으면 계산돼요'}">${b ? b.left : '—'}</td>`; })()}</tr>`; }).join('')}</tbody></table></div></section>`));
     const kIdx = l => LEAVE_KINDS.indexOf(l.kind) >= 0 ? LEAVE_KINDS.indexOf(l.kind) : 1; // 오프표의 '반차'는 오전 반차 색으로
     const item = l => `<li class="lv-item" style="--pc:${col(l.who)}"><span class="lv-date">${fmtD(l.date)}</span><span class="lv-person"><i class="lv-dot"></i>${esc(staffOf(l.who).label)}</span><span class="lv-kind k-${kIdx(l)}">${esc(l.kind)}</span><span class="lv-memo">${esc(l.memo || '')}</span>${l.src ? '<button type="button" class="lv-src" data-src title="오프표에서 온 연차 · 누르면 오프표로" aria-label="오프표로 이동">오프표</button>' : ''}${canCancelLeave(l) ? `<button type="button" class="del" data-id="${esc(l.id)}" aria-label="${esc(disp(l.who))} ${l.date} ${esc(l.kind)} 삭제">${icon('x', 14)}</button>` : ''}</li>`;
     const up = list.filter(l => l.date >= today), past = list.filter(l => l.date < today).reverse();

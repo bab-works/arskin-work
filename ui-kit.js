@@ -5,6 +5,23 @@ window.keepScroll = fn => (...a) => {
   if (Math.abs(scrollY - y) > 1) scrollTo({ left: x, top: y, behavior: 'instant' });
   return out;
 };
+// 누른 자리(at) 옆이나 아래에 뜨는 작은 창의 위치. 창의 실제 크기를 재서 화면 밖으로 잘리지 않게 한다.
+// 기본: 아래로, 자리가 모자라면 위로. side: 왼쪽(모자라면 오른쪽)에 두고 아래가 모자라면 위로 올린다. at 이 없으면 가운데
+window.placePop = (pop, at, { side = false, gap = 6 } = {}) => {
+  const a = at?.getBoundingClientRect?.(), M = 8;
+  const fit = () => {
+    pop.style.maxHeight = ''; pop.style.overflowY = '';
+    if (pop.offsetHeight > innerHeight - 2 * M) { pop.style.maxHeight = innerHeight - 2 * M + 'px'; pop.style.overflowY = 'auto'; }
+    const w = pop.offsetWidth, h = pop.offsetHeight, up = !!a && !side && a.bottom + gap + h > innerHeight - M && a.top > innerHeight - a.bottom;
+    const x = !a ? (innerWidth - w) / 2 : !side ? a.left : a.left - w - gap >= M || a.right + gap + w > innerWidth - M ? a.left - w - gap : a.right + gap;
+    const y = !a ? (innerHeight - h) / 2 : side ? a.top : up ? a.top - gap - h : a.bottom + gap;
+    pop.style.left = Math.max(M, Math.min(innerWidth - w - M, x)) + 'px';
+    pop.style.top = Math.max(M, Math.min(innerHeight - h - M, y)) + 'px';
+    pop.classList.toggle('pop-up', up);
+  };
+  fit(); window.placePop.last = { pop, fit };
+};
+addEventListener('resize', () => { const l = window.placePop.last; if (l?.pop.isConnected && l.pop.offsetHeight) l.fit(); });
 (() => {
   const focusable = host => [...host.querySelectorAll('a[href],button,input,select,textarea,[tabindex],[contenteditable]')]
     .filter(el => !el.disabled && el.tabIndex >= 0 && !el.closest('[inert],[hidden],.hidden') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
