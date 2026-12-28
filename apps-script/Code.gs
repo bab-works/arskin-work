@@ -157,6 +157,7 @@ function sbResync(full) { // 시간 트리거(10분) · 첫 세션 발급 때 �
   var w = sbWindow_(full === true), n = 0, lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { SB_BUF_ = { up: [], del: [] }; Object.keys(REPORT_SHEETS).forEach(function (who) { n += Number(sbRpc_('arskin_sync', { p_who: who, p_from: w[0], p_to: w[1], p_rows: listRows(who, w[0], w[1]) })) || 0; }); }
   finally { lock.releaseLock(); }
+  if (full !== true) try { igAuto_(); } catch (e) { console.warn('인스타 자동 수집 실패: ' + e.message); }
   try { sbContentPush_(); } catch (e) {}
   return n;
 }
@@ -437,7 +438,7 @@ function blogCrawl_() {
 function blogKey_(url) { var s = String(url || '').trim(), m = s.match(/blog\.naver\.com\/([\w-]+)\/(\d{6,20})/); return m ? m[1] + '/' + m[2] : /^https?:\/\//.test(s) ? s.split(/[?#]/)[0].replace(/^http:/, 'https:').replace(/\/$/, '') : ''; }
 function contentData(fresh) {
   var blog = null; if (fresh) { try { blog = blogCrawl_(); } catch (e) { blog = { added: 0, errors: [String(e.message || e)] }; } }
-  var instagram = instagramSync_(fresh, !fresh); // 평소엔 10분 트리거가 수집한 결과만 읽는다(화면을 열 때 Instagram 을 기다리지 않게)
+  var instagram = instagramSync_(fresh, !fresh); // 평소엔 트리거가 수집한 마지막 결과만 읽는다(화면을 열 때 Instagram 을 기다리지 않게)
   var cache = CacheService.getScriptCache(), hit = cache.get('content-v3');
   if (hit && !fresh) { var cached = JSON.parse(hit); cached.instagram = instagram; return cached; }
   var ss = SpreadsheetApp.openById(CALENDAR_SS_ID);
@@ -494,11 +495,11 @@ function contentPlanWrite(body) {
   } finally { lock.releaseLock(); }
 }
 
-// Instagram 신규 게시물 수집. 토큰은 프로젝트 설정의 스크립트 속성에서만 읽습니다.
-// IG_ACCESS_TOKENS: Instagram 사용자 토큰들을 줄바꿈으로 구분 (계정은 /me로 자동 확인).
-// 계정별 이름(IG_ACCESS_TOKEN, IG_ACCESS_TOKEN_ARSKIN …)으로 넣은 토큰은 별도 수집기가 시트를 채우는 구성이다:
-// 팝업 재생에만 쓰고 시트에는 쓰지 않는다(수집기가 넣는 조회수·[@계정] 제목과 겹쳐 쓰지 않게).
-// 선택: IG_GRAPH_VERSION (기본 v24.0), IG_SYNC_INTERVAL_SECONDS (기본 120).
+// Instagram 게시물·좋아요·조회수·댓글 수집. 토큰은 프로젝트 설정의 스크립트 속성에서만 읽습니다.
+// 이름은 계정별 IG_ACCESS_TOKEN, IG_ACCESS_TOKEN_ARSKIN … 또는 IG_ACCESS_TOKENS(여러 개를 줄바꿈·쉼표로) (계정은 /me로 자동 확인).
+// 토큰은 60일이면 풀리므로 igRenew_ 가 7일마다 스스로 연장한다. 이미 만료된 토큰만 사람이 한 번 다시 넣으면 된다.
+// 시트에는 다른 수집기·사람도 쓸 수 있어, 있는 글은 좋아요·조회수·댓글 숫자만 고치고 날짜·제목은 건드리지 않는다(링크로 비교).
+// 선택: IG_GRAPH_VERSION (기본 v24.0).
 var IG_ACCOUNT_SHEETS = {
   'dr.hongzz': 'dr.hongzz+영상리스트', 'dr.hongzz_global': 'dr.hongzz_global',
   'figo_seoul': 'Figo', 'arskin_hongdae': 'arskin_hongdae'
@@ -508,12 +509,13 @@ function igTokens_() {
   var raw = all.IG_ACCESS_TOKENS || Object.keys(all).filter(function (k) { return /^IG_ACCESS_TOKEN(_[A-Z0-9]+)*$/.test(k); }).sort().map(function (k) { return all[k]; }).join(' ');
   return raw.split(/[\s,]+/).filter(function (t, i, list) { return t && list.indexOf(t) === i; }).slice(0, 8);
 }
-function instagramRequest_(path, token) {
+function igReq_(path, token) {
   var version = PropertiesService.getScriptProperties().getProperty('IG_GRAPH_VERSION') || 'v24.0';
   if (!/^v\d+\.\d+$/.test(version)) throw new Error('Instagram API 버전 설정을 확인해 주세요.');
-  var response = UrlFetchApp.fetch('https://graph.instagram.com/' + version + '/' + path, {
-    headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true
-  });
+  return { url: 'https://graph.instagram.com/' + version + '/' + path, headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true };
+}
+function instagramRequest_(path, token) { var q = igReq_(path, token); return igParse_(UrlFetchApp.fetch(q.url, q)); }
+function igParse_(response) {
   var data;
   try { data = JSON.parse(response.getContentText()); } catch (err) { throw new Error('Instagram 응답을 읽지 못했습니다.'); }
   if (response.getResponseCode() >= 400 || data.error) {
@@ -522,44 +524,72 @@ function instagramRequest_(path, token) {
   }
   return data;
 }
+// 토큰 자동 연장: 만료 전 토큰은 연장하면 다시 60일. 7일마다(실패하면 하루 뒤) 연장해 같은 속성에 다시 넣는다. 토큰 값은 기록·로그에 남기지 않는다.
+function igRenew_() {
+  var P = PropertiesService.getScriptProperties(), all = P.getProperties(), now = Date.now(), st;
+  try { st = JSON.parse(all.IG_RENEW_STATE || '{}'); } catch (e) { st = {}; }
+  Object.keys(all).filter(function (k) { return /^IG_ACCESS_TOKEN(S|(_[A-Z0-9]+)*)$/.test(k); }).forEach(function (k) {
+    all[k].split(/[\s,]+/).filter(Boolean).forEach(function (token, i) {
+      var id = k + '#' + i, tail = token.slice(-12), old = st[id];
+      if (old && old.t === tail && now < old.next) return; // 사람이 새 토큰을 넣으면 끝자리가 달라져 바로 다시 연장
+      try {
+        var d = igParse_(UrlFetchApp.fetch('https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=' + encodeURIComponent(token), { muteHttpExceptions: true }));
+        if (!d.access_token) throw new Error('연장 응답이 비어 있습니다.');
+        var cur = P.getProperty(k) || ''; // 그사이 사람이 바꿨으면 덮어쓰지 않는다
+        if (cur.indexOf(token) >= 0) P.setProperty(k, cur.split(token).join(d.access_token));
+        st[id] = { t: d.access_token.slice(-12), next: now + 7 * 864e5, until: now + (Number(d.expires_in) || 0) * 1000 };
+      } catch (err) { st[id] = { t: tail, next: now + 864e5, error: String(err.message).slice(0, 80) }; console.warn('인스타 토큰 연장 실패(' + k + ')'); }
+    });
+  });
+  P.setProperty('IG_RENEW_STATE', JSON.stringify(st));
+}
+// sbResync(10분 트리거)에 얹혀 돈다: 토큰 연장 확인 + 30분에 한 번 수집
+function igAuto_() {
+  if (!igTokens_().length) return;
+  igRenew_();
+  if (Date.now() - (Number(PropertiesService.getScriptProperties().getProperty('IG_LAST_SYNC_MS')) || 0) > 29 * 60 * 1000) instagramSync_(true);
+}
+// peek: 수집하지 않고 마지막 결과만(화면을 열 때). force: 지금 바로 수집(새로고침 버튼·트리거)
 function instagramSync_(force, peek) {
-  var props = PropertiesService.getScriptProperties(), raw = props.getProperty('IG_ACCESS_TOKENS') || '';
-  var tokens = raw.split(/[\s,]+/).filter(Boolean);
-  if (!tokens.length && igTokens_().length) return { configured: true, external: true, accounts: [] }; // 별도 수집기가 시트를 채움
+  var props = PropertiesService.getScriptProperties(), tokens = igTokens_();
   if (!tokens.length) return { configured: false, message: 'Instagram 자동 수집 설정이 필요합니다.', accounts: [] };
-  var interval = Math.max(60, Number(props.getProperty('IG_SYNC_INTERVAL_SECONDS')) || 120);
-  var last = Number(props.getProperty('IG_LAST_SYNC_MS')) || 0;
-  if (!force && (Date.now() - last < interval * 1000 || (peek && Date.now() - last < 30 * 60 * 1000))) { // peek: 30분 안의 결과면 그대로(트리거가 멈췄을 때만 직접 수집)
-    try { return JSON.parse(props.getProperty('IG_LAST_SYNC_RESULT') || '{}'); } catch (err) { return { configured: true }; }
-  }
-  var lock = LockService.getUserLock();
-  if (!lock.tryLock(1000)) return { configured: true, message: 'Instagram 정보를 동기화하고 있습니다.', accounts: [] };
+  var last = function () { try { return JSON.parse(props.getProperty('IG_LAST_SYNC_RESULT')) || { configured: true, accounts: [] }; } catch (err) { return { configured: true, accounts: [] }; } };
+  if (peek || !force) return last();
+  var asked = Date.now(), lock = LockService.getUserLock();
+  if (!lock.tryLock(20000)) return { configured: true, busy: true, accounts: [] };
   var result = { configured: true, updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), accounts: [] };
   try {
-    var ss = SpreadsheetApp.openById(CALENDAR_SS_ID), seen = {};
-    tokens.slice(0, 4).forEach(function(token, i) {
-      var username = '';
+    if (Number(props.getProperty('IG_LAST_SYNC_MS')) > asked) return last(); // 기다리는 사이 다른 수집이 끝났으면 그 결과를 쓴다
+    var ss = SpreadsheetApp.openById(CALENDAR_SS_ID), seen = {}, reqs = [];
+    // 모든 계정을 한꺼번에 요청(계정 수만큼 기다리지 않게). 최근 50개
+    tokens.forEach(function (t) { reqs.push(igReq_('me?fields=id,username', t), igReq_('me/media?fields=id,caption,permalink,timestamp,like_count,comments_count&limit=50', t)); });
+    var res = [], jobs = [], why = '토큰이 없습니다.';
+    try { res = UrlFetchApp.fetchAll(reqs); } catch (err) { why = 'Instagram에 연결하지 못했습니다.'; }
+    if (res.length) tokens.forEach(function (token, i) {
       try {
-        var profile = instagramRequest_('me?fields=id,username', token); username = String(profile.username || '').toLowerCase();
+        var username = String(igParse_(res[i * 2]).username || '').toLowerCase();
         if (!Object.prototype.hasOwnProperty.call(IG_ACCOUNT_SHEETS, username)) throw new Error('연결 대상 계정이 아닙니다.');
         if (seen[username]) return; seen[username] = true;
-        var sh = ss.getSheetByName(IG_ACCOUNT_SHEETS[username]);
-        if (!sh) throw new Error('계정의 원본 시트를 찾을 수 없습니다.');
-        var media = [], after = '';
-        // 최근 50개를 조회합니다. 새 글은 permalink로 비교해 중복 없이 반영합니다.
-        for (var page = 0; page < 1; page++) {
-          var path = 'me/media?fields=id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count&limit=50';
-          if (after) path += '&after=' + encodeURIComponent(after);
-          var batch = instagramRequest_(path, token); media = media.concat(batch.data || []);
-          if (!(batch.paging && batch.paging.next && batch.paging.cursors && batch.paging.cursors.after)) break;
-          after = batch.paging.cursors.after;
-        }
-        var writeLock = LockService.getScriptLock(); writeLock.waitLock(10000);
-        try { var added = instagramMerge_(sh, media); SpreadsheetApp.flush(); } finally { writeLock.releaseLock(); }
-        result.accounts.push({ account: username, ok: true, added: added, fetched: media.length });
-      } catch (err) { result.accounts.push({ account: username || '연결 ' + (i + 1), ok: false, error: err.message }); }
+        jobs.push({ user: username, token: token, media: igParse_(res[i * 2 + 1]).data || [] });
+      } catch (err) { why = err.message; }
     });
-    SpreadsheetApp.flush();
+    // 만료된 토큰은 어느 계정 것인지 알 수 없으므로, 읽히지 않은 계정을 이름으로 알려 준다
+    Object.keys(IG_ACCOUNT_SHEETS).forEach(function (u) { if (!seen[u]) result.accounts.push({ account: u, ok: false, error: why }); });
+    // 조회수는 글마다 따로 물어야 해서 계정별 최근 15개만. 통계 권한이 없으면 시트의 조회수를 그대로 둔다
+    var ask = [], who = [];
+    jobs.forEach(function (j) { j.media.slice(0, 15).forEach(function (m) { ask.push(igReq_(m.id + '/insights?metric=views', j.token)); who.push(m); }); });
+    if (ask.length) try {
+      UrlFetchApp.fetchAll(ask).forEach(function (r, i) { try { var v = igParse_(r).data[0].values[0].value; if (typeof v === 'number') who[i].views = v; } catch (e) {} });
+    } catch (e) { console.warn('인스타 조회수 읽기 실패: ' + e.message); }
+    jobs.forEach(function (j) {
+      try {
+        var sh = ss.getSheetByName(IG_ACCOUNT_SHEETS[j.user]);
+        if (!sh) throw new Error('계정의 원본 시트를 찾을 수 없습니다.');
+        var writeLock = LockService.getScriptLock(), added; writeLock.waitLock(10000);
+        try { added = instagramMerge_(sh, j.media, j.user); SpreadsheetApp.flush(); } finally { writeLock.releaseLock(); }
+        result.accounts.push({ account: j.user, ok: true, added: added, fetched: j.media.length });
+      } catch (err) { result.accounts.push({ account: j.user, ok: false, error: err.message }); }
+    });
     props.setProperty('IG_LAST_SYNC_MS', String(Date.now()));
     props.setProperty('IG_LAST_SYNC_RESULT', JSON.stringify(result));
     contentDirty_();
@@ -574,35 +604,35 @@ function instagramLiteral_(value) {
   var text = String(value == null ? '' : value).slice(0, 2000);
   return /^=/.test(text) ? "'" + text : text;
 }
-function instagramMerge_(sh, media) {
+// B:H = no. 날짜 캡션 링크 좋아요 조회수 댓글. 새 글은 최근 45일 것만 추가(예전에 일부러 뺀 글이 되살아나지 않게).
+function instagramMerge_(sh, media, user) {
   var last = Math.max(3, sh.getLastRow());
-  var values = last > 3 ? sh.getRange(4, 3, last - 3, 6).getDisplayValues() : [];
-  var links = {}, free = [];
-  values.forEach(function(row, i) {
-    if (row[2]) links[instagramLinkKey_(row[2])] = { row: i + 4, values: row };
-    else if (row.every(function(value) { return !String(value).trim(); })) free.push(i + 4);
+  var values = last > 3 ? sh.getRange(4, 2, last - 3, 7).getValues() : [];
+  var links = {}, free = [], no = 0, added = 0;
+  values.forEach(function (row, i) {
+    if (row[3]) { links[instagramLinkKey_(row[3])] = { row: i + 4, nums: row.slice(4) }; no = Number(row[0]) || no; }
+    else if (row.slice(1).every(function (v) { return !String(v).trim(); })) free.push(i + 4);
   });
-  var added = 0;
-  media.slice().sort(function(a,b) { return String(a.timestamp).localeCompare(String(b.timestamp)); }).forEach(function(item) {
-    if (!item.permalink || !item.timestamp) return;
-    var date = new Date(item.timestamp); if (isNaN(date.getTime())) return;
-    var key = instagramLinkKey_(item.permalink), old = links[key], row = old ? old.row : free.length ? free.shift() : ++last;
-    if (row < 4) row = last = 4;
+  media.slice().sort(function (a, b) { return String(a.timestamp).localeCompare(String(b.timestamp)); }).forEach(function (m) {
+    if (!m.permalink || !m.timestamp) return;
+    var key = instagramLinkKey_(m.permalink), old = links[key], nums = [m.like_count, m.views, m.comments_count];
+    if (old) {
+      var next = nums.map(function (v, i) { return v == null ? old.nums[i] : v; });
+      if (next.some(function (v, i) { return String(v) !== String(old.nums[i]); })) sh.getRange(old.row, 6, 1, 3).setValues([next]);
+      return;
+    }
+    var date = new Date(String(m.timestamp).replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); if (isNaN(date.getTime()) || Date.now() - date.getTime() > 45 * 864e5) return;
+    var row = free.length ? free.shift() : ++last;
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), row - sh.getMaxRows());
-    // G열 기존 조회수는 보존합니다. 미디어 API가 제공하는 좋아요/댓글만 갱신합니다.
-    var next = [Utilities.formatDate(date, 'Asia/Seoul', 'yyyy. M. d'), instagramLiteral_(item.caption || '(제목 없음)'), item.permalink,
-      item.like_count == null ? old ? old.values[3] : '' : item.like_count,
-      old ? old.values[4] : '', item.comments_count == null ? old ? old.values[5] : '' : item.comments_count];
-    if (!old || next.some(function(value,i) { return String(value) !== String(old.values[i]); })) sh.getRange(row, 3, 1, 6).setValues([next]);
-    if (!old) added++;
-    links[key] = { row: row, values: next };
+    sh.getRange(row, 2, 1, 7).setValues([[++no, Utilities.formatDate(date, 'Asia/Seoul', 'yyyy. M. d'), instagramLiteral_('[@' + user + '] ' + (m.caption || '게시물')), m.permalink].concat(nums.map(function (v) { return v == null ? '' : v; }))]);
+    links[key] = { row: row, nums: nums }; added++;
   });
   return added;
 }
 // Apps Script에서 한 번 직접 실행: 권한 승인 + 10분 간격 자동 수집 트리거 설치.
 function installInstagramSync() {
   var result = instagramSync_(true);
-  if (!result.configured) throw new Error('프로젝트 설정 → 스크립트 속성에 IG_ACCESS_TOKENS를 먼저 입력해 주세요.');
+  if (!result.configured) throw new Error('프로젝트 설정 → 스크립트 속성에 IG_ACCESS_TOKEN_계정이름을 먼저 입력해 주세요.');
   if (!result.accounts.some(function(account) { return account.ok; })) throw new Error('Instagram 연결을 확인해 주세요. ' + result.accounts.map(function(account) { return account.error; }).join(' / '));
   ScriptApp.getProjectTriggers().forEach(function(trigger) { if (trigger.getHandlerFunction() === 'syncInstagramNow') ScriptApp.deleteTrigger(trigger); });
   ScriptApp.newTrigger('syncInstagramNow').timeBased().everyMinutes(10).create();
@@ -1760,7 +1790,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-28.carry2'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-28.igsync'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.

@@ -353,7 +353,7 @@ async function refresh(force = false, background = false) {
   if (pending || saving) return;
   if (adding || root.querySelector('tr.dirty')) { if (!background) toast('수정 중인 영상 기획을 먼저 저장해 주세요.', true); return; }
   if (!force && cache && Date.now() - cache.time < 30000) return;
-  pending = true; $('contentRefresh').disabled = true; $('syncState').textContent = '불러오는 중…';
+  pending = true; $('contentRefresh').disabled = true; $('syncState').textContent = force && !background ? '인스타그램·블로그에서 가져오는 중…' : '불러오는 중…';
   try {
     const data = await request({ action: 'content', fresh: force && !background ? '1' : '0' });
     if (!Array.isArray(data.hongzz) || !Array.isArray(data.plan)) throw new Error('콘텐츠 연결 준비 중');
@@ -364,9 +364,9 @@ async function refresh(force = false, background = false) {
     if (changed || !posts.length) init(data); keep(data);
     const sync = data.instagram;
     const warn = sync && (!sync.configured || (sync.accounts || []).some(a => !a.ok));
-    $('syncState').textContent = sync && !sync.configured ? 'Instagram 연결 설정 필요 · 시트 기록 표시 중' : warn ? '일부 Instagram 계정 동기화 실패 · 시트 기록 표시 중' : '방금 동기화 · 60초마다 자동 확인';
+    $('syncState').textContent = sync && !sync.configured ? 'Instagram 연결 설정 필요 · 시트 기록 표시 중' : warn ? 'Instagram 연결 확인 필요: ' + sync.accounts.filter(a => !a.ok).map(a => a.account).join(', ') + ' · 시트 기록 표시 중' : '방금 동기화 · 60초마다 자동 확인';
     $('syncState').classList.toggle('warn', !!warn); // 경고는 눈에 띄게
-    if (data.blog && !background) { const b = data.blog; toast(b.busy ? '다른 새로고침이 블로그를 가져오는 중이에요' : b.errors && b.errors.length ? '블로그 일부를 못 가져왔어요: ' + b.errors.join(', ') : b.added ? `블로그 새 글 ${b.added}개를 시트에 가져왔어요` : '블로그 새 글이 없어요', !!(b.errors && b.errors.length)); }
+    if (data.blog && !background) { const b = data.blog, igNew = (sync && sync.accounts || []).reduce((n, a) => n + (a.added || 0), 0), ig = !sync || !sync.configured ? '' : sync.busy ? '인스타는 다른 새로고침이 가져오는 중 · ' : warn ? '인스타 일부 계정 연결 확인 필요 · ' : igNew ? `인스타 새 글 ${igNew}개와 최신 수치 반영 · ` : '인스타 최신 수치 반영 · '; toast(ig + (b.busy ? '다른 새로고침이 블로그를 가져오는 중이에요' : b.errors && b.errors.length ? '블로그 일부를 못 가져왔어요: ' + b.errors.join(', ') : b.added ? `블로그 새 글 ${b.added}개를 시트에 가져왔어요` : '블로그 새 글이 없어요'), !!(warn || b.errors && b.errors.length)); }
   } catch (err) {
     if (!cache) {
       try {
