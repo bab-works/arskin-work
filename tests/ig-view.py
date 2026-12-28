@@ -12,7 +12,7 @@ MEDIA = {
     'OURS1': {'found': True, 'items': [{'video': True, 'url': V + 'a.mp4', 'thumb': V + 'a.svg'}]},
     'MUSIC': {'found': True, 'items': [{'video': True, 'url': '', 'thumb': V + 'a.svg'}]},
     'ALBUM': {'found': True, 'items': [{'video': False, 'url': V + 'a.svg', 'thumb': ''}] * 3},
-    'OTHER': {'found': False}, 'ERROR': {'error': '토큰 만료'},
+    'OTHER': {'found': False}, 'SLOW': {'found': False}, 'FRESH': {'found': True, 'items': [{'video': False, 'url': V + 'a.svg', 'thumb': ''}]}, 'ERROR': {'error': '토큰 만료'},
 }
 out = sys.argv[1] if len(sys.argv) > 1 else ''
 with sync_playwright() as pw:
@@ -20,6 +20,7 @@ with sync_playwright() as pw:
     for w, h in [(1440, 1000), (390, 844)]:
         ctx = browser.new_context(viewport={'width': w, 'height': h}, reduced_motion='reduce', service_workers='block')
         install(ctx)
+        asked = []
         def route(rt):
             u = urlsplit(rt.request.url)
             if u.hostname == '127.0.0.1':
@@ -29,22 +30,32 @@ with sync_playwright() as pw:
             if u.path.endswith('.svg'): return rt.fulfill(status=200, content_type='image/svg+xml', body=SVG)
             if u.path.endswith('.mp4'): return  # 응답 대기 상태로 둠(재생기 표시만 확인)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            if q.get('action') == 'igMedia': asked.append(q['media'])
+            if q.get('media') == 'SLOW': return  # 답하지 않음
             if q.get('action') in ('igMedia', 'content'):
                 j = MEDIA[q['media']] if q['action'] == 'igMedia' else {'updated': '', 'instagram': {'configured': True, 'accounts': []}, 'hongzz': [], 'plan': [], 'arskin': [[TODAY, '검수 게시물', 'https://www.instagram.com/reel/OURS1/', '1', '1', '1']]}
                 return rt.fulfill(status=200, content_type='application/json', body=json.dumps(j), headers={'Access-Control-Allow-Origin': '*'})
             return rt.fallback()
         ctx.route('**/*', route)
         page = ctx.new_page(); page.set_default_timeout(8000); page.goto('http://127.0.0.1:4783/', wait_until='networkidle')
+        own = [[TODAY, 'x', f'https://www.instagram.com/reel/{c}/'] for c in ('OURS1', 'MUSIC', 'ALBUM', 'ERROR')]
+        page.evaluate("o=>{localStorage['c:content']=JSON.stringify({hongzz:[],plan:[],arskin:o})}", own)
         def pop(code):
             page.evaluate("c=>{const a=document.createElement('a');a.href='https://www.instagram.com/reel/'+c+'/';document.body.append(a);a.click();a.remove()}", code)
             page.locator('.reel-pop').wait_for(); page.locator('.ig-wait').wait_for(state='detached')
-            if out: page.wait_for_timeout(250); page.screenshot(path=f'{out}-{w}-{code}.png')
+            page.wait_for_timeout(250)
+            if out: page.screenshot(path=f'{out}-{w}-{code}.png')
             r = page.evaluate("()=>{const q=s=>document.querySelectorAll('.reel-pop '+s).length,b=document.querySelector('.ig-view').getBoundingClientRect();return {video:q('video'),img:q('img'),frame:q('iframe'),note:q('.ig-note a'),h:b.height,over:document.querySelector('.reel-box').scrollHeight-document.querySelector('.reel-box').clientHeight}}")
             page.keyboard.press('Escape'); assert page.locator('.reel-pop').count() == 0
             assert r['h'] > 500 and r['over'] <= 1, r; return r
         r = pop('OURS1'); assert (r['video'], r['frame']) == (1, 0), r
         r = pop('MUSIC'); assert (r['video'], r['img'], r['note'], r['frame']) == (0, 1, 1, 0), r
         r = pop('ALBUM'); assert (r['img'], r['frame']) == (3, 0), r
+        r = pop('FRESH'); assert (r['img'], r['frame']) == (1, 0), r  # 목록에 아직 없는 우리 새 글
+        n = len(asked); pop('OURS1'); assert len(asked) == n, '받은 주소는 다시 묻지 않아야 함'
+        # 다른 계정 글은 서버 답이 없어도 바로 삽입 화면
+        page.evaluate("()=>{const a=document.createElement('a');a.href='https://www.instagram.com/reel/SLOW/';document.body.append(a);a.click();a.remove()}")
+        assert page.locator('.reel-pop iframe').count() == 1 and page.locator('.ig-wait').count() == 0; page.keyboard.press('Escape')
         for c in ('OTHER', 'ERROR'): r = pop(c); assert (r['frame'], r['video']) == (1, 0), r
         # 콘텐츠 스튜디오 상세 미리보기(shadow DOM)도 같은 모듈
         page.evaluate("document.querySelector('#sidebar [data-view=calendar]').click()")
