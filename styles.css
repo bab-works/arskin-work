@@ -1569,7 +1569,9 @@ html.printing .ver-bar{display:none!important}
 .ref-bulk label{display:flex;align-items:center;gap:6px;cursor:pointer}.ref-bulk .ref-n{color:var(--blue-text);font-weight:700}
 .hw-kind.k-local{background:#e8f3ff;color:#1b64da}.hw-kind.k-global{background:#f0ebff;color:#5b3cc4}
 /* 릴스 팝업 */
-.reel-pop{position:fixed;inset:0;z-index:200;background:rgba(0,12,30,.62);display:grid;place-items:center;padding:16px;animation:fadeIn .15s}
+.reel-warm,.reel-pop{transition:none!important}
+.reel-warm{position:fixed;inset:0;z-index:-1;opacity:0;pointer-events:none;display:grid;place-items:center;padding:16px}
+.reel-pop{position:fixed;inset:0;z-index:200;background:rgba(0,12,30,.62);display:grid;place-items:center;padding:16px}
 .reel-box{width:min(420px,100%);height:min(780px,calc(100vh - 32px));display:flex;flex-direction:column;background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35)}
 .reel-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line);font-size:13px}
 .reel-bar a{color:var(--blue-text);text-decoration:none;font-weight:600}
