@@ -116,10 +116,10 @@ test('igAll: 계정별 주소 묶음을 캐시하고 igMedia 와 함께 쓰며, 
   assert.ok(!JSON.stringify(mem).includes('SECRET'));
 });
 
-test('계정별 이름의 인스타 토큰: 연결됨으로 보고, 시트에는 쓰지 않는다', () => {
+test('계정별 이름의 인스타 토큰: 연결됨으로 본다(수집은 ig-sync.test.cjs)', () => {
   const { ctx } = load({ IG_ACCESS_TOKEN: 'a', IG_ACCESS_TOKEN_ARSKIN: 'a', IG_ACCESS_TOKEN_FIGO: 'b', SUPABASE_SECRET: 'x' });
   assert.deepEqual([...ctx.igTokens_()], ['a', 'b']);
-  for (const force of [true, false]) assert.equal(ctx.instagramSync_(force, !force).configured, true); // SpreadsheetApp 이 없어 시트를 열면 실패한다
+  assert.equal(ctx.instagramSync_(false, true).configured, true);
   assert.equal(load().ctx.instagramSync_(true).configured, false);
   assert.deepEqual([...load({ IG_ACCESS_TOKENS: 'c,d', IG_ACCESS_TOKEN_FIGO: 'b' }).ctx.igTokens_()], ['c', 'd']);
 });

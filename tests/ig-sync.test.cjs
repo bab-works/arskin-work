@@ -1,0 +1,53 @@
+// 인스타 수집: 새로고침 즉시 반영, 기존 글은 숫자만 갱신, 토큰 자동 연장
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
+
+function sheet(rows) { // rows[0] = 4행의 B:H
+  const at = (r, c, h, w) => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => (rows[r - 4 + i] || [])[c - 2 + j] ?? ''));
+  return { rows, getLastRow: () => rows.length + 3, getMaxRows: () => 1000, insertRowsAfter() {},
+    getRange: (r, c, h = 1, w = 1) => ({ getValues: () => at(r, c, h, w), setValues: v => v.forEach((line, i) => { const row = rows[r - 4 + i] ||= Array(7).fill(''); line.forEach((x, j) => { row[c - 2 + j] = x; }); }) }) };
+}
+function load(props, sheets, answer) {
+  const store = { ...props }, calls = [];
+  const reply = q => { const a = answer(q.url, (q.headers || {}).Authorization); calls.push(q.url); return { getResponseCode: () => a.error ? 400 : 200, getContentText: () => JSON.stringify(a) }; };
+  const lock = { waitLock() {}, tryLock: () => true, releaseLock() {} };
+  const ctx = { console: { warn() {} },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => store[k] ?? null, setProperty: (k, v) => { store[k] = v; }, getProperties: () => ({ ...store }) }) },
+    LockService: { getScriptLock: () => lock, getUserLock: () => lock }, CacheService: { getScriptCache: () => ({ remove() {} }) },
+    SpreadsheetApp: { openById: () => ({ getSheetByName: n => sheets[n] || null }), flush() {} },
+    UrlFetchApp: { fetch: (url, o) => reply({ ...o, url }), fetchAll: l => l.map(reply) },
+    Utilities: { formatDate: d => { const k = new Date(d.getTime() + 9 * 36e5); return `${k.getUTCFullYear()}. ${k.getUTCMonth() + 1}. ${k.getUTCDate()}`; } } };
+  vm.createContext(ctx); vm.runInContext(src, ctx);
+  return { ctx, store, calls };
+}
+const now = new Date().toISOString().replace(/\.\d+Z/, '+0000'), old = '2025-01-01T00:00:00+0000';
+const media = [
+  { id: '1', caption: '새 글', permalink: 'https://www.instagram.com/reel/NEWNEW/', timestamp: now, like_count: 3, comments_count: 1 },
+  { id: '2', caption: '바뀐 캡션', permalink: 'https://www.instagram.com/reel/OLDOLD/', timestamp: now, like_count: 9, comments_count: 2 },
+  { id: '3', caption: '예전 글', permalink: 'https://www.instagram.com/p/ANCIENT/', timestamp: old, like_count: 1, comments_count: 0 }];
+const bad = { error: { code: 190 } };
+
+test('새 글은 추가, 있는 글은 숫자만, 만료된 계정은 다른 계정을 막지 않음', () => {
+  const figo = sheet([[1, '2026. 12. 1', '[@figo_seoul] 사람이 고친 제목', 'https://www.instagram.com/p/OLDOLD/', 1, 50, 0]]);
+  const { ctx } = load({ IG_ACCESS_TOKEN_ARSKIN: 'dead', IG_ACCESS_TOKEN_FIGO: 'live' }, { Figo: figo }, (url, auth) => auth === 'Bearer dead' ? bad
+    : url.includes('/me?') ? { username: 'figo_seoul' } : url.includes('/me/media') ? { data: media } : url.includes('/1/insights') ? { data: [{ values: [{ value: 77 }] }] } : bad);
+  const r = ctx.instagramSync_(true);
+  assert.deepEqual([...r.accounts].filter(a => !a.ok).map(a => a.account), ['dr.hongzz', 'dr.hongzz_global', 'arskin_hongdae']); // 읽히지 않은 계정 이름
+  assert.equal(r.accounts.find(a => a.ok).added, 1);
+  assert.deepEqual(figo.rows[0], [1, '2026. 12. 1', '[@figo_seoul] 사람이 고친 제목', 'https://www.instagram.com/p/OLDOLD/', 9, 50, 2]);
+  assert.equal(figo.rows.length, 2);
+  assert.equal(figo.rows[1][0], 2); assert.equal(figo.rows[1][2], '[@figo_seoul] 새 글'); assert.deepEqual(figo.rows[1].slice(4), [3, 77, 1]);
+  ctx.instagramSync_(true); assert.equal(figo.rows.length, 2); // 다시 눌러도 중복 없음
+});
+test('화면을 열 때(peek)는 Instagram 을 부르지 않음', () => {
+  const { ctx, calls } = load({ IG_ACCESS_TOKEN: 'live' }, {}, () => bad);
+  assert.equal(ctx.instagramSync_(false, true).configured, true); assert.equal(calls.length, 0);
+});
+test('토큰 연장: 새 토큰으로 바꾸고 7일 안에는 다시 하지 않음, 실패하면 원래 값 유지', () => {
+  const { ctx, store, calls } = load({ IG_ACCESS_TOKEN: 'good-1234567890', IG_ACCESS_TOKEN_FIGO: 'dead-0987654321' }, {}, url => url.includes('good-1234567890') ? { access_token: 'renewed-token', expires_in: 5184000 } : bad);
+  ctx.igRenew_(); assert.equal(store.IG_ACCESS_TOKEN, 'renewed-token'); assert.equal(store.IG_ACCESS_TOKEN_FIGO, 'dead-0987654321');
+  ctx.igRenew_(); assert.equal(calls.length, 2);
+  store.IG_ACCESS_TOKEN_FIGO = 'good-1234567890'; ctx.igRenew_(); assert.equal(store.IG_ACCESS_TOKEN_FIGO, 'renewed-token'); // 새로 넣으면 바로 연장
+});
