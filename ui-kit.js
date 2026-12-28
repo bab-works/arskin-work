@@ -84,12 +84,22 @@
   }
   const toB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
   // 공통 인스타 보기: 연결된 우리 계정 글은 영상·사진을 직접 보여 준다(인스타 삽입 화면은 연령 제한 글을 막음).
-  // 삽입 화면(iframe)은 뒤에서 미리 불러오고, 다른 계정 글이거나 조회에 실패하면 그대로 보여 준다.
+  // 콘텐츠 스튜디오 목록에 있는 우리 글만 서버 답을 기다린다. 나머지(다른 계정 참고 글)는 삽입 화면을 바로 보여 주고,
+  // 목록에 아직 없는 우리 새 글일 때만 뒤에서 확인해 바꾼다. 한 번 받은 주소는 30분간 다시 묻지 않는다.
+  const igGot = new Map();
+  const igOwn = code => { try { const d = JSON.parse(localStorage['c:content'] || '{}'); return ['hongzz', 'global', 'figo', 'arskin'].some(k => (d[k] || []).some(r => String(r[2]).includes('/' + code))); } catch { return false; } };
+  function igFetch(code) {
+    const hit = igGot.get(code); if (hit && Date.now() - hit.t < 18e5) return hit.p;
+    const u = new URL(window.CONFIG.API_URL); Object.entries({ code: localStorage.accessCode || '', action: 'igMedia', media: code }).forEach(([k, v]) => u.searchParams.set(k, v));
+    const p = fetch(u, { signal: AbortSignal.timeout(15000) }).then(r => r.json()).then(j => { if (j.error) throw new Error(j.error); return j; });
+    igGot.set(code, { t: Date.now(), p }); p.catch(() => igGot.delete(code)); return p;
+  }
   function igView(url, embedSrc) {
     const node = (tag, cls, props) => Object.assign(document.createElement(tag), { className: cls || '' }, props);
     const box = node('div', 'ig-view'), wait = node('div', 'ig-wait', { textContent: '불러오는 중…' }), frame = node('iframe', '', { src: embedSrc, title: 'Instagram 게시물', allowFullscreen: true, allow: 'autoplay; encrypted-media; picture-in-picture; clipboard-write' });
-    wait.setAttribute('role', 'status'); box.append(frame, wait);
+    wait.setAttribute('role', 'status');
     const code = (String(url).match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reels?|tv)\/([\w-]+)/i) || [])[1];
+    const own = igOwn(code); box.append(own ? wait : frame);
     const blocked = item => { // 음원 저작권 등으로 영상 주소를 받을 수 없는 글: 썸네일 + 원본 링크
       const d = node('div', 'ig-item ig-blocked'), t = node('div', 'ig-note', { textContent: '여기서는 재생할 수 없는 게시물이에요.' });
       if (item.thumb) { const im = node('img', '', { alt: '게시물 썸네일', referrerPolicy: 'no-referrer', src: item.thumb }); im.onerror = () => im.remove(); d.append(im); }
@@ -104,11 +114,10 @@
     };
     (async () => {
       try {
-        const u = new URL(window.CONFIG.API_URL); Object.entries({ code: localStorage.accessCode || '', action: 'igMedia', media: code }).forEach(([k, v]) => u.searchParams.set(k, v));
-        const j = await (await fetch(u, { signal: AbortSignal.timeout(15000) })).json();
+        const j = await igFetch(code);
         if (!box.isConnected) return;
-        if (j.found && j.items?.length) { const list = node('div', 'ig-list'); list.append(...j.items.map(x => media(x, j.items.length === 1))); if (j.items.length > 1) { list.tabIndex = 0; list.setAttribute('aria-label', `사진·영상 ${j.items.length}개, 옆으로 넘기기`); box.append(node('div', 'ig-count', { textContent: `${j.items.length}개 · 옆으로 넘기기` })); } box.prepend(list); frame.remove(); }
-      } catch (e) { console.warn('인스타 게시물 조회 실패: ' + e.message); }
+        if (j.found && j.items?.length) { const list = node('div', 'ig-list'); list.append(...j.items.map(x => media(x, j.items.length === 1))); if (j.items.length > 1) { list.tabIndex = 0; list.setAttribute('aria-label', `사진·영상 ${j.items.length}개, 옆으로 넘기기`); box.append(node('div', 'ig-count', { textContent: `${j.items.length}개 · 옆으로 넘기기` })); } box.prepend(list); frame.remove(); } else if (own) box.append(frame);
+      } catch (e) { console.warn('인스타 게시물 조회 실패: ' + e.message); if (own) box.append(frame); }
       wait.remove();
     })();
     return box;

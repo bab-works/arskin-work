@@ -99,7 +99,10 @@ test('igMedia: 계정 목록에서 찾아 주소만 돌려주고, 한 계정 오
   posts = [...posts, { id: '2', permalink: 'https://www.instagram.com/p/NEW_2/' }];
   Object.keys(mem).filter(k => k.startsWith('igix:')).forEach(k => { const v = JSON.parse(mem[k]); v.t -= 200000; mem[k] = JSON.stringify(v); });
   bad = true; assert.deepEqual(j('NEW_2').items, [{ video: false, url: 'https://i/a.jpg', thumb: '' }, { video: true, url: '', thumb: '' }]);
-  assert.throws(() => ctx.igMedia_('OTHERS'), /토큰 만료/); assert.throws(() => ctx.igMedia_('../me'), /주소/);
+  assert.throws(() => ctx.igMedia_('OTHERS'), /토큰 만료/);
+  Object.keys(mem).filter(k => k.startsWith('igix:')).forEach(k => { delete mem[k]; }); // 만료된 계정은 한 번만 시도하고 10분간 건너뛴다
+  assert.throws(() => ctx.igMedia_('OTHERS'), /토큰 만료/); const m = calls.length; assert.deepEqual(j('OTHERS'), { found: false }); assert.equal(calls.length, m);
+  assert.throws(() => ctx.igMedia_('../me'), /주소/);
   assert.ok(!JSON.stringify(mem).includes('SECRET'));
 });
 
