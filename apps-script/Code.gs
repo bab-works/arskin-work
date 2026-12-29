@@ -74,7 +74,7 @@ function doGet_(e) {
     }) });
   }
   if (p.action === 'ping') return json({ v: 28, auth: 'code', content: true, instagram: true, revenue: true }); // 웹앱이 사람별 시트 지원 여부를 확인
-  if (p.action === 'content') { try { return json(contentData(p.fresh === '1')); } catch (err) { return json({ error: err.message }); } }
+  if (p.action === 'content') { try { return json(contentData(p.fresh === '1', memberFor_(p.code))); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'calendar') { var cg = calendarGrid(); sbSnapPut_('calendar', { grid: cg }); return json({ grid: cg }); }
   if (p.action === 'igAll') return json(igAll_());
   if (p.action === 'igMedia') { try { return json(igMedia_(p.media)); } catch (err) { return json({ error: err.message }); } }
@@ -153,11 +153,11 @@ function sbFlush_() {
 }
 function sbWindow_(full) { var d = new Date(); d.setMonth(d.getMonth() - 1, 1); var e = new Date(); e.setMonth(e.getMonth() + 2, 0); return [full ? '2026-01-01' : isoDate(d), isoDate(e)]; }
 function sbResync(full) { // 시간 트리거(10분) · 첫 세션 발급 때 전체(full)
+  if (full !== true) try { igAuto_(); } catch (e) { console.warn('인스타 자동 수집 실패: ' + e.message); } // Supabase 키가 없어도 인스타 토큰 연장·수집은 돈다
   if (!sbKey_()) return 0;
   var w = sbWindow_(full === true), n = 0, lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { SB_BUF_ = { up: [], del: [] }; Object.keys(REPORT_SHEETS).forEach(function (who) { n += Number(sbRpc_('arskin_sync', { p_who: who, p_from: w[0], p_to: w[1], p_rows: listRows(who, w[0], w[1]) })) || 0; }); }
   finally { lock.releaseLock(); }
-  if (full !== true) try { igAuto_(); } catch (e) { console.warn('인스타 자동 수집 실패: ' + e.message); }
   try { sbContentPush_(); } catch (e) {}
   return n;
 }
@@ -179,6 +179,7 @@ function sbSession_(code) {
 }
 function doPost_(e) {
   var body = JSON.parse(e.postData.contents || '{}');
+  if (body.action === 'babzRequests') { try { return json(babzRequests_(body)); } catch (err) { return json({ error: err.message }); } } // 밥즈 작업 요청 조회·처리 표시(전용 키)
   if (body.action === 'autoNotify') { try { return json(autoNotify_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴 완료 소식 → 키 주인의 알림 「완료 소식」 탭
   if (body.action === 'reelsRefAdd') { try { return json(reelsRefAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용: 단톡방 레퍼런스 → 영상 기획
   if (body.action === 'subtaskAdd') { try { return json(subtaskAdd_(body)); } catch (err) { return json({ error: err.message }); } } // 자동화 루틴용(전용 키)
@@ -436,7 +437,8 @@ function blogCrawl_() {
 }
 // 같은 글인지: 네이버는 블로그id/글번호, 그 밖(티스토리 등)은 주소에서 ?·끝 / 를 뺀 것
 function blogKey_(url) { var s = String(url || '').trim(), m = s.match(/blog\.naver\.com\/([\w-]+)\/(\d{6,20})/); return m ? m[1] + '/' + m[2] : /^https?:\/\//.test(s) ? s.split(/[?#]/)[0].replace(/^http:/, 'https:').replace(/\/$/, '') : ''; }
-function contentData(fresh) {
+function contentData(fresh, who) {
+  var babzReq = null; if (fresh) babzReq = babzRequest_('새로고침', who); // 새로고침 버튼 = 밥즈 작업 요청도 남긴다(실패해도 새로고침은 계속)
   var blog = null; if (fresh) { try { blog = blogCrawl_(); } catch (e) { blog = { added: 0, errors: [String(e.message || e)] }; } }
   var instagram = instagramSync_(fresh, !fresh); // 평소엔 트리거가 수집한 마지막 결과만 읽는다(화면을 열 때 Instagram 을 기다리지 않게)
   var cache = CacheService.getScriptCache(), hit = cache.get('content-v3');
@@ -456,6 +458,7 @@ function contentData(fresh) {
   if (Utilities.newBlob(payload).getBytes().length < 95000) cache.put('content-v3', payload, 120); // 저장·삭제 때는 바로 지우므로 2분 보관
   sbSnapPut_('content', out); // 시트에서 새로 읽었을 때마다 Supabase 사본도 갱신(화면은 평소 거기서 바로 읽음)
   if (blog) out.blog = blog; // 이번 새로고침 결과만(캐시에는 넣지 않음)
+  if (babzReq) out.babzRequest = babzReq;
   return out;
 }
 function contentPlanSheet(ss) {
@@ -551,7 +554,9 @@ function igAuto_() {
 }
 // peek: 수집하지 않고 마지막 결과만(화면을 열 때). force: 지금 바로 수집(새로고침 버튼·트리거)
 function instagramSync_(force, peek) {
-  var props = PropertiesService.getScriptProperties(), tokens = igTokens_();
+  var props = PropertiesService.getScriptProperties();
+  if (force && !peek) try { igRenew_(); } catch (e) { console.warn('인스타 토큰 연장 확인 실패: ' + e.message); } // 수동 새로고침·syncInstagramNow 트리거에서도 연장 먼저 확인(7일 안이면 내부에서 건너뜀)
+  var tokens = igTokens_();
   if (!tokens.length) return { configured: false, message: 'Instagram 자동 수집 설정이 필요합니다.', accounts: [] };
   var last = function () { try { return JSON.parse(props.getProperty('IG_LAST_SYNC_RESULT')) || { configured: true, accounts: [] }; } catch (err) { return { configured: true, accounts: [] }; } };
   if (peek || !force) return last();
@@ -597,8 +602,10 @@ function instagramSync_(force, peek) {
   } finally { lock.releaseLock(); }
 }
 function instagramLinkKey_(value) {
-  var match = String(value || '').match(/instagram\.com\/(?:p|reels?|tv)\/([\w-]+)/i);
-  return match ? match[1] : String(value || '').trim().replace(/\?.*$/, '').replace(/\/$/, '');
+  var text = String(value || '');
+  // 계정명이 낀 주소(instagram.com/계정/reel/코드)도 같은 코드로 본다. 공유 주소(/share/reel/코드, /share/코드)는 그 코드끼리만 같게 본다(원본 코드와는 다를 수 있음).
+  var match = text.match(/instagram\.com\/(?:share\/)?(?:[^/?#]+\/)?(?:p|reels?|tv)\/([\w-]+)/i) || text.match(/instagram\.com\/share\/([\w-]+)/i);
+  return match ? match[1] : text.trim().replace(/\?.*$/, '').replace(/\/$/, '');
 }
 function instagramLiteral_(value) {
   var text = String(value == null ? '' : value).slice(0, 2000);
@@ -606,26 +613,36 @@ function instagramLiteral_(value) {
 }
 // B:H = no. 날짜 캡션 링크 좋아요 조회수 댓글. 새 글은 최근 45일 것만 추가(예전에 일부러 뺀 글이 되살아나지 않게).
 function instagramMerge_(sh, media, user) {
-  var last = Math.max(3, sh.getLastRow());
-  var values = last > 3 ? sh.getRange(4, 2, last - 3, 7).getValues() : [];
-  var links = {}, free = [], no = 0, added = 0;
-  values.forEach(function (row, i) {
-    if (row[3]) { links[instagramLinkKey_(row[3])] = { row: i + 4, nums: row.slice(4) }; no = Number(row[0]) || no; }
-    else if (row.slice(1).every(function (v) { return !String(v).trim(); })) free.push(i + 4);
-  });
+  function scan() { // 지금 시트 상태: 링크별 행·숫자, 빈 행, 마지막 행, 가장 큰 no.
+    var last = Math.max(3, sh.getLastRow());
+    var values = last > 3 ? sh.getRange(4, 2, last - 3, 7).getValues() : [];
+    var links = {}, free = [], no = 0;
+    values.forEach(function (row, i) {
+      if (row[3]) { var k = instagramLinkKey_(row[3]); if (!links[k]) links[k] = { row: i + 4, nums: row.slice(4) }; no = Math.max(no, Number(row[0]) || 0); }
+      else if (row.slice(1).every(function (v) { return !String(v).trim(); })) free.push(i + 4);
+    });
+    return { links: links, free: free, last: last, no: no };
+  }
+  function updateNums(old, nums) {
+    var next = nums.map(function (v, i) { return v == null ? old.nums[i] : v; });
+    if (next.some(function (v, i) { return String(v) !== String(old.nums[i]); })) sh.getRange(old.row, 6, 1, 3).setValues([next]);
+  }
+  var added = 0, first = scan();
   media.slice().sort(function (a, b) { return String(a.timestamp).localeCompare(String(b.timestamp)); }).forEach(function (m) {
     if (!m.permalink || !m.timestamp) return;
-    var key = instagramLinkKey_(m.permalink), old = links[key], nums = [m.like_count, m.views, m.comments_count];
-    if (old) {
-      var next = nums.map(function (v, i) { return v == null ? old.nums[i] : v; });
-      if (next.some(function (v, i) { return String(v) !== String(old.nums[i]); })) sh.getRange(old.row, 6, 1, 3).setValues([next]);
-      return;
-    }
-    var date = new Date(String(m.timestamp).replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); if (isNaN(date.getTime()) || Date.now() - date.getTime() > 45 * 864e5) return;
-    var row = free.length ? free.shift() : ++last;
+    var key = instagramLinkKey_(m.permalink), nums = [m.like_count, m.views, m.comments_count];
+    if (first.links[key]) { updateNums(first.links[key], nums); return; }
+    var date = new Date(String(m.timestamp).replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
+    if (isNaN(date.getTime()) || Date.now() - date.getTime() > 45 * 864e5) return;
+    // 새 글을 쓰기 직전에 다시 읽는다: 다른 수집기·사람이 그사이 넣은 글이면 중복 추가하지 않고 숫자만 맞춘다.
+    // 빈 행·마지막 행·no.도 최신값으로 잡아 남이 쓴 행을 덮지 않는다.
+    try { SpreadsheetApp.flush(); } catch (e) {}
+    var now = scan(), old = now.links[key];
+    if (old) { updateNums(old, nums); first.links[key] = old; return; }
+    var row = now.free.length ? now.free[0] : now.last + 1;
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), row - sh.getMaxRows());
-    sh.getRange(row, 2, 1, 7).setValues([[++no, Utilities.formatDate(date, 'Asia/Seoul', 'yyyy. M. d'), instagramLiteral_('[@' + user + '] ' + (m.caption || '게시물')), m.permalink].concat(nums.map(function (v) { return v == null ? '' : v; }))]);
-    links[key] = { row: row, nums: nums }; added++;
+    sh.getRange(row, 2, 1, 7).setValues([[now.no + 1, Utilities.formatDate(date, 'Asia/Seoul', 'yyyy. M. d'), instagramLiteral_('[@' + user + '] ' + (m.caption || '게시물')), m.permalink].concat(nums.map(function (v) { return v == null ? '' : v; }))]);
+    first.links[key] = { row: row, nums: nums }; added++;
   });
   return added;
 }
@@ -1790,7 +1807,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-28.igsync'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-29.igdedupe'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -2313,6 +2330,53 @@ function reelsDelete_(row) {
     trashSheet_().appendRow([new Date().toISOString(), PLAN_TRASH, 'plan-' + row, todayKst_(), PLAN_TRASH, String(row), '', now[2], '', JSON.stringify(now), '', '', '', '', '']);
     sh.getRange(row, 10, 1, 7).clearContent(); SpreadsheetApp.flush(); contentDirty_();
     return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- 밥즈 작업 요청: 대시보드 새로고침 버튼이 남기고, 밥즈가 주기 확인으로 발견한다 ----------
+ * 저장소: 콘텐츠 시트(CALENDAR_SS_ID)의 「밥즈작업요청」 탭 [id, 요청시각(KST), 종류, 상태, 요청자, 처리시각(KST), 메모]
+ * 같은 종류의 대기 요청이 있으면 새로 쌓지 않고 요청시각만 갱신한다. 기록 실패는 새로고침을 막지 않는다.
+ * 밥즈 확인법: 이 탭에서 상태='대기' 행을 읽고, 처리 후 상태='처리됨'·처리시각을 채운다(시트 직접 편집 또는 아래 API).
+ * API: POST {action:'babzRequests', key(AUTOMATION_KEYS), op:'list'|'done', id?, note?} */
+var BABZ_REQ_TAB_ = '밥즈작업요청';
+function babzReqSheet_(ss) {
+  var sh = ss.getSheetByName(BABZ_REQ_TAB_);
+  if (!sh) { sh = ss.insertSheet(BABZ_REQ_TAB_); sh.appendRow(['id', '요청시각(KST)', '종류', '상태', '요청자', '처리시각(KST)', '메모']); sh.setFrozenRows(1); try { sh.hideSheet(); } catch (e) {} }
+  return sh;
+}
+function babzNow_() { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'); }
+function babzRequest_(kind, who) {
+  try {
+    var lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return null;
+    try {
+      var sh = babzReqSheet_(SpreadsheetApp.openById(CALENDAR_SS_ID)), n = sh.getLastRow();
+      var rows = n > 1 ? sh.getRange(2, 1, n - 1, 7).getDisplayValues() : [];
+      for (var i = 0; i < rows.length; i++) if (rows[i][2] === kind && rows[i][3] === '대기') {
+        sh.getRange(i + 2, 2).setValue(babzNow_()); if (who) sh.getRange(i + 2, 5).setValue(String(who).slice(0, 30));
+        return { id: rows[i][0], kind: kind, status: '대기', renewed: true };
+      }
+      var id = 'B' + Date.now().toString(36) + Utilities.getUuid().slice(0, 4);
+      sh.appendRow([id, babzNow_(), kind, '대기', String(who || '').slice(0, 30), '', '']);
+      return { id: id, kind: kind, status: '대기', renewed: false };
+    } finally { lock.releaseLock(); }
+  } catch (e) { console.warn('밥즈 작업 요청 기록 실패: ' + e.message); return null; }
+}
+function babzRequests_(b) {
+  if (!automationWho_(b.key)) throw new Error('unauthorized');
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = babzReqSheet_(SpreadsheetApp.openById(CALENDAR_SS_ID)), n = sh.getLastRow();
+    var rows = n > 1 ? sh.getRange(2, 1, n - 1, 7).getDisplayValues() : [];
+    if (b.op === 'done') {
+      for (var i = 0; i < rows.length; i++) if (rows[i][0] === String(b.id || '')) {
+        if (rows[i][3] !== '대기') return { ok: true, id: rows[i][0], status: rows[i][3], already: true };
+        sh.getRange(i + 2, 4).setValue('처리됨'); sh.getRange(i + 2, 6).setValue(babzNow_());
+        if (b.note) sh.getRange(i + 2, 7).setValue(String(b.note).slice(0, 300));
+        return { ok: true, id: rows[i][0], status: '처리됨' };
+      }
+      throw new Error('요청을 찾지 못했습니다: ' + String(b.id || ''));
+    }
+    return { ok: true, requests: rows.filter(function (r) { return r[3] === '대기'; }).map(function (r) { return { id: r[0], requestedAt: r[1], kind: r[2], status: r[3], who: r[4] }; }) };
   } finally { lock.releaseLock(); }
 }
 
