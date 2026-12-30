@@ -314,3 +314,29 @@ test('공지 보관/복원은 행·내용·고정을 보존하고 작성자만 �
   assert.deepEqual(a.slice(0,11), before);
   assert.deepEqual(run('restore'),restored);
 });
+
+test('메뉴 권한: 팀 기본값으로 막힌 메뉴도 권한 표에서 켜면 보이고, 표는 실제 값을 보여 준다', () => {
+  const { ctx, store } = load({ ACCESS_CODES: JSON.stringify({ a: '마케터A', b: '간호A', c: '상담A' }), PERMS: '{"마케터A":[],"간호A":[],"상담A":[]}', PERMS_ON: '{}' });
+  vm.runInContext("stockEligible_ = function (me) { return me === '간호A'; }; isMarketingTeam_ = function (me) { return me === '마케터A'; };", ctx);
+  let team = '상담'; ctx.staffList_ = () => [{ name: '마케터A', team: '마케팅' }, { name: '간호A', team: '간호' }, { name: '상담A', team }];
+  const gated = n => ctx.TEAM_KEYS_.filter(k => !ctx.denyFor_(n).includes(k)).join();
+  assert.equal(gated('마케터A'), ''); assert.equal(gated('간호A'), 'stock,overtime'); assert.equal(gated('상담A'), 'calls,overtime'); // 배포만으로 새로 열리는 사람 없음
+  let view = ctx.permsView_(); assert.ok(view.마케터A.includes('stock')); // 표에도 「없음」
+
+  ctx.permsSave_({ 마케터A: [], 간호A: [], 상담A: [] }, {}); // 예전 화면이 저장: 막힌 메뉴가 열리지 않는다
+  assert.equal(gated('마케터A'), ''); assert.equal(gated('간호A'), 'stock,overtime');
+
+  view.마케터A = view.마케터A.filter(k => k !== 'stock'); ctx.permsSave_(view, {}, ctx.PERMS_V);
+  assert.equal(gated('마케터A'), 'stock'); assert.equal(gated('간호A'), 'stock,overtime'); assert.equal(gated('상담A'), 'calls,overtime');
+  assert.ok(!ctx.permsView_().마케터A.includes('stock'));
+  ctx.stockRead_ = () => ({ items: [], month: '' });
+  assert.equal(ctx.stock_({ op: 'list' }, '마케터A', false).canLog, false); // 서버도 보기는 열리고 입고·출고 입력은 간호·피부팀만
+  assert.throws(() => ctx.stock_({ op: 'list' }, '상담A', false), /권한이 없습니다/); assert.throws(() => ctx.stock_({ op: 'list' }, '', false), /권한이 없습니다/);
+
+  ctx.permsMove_('마케터A', '마케터B'); assert.ok(JSON.parse(store.PERMS_ON).마케터B.includes('stock')); ctx.permsMove_('마케터B', '마케터A'); // 이름이 바뀌어도 따라감
+  team = '간호'; vm.runInContext("denyFor_.staff = null; stockEligible_ = function (me) { return me !== '마케터A'; };", ctx);
+  assert.equal(gated('상담A'), 'stock,overtime'); // 팀을 옮기면 새 팀 기본값
+
+  view = ctx.permsView_(); view.마케터A.push('stock'); view.간호A.push('stock'); ctx.permsSave_(view, {}, ctx.PERMS_V);
+  assert.equal(gated('마케터A'), ''); assert.equal(gated('간호A'), 'overtime'); // 끄면 다시 안 보임
+});
