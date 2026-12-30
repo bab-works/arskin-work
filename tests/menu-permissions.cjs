@@ -1,8 +1,8 @@
 // 메뉴 권한 표와 사이드바: 켠 메뉴는 보이고, 오프표는 잠겨 있고, 저장할 때 표 형식(v)을 같이 보낸다.
 // 실행: 저장소 폴더에서 python3 -m http.server 4783 & node tests/menu-permissions.cjs [스크린샷 폴더]   (모의 데이터, 외부 요청은 모두 가로챔)
 const assert = require('node:assert/strict'), { chromium } = require('playwright'), out = process.argv[2];
-const STAFF = [{ name: '테스트 마케터', team: '마케팅' }, { name: '테스트 간호', team: '간호' }];
-const PERMS = { '테스트 마케터': ['stock', 'overtime', 'offsheet', 'offsheet:dl', 'overtime:dl'], '테스트 간호': ['calls', 'offsheet', 'offsheet:dl', 'overtime:dl'] };
+const STAFF = [{ name: '테스트 마케터', team: '마케팅' }, { name: '테스트 간호', team: '간호' }, { name: '차가영', alias: '골져스차', team: '상담' }];
+const PERMS = { '테스트 마케터': ['stock', 'overtime', 'offsheet', 'offsheet:dl', 'overtime:dl'], '테스트 간호': ['calls', 'offsheet', 'offsheet:dl', 'overtime:dl'], '차가영': ['offsheet:dl'] };
 async function open(b, boot, vp, stale) {
   const c = await b.newContext({ viewport: vp, serviceWorkers: 'block', deviceScaleFactor: 2 }), reqs = [], errors = [];
   await c.addInitScript(d => { localStorage.accessCode = 'fixture'; if (d) localStorage['c:boot'] = d; }, stale && JSON.stringify(stale));
@@ -31,7 +31,7 @@ async function open(b, boot, vp, stale) {
     if (vp.width < 900) await p.locator('#menuBtn').click();
     await p.locator('#sidebar .gear').click(); const nav = p.locator('#settingsHub').getByText('메뉴 권한', { exact: true }).first(); await nav.click();
     const cell = p.locator('.pm-c[data-n="테스트 마케터"][data-k=stock]'); await cell.waitFor();
-    assert.match(await cell.getAttribute('aria-label'), /없음/); assert.equal(await p.locator('.pm-c[data-k^=offsheet]').count(), 0);
+    assert.match(await cell.getAttribute('aria-label'), /없음/); assert.deepEqual(await p.locator('.pm-c[data-k^=offsheet]').evaluateAll(a => a.map(e => e.dataset.n + e.dataset.k)), ['차가영offsheet', '차가영offsheet:dl']); // 실장님 칸만 열려 있다
     await cell.scrollIntoViewIfNeeded(); await cell.click(); assert.match(await cell.getAttribute('aria-label'), /보기/);
     if (vp.width < 900) { // 좁은 화면: 표 안쪽 스크롤도, 가로로 넘치는 것도 없어야 한다
       const w = await p.locator('.pm-wrap').evaluate(e => ({ x: e.scrollWidth - e.clientWidth, y: e.scrollHeight - e.clientHeight, page: document.documentElement.scrollWidth - innerWidth })); assert.ok(w.x <= 0 && w.y <= 0 && w.page <= 0, JSON.stringify(w));
@@ -48,7 +48,7 @@ async function open(b, boot, vp, stale) {
     }
     await p.locator('.pm-save').click(); await p.getByRole('dialog').getByRole('button', { name: '저장', exact: true }).click(); await p.waitForTimeout(300);
     const s = reqs.find(q => q.action === 'permsSave'); assert.equal(s.v, 2);
-    assert.ok(!s.perms['테스트 마케터'].includes('stock') && s.ro['테스트 마케터'].includes('stock')); assert.ok(s.perms['테스트 간호'].includes('calls')); // 다른 사람은 그대로
+    assert.ok(!s.perms['테스트 마케터'].includes('stock') && s.ro['테스트 마케터'].includes('stock')); assert.ok(s.perms['테스트 간호'].includes('calls') && s.perms['테스트 간호'].includes('offsheet') && !s.perms['차가영'].includes('offsheet')); // 다른 사람은 그대로
     assert.deepEqual(errors, []); await c.close();
   }
   { // 지난번 권한이 저장돼 있으면 새 값이 올 때까지 표를 열지 않고, 오면 새 값으로 그린다. 직원 화면도 새로고침하면 켜 준 메뉴가 보인다
