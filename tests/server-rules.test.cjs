@@ -340,3 +340,15 @@ test('메뉴 권한: 팀 기본값으로 막힌 메뉴도 권한 표에서 켜�
   view = ctx.permsView_(); view.마케터A.push('stock'); view.간호A.push('stock'); ctx.permsSave_(view, {}, ctx.PERMS_V);
   assert.equal(gated('마케터A'), ''); assert.equal(gated('간호A'), 'overtime'); // 끄면 다시 안 보임
 });
+
+test('재고 부족 기준 담당: 지정 전에는 간호 부서 팀장, 간호 직원이 늘어도 유지되고 보기 권한이면 막힌다', () => {
+  const { ctx, store } = load({ PERMS: '{}', PERMS_ON: '{}', PERMS_RO: '{}' });
+  vm.runInContext('stockEligible_ = function () { return true; };', ctx);
+  let staff = [{ name: '간호A', alias: '별칭A', team: '간호', pos: '팀장' }]; ctx.staffList_ = () => staff; ctx.stockRead_ = () => ({ items: [], month: '' });
+  const can = me => { vm.runInContext('CANON_ = null; denyFor_.staff = null;', ctx); const d = ctx.stock_({ op: 'list' }, me, !ctx.canEdit_(me, 'stock')); return [d.canEdit, d.canLog].join(); };
+  assert.equal(can('간호A'), 'true,true');
+  staff = [...staff, { name: '간호B', team: '간호', pos: '사원' }, { name: '상담A', team: '상담', pos: '팀장' }];
+  assert.equal(can('간호A'), 'true,true'); assert.equal(can('별칭A'), 'true,true'); assert.equal(can('간호B'), 'false,true'); assert.equal(can('상담A'), 'false,false');
+  store.PERMS_RO = '{"간호A":["stock"]}'; assert.equal(can('간호A'), 'false,false'); store.PERMS_RO = '{}';
+  store.STOCK_LEAD = '간호B'; assert.equal(can('간호A'), 'false,true'); assert.equal(can('간호B'), 'true,true'); // 관리자가 지정하면 그 사람
+});

@@ -1089,7 +1089,8 @@ function stockEligible_(me) {
 }
 function stockLead_() {
   var v = PropertiesService.getScriptProperties().getProperty('STOCK_LEAD'); if (v !== null) return v;
-  var n = staffList_().filter(function (x) { return /간호/.test(x.team); }); return n.length === 1 ? n[0].name : ''; // 지정 전: 간호 부서가 한 명뿐이면 그 사람
+  var n = staffList_().filter(function (x) { return /간호/.test(x.team); }), h = n.filter(function (x) { return x.pos === '팀장'; }); if (h.length) n = h;
+  return n.length === 1 ? n[0].name : ''; // 지정 전: 간호 부서의 팀장, 팀장이 없으면 한 명뿐일 때 그 사람
 }
 function stockMins_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('STOCK_MIN') || '{}'); } catch (e) { return {}; } }
 function stockNum_(v) { var s = String(v == null ? '' : v).replace(/[,\s]/g, ''); return /^-?\d+(\.\d+)?$/.test(s) ? +s : null; }
@@ -1122,7 +1123,7 @@ function stockCanLog_(me) { return !!me && me !== DIRECTOR && (/간호|피부/.t
 function stockShort_(d, mins) { return d.items.filter(function (x) { var mn = mins[x.key]; return x.stock !== null && (x.stock <= 0 || (typeof mn === 'number' && x.stock <= mn)); }); }
 function stock_(b, me, audit) {
   if (!me || denyFor_(me).indexOf('stock') >= 0 && me !== ADMIN) throw new Error('재고 화면 권한이 없습니다');
-  var op = b.op || 'list', P = PropertiesService.getScriptProperties(), lead = stockLead_(), canEdit = !audit && (me === ADMIN || (!!lead && me === lead));
+  var op = b.op || 'list', P = PropertiesService.getScriptProperties(), lead = stockLead_(), canEdit = !audit && (me === ADMIN || (!!lead && canon_(me) === canon_(lead)));
   var pack = function (d) { var mins = stockMins_(); return { items: d.items, month: d.month, url: d.url, at: d.at, mins: mins, short: stockShort_(d, mins).length, lead: lead, canEdit: canEdit, canLog: !audit && stockCanLog_(me), admin: me === ADMIN && !audit, cands: me === ADMIN ? staffList_().filter(function (x) { return /간호|피부/.test(x.team); }).map(function (x) { return x.name; }) : undefined }; };
   if (op === 'list') return pack(stockRead_(!!b.fresh));
   if (op === 'count') { var d0 = stockRead_(false); return { short: stockShort_(d0, stockMins_()).length }; }
@@ -1808,7 +1809,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-30.menuperm2'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-30.stocklead'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -1924,7 +1925,7 @@ function renameMember_(was, name) {
   Object.keys(codes).forEach(function (c) { if (String(codes[c]) === was) { codes[c] = name; hit = true; } });
   Object.keys(ga).forEach(function (e) { if (ga[e] && ga[e].name === was) { ga[e].name = name; hit = true; } });
   if (Object.prototype.hasOwnProperty.call(perms, was)) { perms[name] = perms[was]; delete perms[was]; hit = true; }
-  permsMove_(was, name);
+  permsMove_(was, name); if (P.getProperty('STOCK_LEAD') === was) P.setProperty('STOCK_LEAD', name);
   if (hit) { P.setProperty('ACCESS_CODES', JSON.stringify(codes)); P.setProperty('GACCOUNTS', JSON.stringify(ga)); P.setProperty('PERMS', JSON.stringify(perms)); }
   var ps = prefsSheet_(), n = ps.getLastRow(); if (n > 1) { var v = ps.getRange(2, 1, n - 1, 1).getValues(); var ch = false; v.forEach(function (r) { if (String(r[0]) === was) { r[0] = name; ch = true; } }); if (ch) ps.getRange(2, 1, n - 1, 1).setValues(v); }
   MEMBER_MEMO_ = {};
