@@ -1811,7 +1811,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-30.leavebadge'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-30.offmanager'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -1831,9 +1831,9 @@ function teamDefault_(me, k) {
 function denyFor_(me) {
   var d = denyBase_(me).filter(function (k) { return OPTIN_KEYS.indexOf(k) < 0; }).concat(optinDeny_(me)); if (me === ADMIN) return d;
   var on = onFor_(me); TEAM_KEYS_.forEach(function (k) { if (d.indexOf(k) < 0 && on.indexOf(k) < 0 && !teamDefault_(me, k)) d.push(k); });
-  OFF_ONLY_ADMIN_.forEach(function (k) { if (d.indexOf(k) < 0) d.push(k); }); return d;
+  if (!leaveManager_(me)) OFF_ONLY_ADMIN_.forEach(function (k) { if (d.indexOf(k) < 0) d.push(k); }); return d;
 }
-var OFF_ONLY_ADMIN_ = ['offsheet', 'offsheet:dl']; // 오프표·연차표는 관리자(미스타전)만 보기(2026-12-11). 연월차 캘린더↔오프표 연동은 서버에서 그대로 돎
+var OFF_ONLY_ADMIN_ = ['offsheet', 'offsheet:dl']; // 오프표·연차표는 관리자(미스타전)만 보기(2026-12-11), 차가영 실장님은 메뉴 권한 표를 따름(2026-12-30). 연월차 캘린더↔오프표 연동은 서버에서 그대로 돎
 function denyBase_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me].slice(); return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
 function revenueOnly_(me) { var d = denyFor_(me); return PERM_KEYS.every(function (k) { return k === 'revenue' || d.indexOf(k) >= 0; }); }
 // 보기 전용: PERMS_RO = {이름: [메뉴키...]} 메뉴는 보이지만 저장·수정은 막는다(PERMS 는 아예 숨김)
@@ -1860,7 +1860,7 @@ function writeAllowed_(b, me) {
   return k.some(function (x) { return canEdit_(me, x); });
 }
 // 권한 표에는 실제로 적용되는 값을 보여 준다(팀 기본값으로 막힌 메뉴도 「없음」)
-var PERMS_V = 2; // 위 형식의 표를 받은 화면만 팀 기본값을 넘는 권한을 켤 수 있다. 예전 화면의 표는 막힌 메뉴도 「편집」으로 보여, 그대로 저장하면 전 직원에게 열린다
+var PERMS_V = 3; // 위 형식의 표를 받은 화면만 팀 기본값을 넘는 권한을 켤 수 있다. 예전 화면의 표는 막힌 메뉴도 「편집」으로 보여, 그대로 저장하면 전 직원에게 열린다
 function permsView_() { var out = {}; memberNames_().forEach(function (n) { out[n] = denyFor_(n); }); return out; }
 // 이름이 바뀌거나(to) 계정이 지워질 때 보기 전용·따로 켠 메뉴도 같이 옮기거나 지운다
 function permsMove_(was, to) {
@@ -2922,8 +2922,14 @@ function offboard_(b, me, audit) {
 var XSHEETS = { overtime: { prop: 'XS_OVERTIME', title: '오버타임' }, offsheet: { prop: 'XS_OFFSHEET', title: '오프표(연차)' } };
 // 권한은 설정 → 메뉴 권한 표: 오버타임/오프표 = 보기·편집, 「엑셀·히스토리」 = 내려받기·기록 보기(편집이면 양식 올리기도)
 // 처음 한 번(XS_PERM_MIG): 예전 규칙 그대로 옮김 — 오버타임 수정은 차가영 실장님만(나머지는 보기), 엑셀·히스토리는 실장님·원장님
+// 잠겨 있던 동안 권한 표를 저장하면 실장님 오프표도 「없음」으로 적혔다: 처음 한 번만 지운다. 그 뒤로는 표에서 정한 값 그대로
+function offManagerMigrate_(P) {
+  if (P.getProperty('OFF_MGR_MIG')) return;
+  var perms = permsAll_(); Object.keys(perms).filter(leaveManager_).forEach(function (n) { perms[n] = perms[n].filter(function (k) { return k !== 'offsheet'; }); });
+  P.setProperty('PERMS', JSON.stringify(perms)); P.setProperty('OFF_MGR_MIG', '1');
+}
 function xsPermMigrate_() {
-  var P = PropertiesService.getScriptProperties(); if (P.getProperty('XS_PERM_MIG')) return;
+  var P = PropertiesService.getScriptProperties(); offManagerMigrate_(P); if (P.getProperty('XS_PERM_MIG')) return;
   var lk = LockService.getScriptLock(); lk.waitLock(10000);
   try {
     if (P.getProperty('XS_PERM_MIG')) return;

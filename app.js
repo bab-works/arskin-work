@@ -2122,7 +2122,8 @@
   const LV = { none: ['없음', '—'], view: ['보기', '👁'], edit: ['편집', '✎'] }, LV_NEXT = { none: 'view', view: 'edit', edit: 'none' };
   const lvOf = (n, k) => (state.perms[n] || []).includes(k) ? 'none' : ((state.permsRo || {})[n] || []).includes(k) ? 'view' : 'edit';
   const ADMIN_ONLY = ['offsheet', 'offsheet:dl']; // 서버(OFF_ONLY_ADMIN_)가 관리자에게만 여는 메뉴: 표에서도 잠가 보여 준다
-  const lvSeg = (n, k) => { if (ADMIN_ONLY.includes(k)) return '<small class="muted">관리자만</small>'; const v = lvOf(n, k); return `<span class="lv-seg" role="group" aria-label="${esc(k)}" data-k="${k}" data-v="${v}">${Object.entries(LV).map(([x, [t]]) => `<button type="button" data-v="${x}" aria-pressed="${x === v}">${t}</button>`).join('')}</span>`; };
+  const adminOnly = (n, k) => ADMIN_ONLY.includes(k) && staffOf(n).name !== '차가영'; // 실장님만 예외(서버 LEAVE_MANAGERS 와 같게)
+  const lvSeg = (n, k) => { if (adminOnly(n, k)) return '<small class="muted">관리자만</small>'; const v = lvOf(n, k); return `<span class="lv-seg" role="group" aria-label="${esc(k)}" data-k="${k}" data-v="${v}">${Object.entries(LV).map(([x, [t]]) => `<button type="button" data-v="${x}" aria-pressed="${x === v}">${t}</button>`).join('')}</span>`; };
   const ROLE_PRESETS = {
     '마케터': { calendar: 'edit', daily: 'edit', director: 'edit', team: 'edit', 'team:check': 'edit', hospital: 'edit', revenue: 'edit', trial: 'edit', calls: 'edit', stock: 'none', overtime: 'none', offsheet: 'view' },
     '원장님': { calendar: 'view', daily: 'view', director: 'edit', team: 'view', 'team:check': 'none', hospital: 'edit', revenue: 'edit', trial: 'view', calls: 'view', stock: 'view', overtime: 'view', 'overtime:dl': 'view', offsheet: 'view', 'offsheet:dl': 'view' },
@@ -2167,7 +2168,7 @@
     const orig = JSON.parse(JSON.stringify(draft)); let q = '', paint = null;
     const teamOf = n => n === DIRECTOR_WHO ? '원장님' : C.PEOPLE.some(p => p.name === n && !p.director) ? '마케팅' : (staffOf(n).team || '미지정');
     const dirty = () => Object.keys(draft).reduce((c, n) => c + keys.filter(k => draft[n][k] !== orig[n][k]).length, 0);
-    const cell = (n, k) => { if (ADMIN_ONLY.includes(k)) return `<span class="pm-fix lv-none" title="${esc(short[k])}: 관리자만 볼 수 있어요">관리자만</span>`; const v = draft[n][k]; return `<button type="button" class="pm-c lv-${v}${v !== orig[n][k] ? ' chg' : ''}" data-n="${esc(n)}" data-k="${k}" aria-label="${esc(disp(n))} · ${esc(short[k])}: ${LV[v][0]}" title="${esc(short[k])}: ${LV[v][0]} (눌러서 바꾸기)"><i aria-hidden="true">${LV[v][1]}</i><span>${LV[v][0]}</span></button>`; };
+    const cell = (n, k) => { if (adminOnly(n, k)) return `<span class="pm-fix lv-none" title="${esc(short[k])}: 관리자만 볼 수 있어요">관리자만</span>`; const v = draft[n][k]; return `<button type="button" class="pm-c lv-${v}${v !== orig[n][k] ? ' chg' : ''}" data-n="${esc(n)}" data-k="${k}" aria-label="${esc(disp(n))} · ${esc(short[k])}: ${LV[v][0]}" title="${esc(short[k])}: ${LV[v][0]} (눌러서 바꾸기)"><i aria-hidden="true">${LV[v][1]}</i><span>${LV[v][0]}</span></button>`; };
     // 관리자(미스타전) 줄: 늘 전부 편집이라 보여만 주고 잠근다(스스로 권한을 꺼서 못 들어오는 일 방지)
     const adminRow = () => { const n = state.dir.me; return !n || q && !(n + disp(n) + '관리자').includes(q) ? '' : `<tr class="pm-team"><th colspan="${keys.length + 1}">관리자 <small>항상 전부 편집 · 잠김</small></th></tr><tr class="pm-admin"><th scope="row" class="pm-who"><div><b>${esc(disp(n))}</b>${disp(n) !== n ? `<small>${esc(n)}</small>` : ''}</div></th>${keys.map(k => `<td data-l="${esc(short[k])}"><span class="pm-fix lv-edit" title="${esc(short[k])}: 관리자는 항상 편집">✎ 편집</span></td>`).join('')}</tr>`; };
     const barHtml = nd => `<span>${nd ? `바뀐 칸 <b>${nd}</b>개` : '바뀐 칸이 없어요'}</span><button type="button" class="pm-undo"${nd ? '' : ' disabled'}>되돌리기</button><button type="button" class="primary pm-save"${nd ? '' : ' disabled'}>권한 저장</button>`;
@@ -2184,7 +2185,7 @@
         <tbody>${adminRow()}${order.map(t => `<tr class="pm-team"><th colspan="${keys.length + 1}">${esc(t)} <small>${groups[t].length}명</small></th></tr>${groups[t].map(n => `<tr><th scope="row" class="pm-who"><div><b>${esc(disp(n))}</b>${disp(n) !== n ? `<small>${esc(n)}</small>` : ''}</div><select class="pm-role" data-n="${esc(n)}" aria-label="${esc(disp(n))} 역할로 채우기"><option value="">역할로 채우기…</option>${Object.keys(ROLE_PRESETS).map(r => `<option>${esc(r)}</option>`).join('')}</select></th>${keys.map(k => `<td data-l="${esc(short[k])}">${cell(n, k)}</td>`).join('')}</tr>`).join('')}`).join('')}</tbody></table></div>
         <div class="pm-bar${nd ? ' on' : ''}" role="status">${barHtml(nd)}</div>`;
     };
-    const setCell = (n, k, v) => { if (!draft[n] || draft[n][k] === v || ADMIN_ONLY.includes(k)) return; draft[n][k] = v; const b = box.querySelector(`.pm-c[data-n="${CSS.escape(n)}"][data-k="${k}"]`); if (b) b.outerHTML = cell(n, k); };
+    const setCell = (n, k, v) => { if (!draft[n] || draft[n][k] === v || adminOnly(n, k)) return; draft[n][k] = v; const b = box.querySelector(`.pm-c[data-n="${CSS.escape(n)}"][data-k="${k}"]`); if (b) b.outerHTML = cell(n, k); };
     const bar = () => { const nd = dirty(), b = box.querySelector('.pm-bar'); b.classList.toggle('on', !!nd); b.innerHTML = barHtml(nd); };
     let pt = 'mouse'; // 터치·펜은 스크롤하다 바뀌지 않게 누른 순간이 아니라 click(짧게 톡 누름)에서만, 끌어 칠하기는 마우스만
     box.onpointerdown = e => { pt = e.pointerType; const c = e.target.closest('.pm-c'); if (!c || e.button !== 0 || pt !== 'mouse') return; e.preventDefault(); paint = LV_NEXT[draft[c.dataset.n][c.dataset.k]]; setCell(c.dataset.n, c.dataset.k, paint); bar(); };
@@ -2314,7 +2315,7 @@
       try { await saveStaffList(list);
         if (v.name !== p.name && state.members) { state.members = state.members.map(n => n === p.name ? v.name : n); if (state.perms[p.name] && !state.perms[v.name]) { state.perms[v.name] = state.perms[p.name]; delete state.perms[p.name]; } }
         if (canPerm) { const lv = Object.fromEntries([...d.querySelectorAll('.lv-seg')].map(g => [g.dataset.k, g.dataset.v === was[g.dataset.k] ? lvOf(v.name, g.dataset.k) : g.dataset.v])); // 손대지 않은 칸은 새 팀 기준 값 그대로
-          const deny = PERMS.map(x => x[0]).filter(k => lv[k] === 'none' || ADMIN_ONLY.includes(k)), ro = PERMS.map(x => x[0]).filter(k => lv[k] === 'view');
+          const deny = PERMS.map(x => x[0]).filter(k => lv[k] === 'none' || adminOnly(v.name, k)), ro = PERMS.map(x => x[0]).filter(k => lv[k] === 'view');
           if ([...deny].sort().join() !== [...(state.perms[v.name] || [])].sort().join() || [...ro].sort().join() !== [...(state.permsRo[v.name] || [])].sort().join()) await savePerms({ ...state.perms, [v.name]: deny }, { ...state.permsRo, [v.name]: ro });
           if (lv.hospital !== oldHospital) await saveCalendarModes([{name:v.name,mode:lv.hospital}]); }
         toast('직원 정보를 저장했어요'); d.close(); paintOrg(); if (state.view === 'settings') renderSettings(); } catch (err) { toast(err.message); b.disabled = false; }

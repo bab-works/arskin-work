@@ -153,6 +153,14 @@ test('오버타임·오프표 권한: 골져스차 = 차가영, 처음 한 번 �
   ctx.permsSave_({ 골져스차: [], 정지은: ['overtime:dl'], 원장님: [] }, {});
   assert.equal(acc('overtime', '정지은').mgr, false);
   assert.equal(acc('offsheet', '정지은').read, false); // 권한표에서 켜도 관리자 전용이라 안 열린다
+  // 실장님만 권한표를 따른다. 잠겨 있던 동안 적힌 「없음」은 처음 한 번만 지운다
+  store.PERMS = '{"골져스차":["offsheet","daily"],"정지은":["offsheet"]}'; store.PERMS_ON = '{}'; delete store.OFF_MGR_MIG;
+  assert.deepEqual({ ...acc('offsheet', '골져스차') }, { read: true, edit: true, mgr: false, up: false });
+  assert.deepEqual(JSON.parse(store.PERMS), { 골져스차: ['daily'], 정지은: ['offsheet'] });
+  ctx.permsSave_({ 골져스차: ['offsheet:dl'], 정지은: [], 원장님: [] }, { 골져스차: ['offsheet'] }, ctx.PERMS_V);
+  assert.deepEqual({ ...acc('offsheet', '골져스차') }, { read: true, edit: false, mgr: false, up: false });
+  ctx.permsSave_({ 골져스차: ['offsheet', 'offsheet:dl'], 정지은: [], 원장님: [] }, {}, ctx.PERMS_V); assert.equal(acc('offsheet', '골져스차').read, false);
+  assert.equal(acc('offsheet', '정지은').read, false); assert.equal(acc('offsheet', '원장님').read, false);
 });
 
 test('새 해 탭: 오프표 입력·주차·연도, 오버타임 분, 연차 이월', () => {
