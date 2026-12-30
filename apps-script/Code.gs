@@ -1808,7 +1808,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-30.trialapprove'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-30.trialall'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -1918,24 +1918,34 @@ function trialItems_(d) {
     var t = String(r[7] || '').replace(/[^0-9]/g, ''), time = t.length >= 3 ? ('0' + t).slice(-4) : '';
     var proc = String(r[2] || '').trim().replace(/\s*\(필러\)\s*/g, '필러').replace(/\s+/g, ' ');
     if (FILLER_PARTS.indexOf(proc) >= 0) proc += '필러'; // 부위만 적힌 칸은 '입술필러'처럼
-    var kind = String(r[0] || '').trim() === '리얼모델' ? '리얼모델' : '체험단';
-    out.push({ origin: 'trial-' + d + '-' + (i + 1), text: kind + ') ' + [TRIAL_AGENCY, time, name, proc].filter(String).join(' ') });
+    out.push({ origin: 'trial-' + d + '-' + (i + 1), text: trialKind_(r[0]) + ') ' + [TRIAL_AGENCY, time, name, proc].filter(String).join(' ') });
   }
   return out;
 }
+function trialKind_(s) { s = String(s || ''); return /인플/.test(s) ? '인플루언서' : /모델/.test(s) ? '리얼모델' : '체험단'; } // '인플+모델' 은 인플루언서
+// 나머지 대행사(레드그레이·메디힌트 등 체험단 목록의 시트): 체험단 캘린더와 같은 방문 일정에서 그날 것만
+var TRIAL_NOT_VISIT = ['1WJGW3nXHpYcEGKEyZShkk_cfzLFwwGjZTHBT49NW4eA']; // 방문 예약 시트가 아님
+function trialOthers_(d) {
+  return trialEvents_(trialSheets_()).filter(function (e) { return e.date === d && e.sheet !== TRIAL_SS_ID && TRIAL_NOT_VISIT.indexOf(e.sheet) < 0; }).map(function (e) {
+    return { origin: 'trial-' + d + '-' + e.sheet.slice(0, 8) + '-' + e.tab + '-' + e.r, name: e.name,
+      text: trialKind_(e.kind) + ') ' + [e.agency, e.time.replace(':', ''), e.name, e.proc].filter(String).join(' ').replace(/\s+/g, ' ') };
+  });
+}
 function trialSync_(d) {
   d = String(d || todayKst_()); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('날짜 형식이 올바르지 않습니다');
-  var items = trialItems_(d);
+  var items = []; // 한 시트가 안 열려도 다른 대행사 예약은 넣는다
+  [trialItems_, trialOthers_].forEach(function (f) { try { items = items.concat(f(d)); } catch (e) { console.error('trialSync', e); } });
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var cur = listRows(TRIAL_OWNER, d, d), have = cur.map(function (r) { return r.origin; });
     var tr = trashSheet_(), tn = tr.getLastRow(); // 사용자가 지운 것(휴지통)은 다시 넣지 않는다
     if (tn > 1) tr.getRange(2, 2, tn - 1, 13).getDisplayValues().forEach(function (r) { if (r[0] === TRIAL_OWNER && r[12]) have.push(r[12]); });
-    var add = items.filter(function (x) { return have.indexOf(x.origin) < 0; });
+    var add = items.filter(function (x) { return have.indexOf(x.origin) < 0
+      && !(x.name && cur.some(function (r) { return r.section === '변동업무' && r.created === d && String(r.text).indexOf(x.name) >= 0; })); }); // 오늘 손으로 적어 둔 같은 이름은 또 넣지 않는다
     var rows = add.map(function (x, k) { return { id: newId_(d, 900 + k), date: d, section: '변동업무', col: 'L', status: 'doing', text: x.text, start: '', end: '', created: d, completed: '', origin: x.origin, order: '' }; });
     // 체험단)·리얼모델) 업무에 "1600" 같은 시각이 있으면 타임라인에 1시간 블록으로 (원본id tl-업무id로 한 번만)
     cur.filter(function (r) { return r.section === '변동업무' && r.created === d; }).concat(rows).forEach(function (r, k) {
-      var m = /^(체험단|리얼모델)\)/.test(r.text) && String(r.text).match(/(?:^|\s)(\d{1,2})(\d{2})(?=\s|$)/), h = m && +m[1], mi = m && +m[2];
+      var m = /^(체험단|리얼모델|인플루언서)\)/.test(r.text) && String(r.text).match(/(?:^|\s)(\d{1,2})(\d{2})(?=\s|$)/), h = m && +m[1], mi = m && +m[2];
       if (!m || h > 22 || mi > 59 || have.indexOf('tl-' + r.id) >= 0) return;
       var p2 = function (n) { return ('0' + n).slice(-2); };
       rows.push({ id: newId_(d, 950 + k), date: d, section: '타임라인', col: '', status: '', text: r.text, start: p2(h) + ':' + p2(mi), end: p2(h + 1) + ':' + p2(mi), created: d, completed: '', origin: 'tl-' + r.id, order: '' });
@@ -2679,6 +2689,7 @@ function trialFeed_(list, fresh) {
     try {
       var recognized = false;
       SpreadsheetApp.openById(x.id).getSheets().forEach(function (sh) {
+        if (sh.getType && String(sh.getType()) !== 'GRID') return; // 차트·보드 탭은 칸이 없어 읽으면 오류
         if (sh.isSheetHidden() || sh.getLastRow() < 2) return;
         var v = sh.getRange(1, 1, Math.min(sh.getLastRow(), 1500), Math.min(sh.getLastColumn(), 40)).getDisplayValues(), h = trialHeader_(v);
         if (h < 0) return;

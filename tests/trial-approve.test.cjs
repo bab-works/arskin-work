@@ -33,3 +33,14 @@ test('그대로 두기·끝난 업무는 옮기지 않고 알림만 정리, 모�
   assert.equal(c.trialApprove_('전성환', { id: 'T2' }).moved, false);
   assert.equal(saved.length, 0); assert.ok(ns[0][5] && ns[1][5]);
 });
+test('모든 대행사 예약을 같은 흐름으로: 종류 이름, 예약 아닌 시트 제외, 손으로 적은 같은 이름 제외, 한 시트 실패해도 계속', () => {
+  const d = '2026-12-30', ns = [], written = [], ev = o => ({ agency: '레드그레이', sheet: 'red-sheet', tab: '현황', r: 5, date: d, time: '15:30', name: '가상인플', proc: '귀필러', kind: '인플+모델', ...o });
+  const { c } = load([row({ id: 'h', origin: 'h', date: d, created: d, text: '체험단) 메디힌트 직접입력' })], ns);
+  c.trialSheets_ = () => []; c.trashSheet_ = () => ({ getLastRow: () => 1 }); c.sbUp_ = () => {};
+  c.monthSheet = () => ({ getLastRow: () => 1, getRange: () => ({ setValues: v => written.push(...v) }) });
+  c.trialItems_ = () => { throw Error('닫힌 시트'); }; c.console = { error() {} };
+  c.trialEvents_ = () => [ev(), ev({ r: 6, date: '2027-01-06' }), ev({ sheet: c.TRIAL_SS_ID }), ev({ sheet: c.TRIAL_NOT_VISIT[0] }), ev({ agency: '메디힌트', sheet: 'medi-sheet', kind: '', time: '', name: '가상고객', proc: '온다' }), ev({ agency: '메디힌트', sheet: 'medi-sheet', r: 9, kind: '', name: '직접입력' })];
+  const add = c.trialSync_(d).added;
+  assert.deepEqual([...add.map(r => r.section + '|' + r.text)], ['변동업무|인플루언서) 레드그레이 1530 가상인플 귀필러', '변동업무|체험단) 메디힌트 가상고객 온다', '타임라인|인플루언서) 레드그레이 1530 가상인플 귀필러']);
+  assert.equal(ns.length, 2); assert.equal(written.length, 3);
+});
