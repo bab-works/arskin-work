@@ -168,7 +168,7 @@
   });
   // 체험단)·리얼모델) 업무에 1600 같은 시각이 있으면 바로 타임라인 1시간 블록 (서버 하루 1번 동기화를 기다리지 않음, 같은 원본id로 중복 방지)
   function trialTimeline(r) {
-    if (r._who || r.section !== '변동업무' || !/^(체험단|리얼모델)\)/.test(r.text || '')) return;
+    if (r._who || r.section !== '변동업무' || !/^(체험단|리얼모델|인플루언서)\)/.test(r.text || '')) return;
     const m = r.text.match(/(?:^|\s)(\d{1,2})(\d{2})(?=\s|$)/), h = m && +m[1], mi = m && +m[2]; if (!m || h > 22 || mi > 59) return;
     if (state.rows.some(x => x.section === '타임라인' && x.origin === 'tl-' + r.id)) return;
     addRow({ date: r.date, section: '타임라인', start: `${pad(h)}:${pad(mi)}`, end: `${pad(h + 1)}:${pad(mi)}`, text: r.text, origin: 'tl-' + r.id });
@@ -3391,7 +3391,7 @@
       const k0 = new Date(Date.now() + 9 * 36e5), now0 = k0.getUTCHours() * 60 + k0.getUTCMinutes(), up = REM.evs.filter(e => toMin(e.end || e.start) > now0);
       if (!remSeen()[d + '|morning']) { remMark('morning'); } else up.length = 0; // 하루 첫 확인 때만(일정이 없었으면 그날은 건너뜀)
       if (up.length) {
-        alertCard(`오늘 ${up.length < REM.evs.length ? '남은 ' : ''}일정 ${up.length}건`, up.map(e => ({ time: e.start + (e.end ? '~' + e.end : ''), text: e.text, hot: /체험단|리얼모델/.test(e.text) })), '일정 30분 전에 다시 알려 드려요');
+        alertCard(`오늘 ${up.length < REM.evs.length ? '남은 ' : ''}일정 ${up.length}건`, up.map(e => ({ time: e.start + (e.end ? '~' + e.end : ''), text: e.text, hot: /체험단|리얼모델|인플루언서/.test(e.text) })), '일정 30분 전에 다시 알려 드려요');
         pcNotify(`오늘 일정 ${up.length}건 · ${up.slice(0, 3).map(e => e.start + ' ' + e.text).join(' / ')}`, 'morning-' + d); }
       checkRem();
     } catch {}
