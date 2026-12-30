@@ -1835,6 +1835,7 @@
       const j = ModeKit.leaveFeed(await api.get({ action: 'hospitalLeaves' }, 25000), state.dir.me, lvWho);
       if (!Array.isArray(j.leaves) || typeof j.selfRegistration !== 'boolean' || !Array.isArray(j.registerTargets)) throw new Error('연월차 서버 응답을 확인하지 못했어요');
       if (seq !== state.hospSeq) return;
+      if (j.approver) paintLeaveBadge((j.requests || []).filter(q => q.state === '대기').length); // 승인·반려하면 바로 줄어든다
       const rows = j.leaves.map(l => ({ ...l, who: lvWho(l.who) }));
       const own = new Set(rows.filter(l => !l.src).map(l => l.who + '|' + l.date));
       state.hospFeed = { ...j, leaves: rows.filter(l => !l.src || !own.has(l.who + '|' + l.date)) };
@@ -2452,7 +2453,7 @@
   const dirNews = () => state.dir.tasks.filter(t => t.author === state.dir.me && (t.status === 'approved' || t.status === 'rejected') && t.updated > dirSeen());
   function paintDirBadge() {
     const n = state.view === 'director' ? 0 : dirNews().length;
-    document.querySelectorAll('.nav-badge:not(.stock-badge)').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); b.setAttribute('aria-label', `새 결과 ${n}건`); });
+    document.querySelectorAll('.nav-badge:not(.stock-badge,.leave-badge)').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); b.setAttribute('aria-label', `새 결과 ${n}건`); });
   }
   async function loadDirector() {
     try { const j = await api.get({ action: 'director' }); state.dir = { tasks: j.tasks || [], me: j.me || '', ok: true }; } catch { return; }
@@ -3443,6 +3444,11 @@
     const b = $('bellBtn'), n = state.notifs.items.filter(x => !x.read && x.kind !== 'done').length; b.hidden = state.revOnly || !state.dir.me; $('meBtn').hidden = b.hidden;
     const c = b.querySelector('.bell-n'); c.hidden = !n; c.textContent = n > 9 ? '9+' : n; b.classList.toggle('has', !!n); b.setAttribute('aria-label', `알림 · 업무 요청${n ? ` (읽지 않은 ${n}개)` : ''}`);
   }
+  // 연반차 승인 대기 건수(승인자만): 연월차 메뉴 + 휴대폰 메뉴(☰) 버튼
+  function paintLeaveBadge(n) {
+    document.querySelectorAll('.leave-badge').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); b.setAttribute('aria-label', `연반차 승인 대기 ${n}건`); });
+    const c = $('menuBtn').querySelector('.bell-n'); c.hidden = !n; c.textContent = n > 9 ? '9+' : n; $('menuBtn').setAttribute('aria-label', `전체 메뉴${n ? ` (연반차 승인 대기 ${n}건)` : ''}`);
+  }
   async function loadNotifs() {
     if (state.revOnly || !state.dir.me) return paintBell();
     try {
@@ -3450,7 +3456,7 @@
       const dones = (j.items || []).filter(x => !x.read && x.kind === 'done'); // 동료 업무 완료 소식: 오른쪽 위에 잠깐 → 읽음
       if (dones.length && !document.hidden) { // 창을 내렸을 땐 읽음 처리하지 않고, 돌아왔을 때 보여 준다
         dones.slice(0, 5).forEach((x, i) => setTimeout(() => peekDone(x), i * 1900)); api.post({ action: 'notifRead', ids: dones.map(x => x.id) }).catch(() => {}); dones.forEach(x => { x.read = 'shown'; }); }
-      state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); if (document.querySelector('.bell-pop')) whenIdle('bellpop', paintBellPop);
+      state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); paintLeaveBadge(+j.leaveWait || 0); if (document.querySelector('.bell-pop')) whenIdle('bellpop', paintBellPop);
       const tw = trialWait(), tnew = fresh.filter(x => x.kind === 'trial');
       if (tnew.length) { toast(`🔔 체험단 ${tw.length}건이 승인을 기다려요`, { label: '보기', ms: 8000, run: () => document.querySelector('.bell-pop') || openBellPop() }); pcNotify(`체험단 승인 대기 · ${tnew.map(x => x.text.replace(/^체험단\)\s*/, '')).join(', ')}`, 'trial-' + tnew[0].id); }
       else if (loadNotifs.ready && fresh.length) { fresh.filter(x => x.kind === 'req').slice(0, 3).forEach(x => pcNotify(`${reqLabel(x.from).replace(/님$/, '')}님이 업무를 요청했어요 · ${x.text}`, 'req-' + x.id)); toast(fresh[0].kind === 'leave' ? `🔔 ${fresh[0].text}` : `🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }

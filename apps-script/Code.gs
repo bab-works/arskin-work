@@ -89,7 +89,7 @@ function doGet_(e) {
       return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), ro: roFor_(me), staff: staffList_(), perms: adm ? permsView_() : undefined, permsV: adm ? PERMS_V : undefined, permsRo: adm ? roAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveVisible_(memberFor_(p.code)), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), offboard: leaveAdmin_(me), selfLeave: !isAudit_(p.code) && leaveCanEdit_(me), leavePerms: leavePermManager_(me) && !adm ? leavePerms_(me) : undefined, inventory: inventoryAccess_(me), nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
   }
   if (p.action === 'blogTags') { try { return json({ tags: blogTags_(p.url) }); } catch (err) { return json({ error: err.message }); } }
-  if (p.action === 'notifs') { try { return json(notifList_(memberFor_(p.code))); } catch (err) { return json({ error: err.message }); } }
+  if (p.action === 'notifs') { try { var nMe = memberFor_(p.code), nl = notifList_(nMe); nl.leaveWait = leaveWaitCount_(nMe); return json(nl); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'tags') { try { return json({ tags: tagList_() }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'nudgeAcks') { try { return json({ acks: nudgeAcks_(memberFor_(p.code), p.since) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'nudges') { try { return json({ nudges: memberFor_(p.code) === DIRECTOR ? nudgeList_(p.since) : [] }); } catch (err) { return json({ error: err.message }); } }
@@ -1618,6 +1618,8 @@ function leaveReqVisible_(me) {
     return (mgr && q.state === '대기') || ++done <= (mgr ? 30 : 20);
   }).map(function (q) { return { id: q.id, at: q.at, who: leaveWho_(q.who), date: q.date, kind: q.kind, memo: q.memo, state: q.state, reason: q.reason }; });
 }
+// 메뉴 뱃지: 승인자에게만 대기 건수. 알림과 함께 30초마다 불리므로 승인자가 아니면 시트를 열지 않는다
+function leaveWaitCount_(me) { return leaveApprover_(me) ? leaveReqRows_(leaveReqSheet_(false)).filter(function (q) { return q.state === '대기'; }).length : 0; }
 function leaveNotify_(to, me, text) { // 종 알림. 실패해도 신청·승인은 그대로 둔다
   try { var sh = notifSheet_(), now = new Date().toISOString(); to.forEach(function (n, k) { sh.appendRow(['L' + Date.now().toString(36) + k, now, n, me, text, '', '', todayKst_(), 'leave']); }); } catch (e) {}
 }
@@ -1809,7 +1811,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-30.stocklead'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-30.leavebadge'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.

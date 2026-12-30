@@ -122,6 +122,13 @@ test('연차·반차는 신청만 남고 오프표·캘린더에 안 들어간�
  t.ask('차가영');t.ask(c.DIRECTOR);t.ask('직원B','오프');assert.equal(t.saved.length,3);assert.equal(t.rows.length,3);assert.equal(c.LEAVE_ASKED_,false);
  t.st.list=[{who:'직원B',date:'2026-12-10',kind:'오프'}];assert.throws(()=>t.ask('직원B'),/이미 「오프」/);
 });
+test('메뉴 뱃지: 대기 건수는 승인자(별칭 계정 포함)에게만, 처리하면 줄어든다',()=>{
+ const c=load(),t=reqs(c),staff=c.staffList_();c.staffList_=()=>staff.map(s=>s.name==='차가영'?{...s,alias:'골져스차'}:s);c.CANON_=null;
+ assert.equal(c.leaveWaitCount_('차가영'),0);t.ask('직원A');t.ask('직원B');
+ assert.equal(c.leaveWaitCount_('차가영'),2);assert.equal(c.leaveWaitCount_('골져스차'),2);
+ for(const me of [c.ADMIN,c.DIRECTOR,'직원A','마케터A',''])assert.equal(c.leaveWaitCount_(me),0);
+ t.act('차가영',{ok:true});assert.equal(c.leaveWaitCount_('차가영'),1);
+});
 test('승인은 차가영 실장님만, 승인하면 한 번만 저장되고 신청 계정에 알림',()=>{
  const c=load(),t=reqs(c);t.ask('별칭A');
  for(const me of [c.ADMIN,c.DIRECTOR,'직원A','직원B',''])assert.throws(()=>t.act(me,{ok:true}),/실장님만/);
