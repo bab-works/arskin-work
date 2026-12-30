@@ -38,6 +38,14 @@ async function open(b, boot, vp, stale) {
       const bar = await p.locator('.pm-save').boundingBox(), nav = await p.locator('.bottomnav').boundingBox(); assert.ok(!nav || bar.y + bar.height <= nav.y, '저장 버튼이 아래 메뉴에 가림');
     }
     if (out) await p.screenshot({ path: `${out}/table-${name}.png` });
+    if (vp.width < 900) { // iOS 26처럼 화면 영역이 150px 밀린 채 남으면 고정 버튼을 그만큼 되돌리고, 정상으로 돌아오면 원래대로
+      const y = async s => (await p.locator(s).boundingBox()).y, at = { nav: await y('.bottomnav'), menu: await y('#menuBtn'), save: await y('.pm-save') };
+      const shift = n => p.evaluate(n => { Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, get: () => n }); visualViewport.dispatchEvent(new Event('scroll')); }, n);
+      await shift(150); assert.equal(await y('.bottomnav'), at.nav + 150); assert.equal(await y('#menuBtn'), at.menu + 150); assert.equal(await y('.pm-save'), at.save + 150);
+      await shift(0); assert.equal(await y('.bottomnav'), at.nav);
+      await p.locator('.pm-q').evaluate(e => { e.dataset.same = '1'; }); await p.locator('.pm-q').pressSequentially('간호'); assert.equal(await p.locator('.pm-q').getAttribute('data-same'), '1'); assert.equal(await p.locator('.pm-q').inputValue(), '간호');
+      assert.equal(await cell.count(), 0); await p.locator('.pm-q').fill(''); assert.match(await cell.getAttribute('aria-label'), /보기/); // 검색해도 고른 값은 남는다
+    }
     await p.locator('.pm-save').click(); await p.getByRole('dialog').getByRole('button', { name: '저장', exact: true }).click(); await p.waitForTimeout(300);
     const s = reqs.find(q => q.action === 'permsSave'); assert.equal(s.v, 2);
     assert.ok(!s.perms['테스트 마케터'].includes('stock') && s.ro['테스트 마케터'].includes('stock')); assert.ok(s.perms['테스트 간호'].includes('calls')); // 다른 사람은 그대로

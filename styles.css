@@ -2341,7 +2341,7 @@ thead .pm-who{z-index:3}
   .pm-table tbody td{display:flex;flex-direction:column;gap:4px;padding:0;border:0;min-width:0}
   .pm-table td::before{content:attr(data-l);font-size:12px;color:var(--text-2);white-space:nowrap}
   .pm-c,.pm-fix{width:100%;height:40px}
-  .pm-bar{bottom:calc(92px + env(safe-area-inset-bottom));z-index:5}.pm-bar button{min-height:40px} /* 아래 메뉴에 저장 버튼이 가리지 않게 */
+  .pm-bar:not(.on){position:static}.pm-bar{bottom:calc(92px + env(safe-area-inset-bottom));z-index:5}.pm-bar button{min-height:40px} /* 아래 메뉴에 저장 버튼이 가리지 않게 */
 }
 /* 오버타임 관리자 분석 */
 .ot-stats{margin-top:12px}.ot-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}.ot-h h2{margin:0 0 2px}.ot-h p{margin:0;font-size:12.5px}
@@ -2616,3 +2616,6 @@ thead .pm-who{z-index:3}
   .rb-card{min-height:44px}.rb-ln,.rb-more-btn{width:40px;height:40px}.rb-more{min-height:40px}.rb-add{min-height:44px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){.rb-fold,.rb-sub>span{transition:none}}
 @media(min-width:601px){.lvm-nums:has(>div:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}} /* 이월 칸이 있을 때 */
+
+/* iOS 화면 영역이 밀린 채 남았을 때 고정 버튼을 제자리로(gestures.js vvFix) */
+html.vv-off :is(.bottomnav,.menu-btn,.floating,.pm-bar.on),html.vv-off main.main::before{translate:0 var(--vvy)}

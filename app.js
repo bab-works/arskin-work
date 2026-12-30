@@ -2174,12 +2174,14 @@
       const names = Object.keys(draft).filter(n => !q || (n + disp(n) + teamOf(n)).includes(q)), groups = {};
       names.forEach(n => (groups[teamOf(n)] ||= []).push(n));
       const dr = t => { const i = DEPTS.indexOf(t); return i < 0 ? 99 : i; }, order = ['마케팅', '원장님', ...Object.keys(groups).filter(t => t !== '마케팅' && t !== '원장님').sort((a, b) => dr(a) - dr(b) || a.localeCompare(b, 'ko'))].filter(t => groups[t]), nd = dirty();
-      box.innerHTML = `<div class="pm-top"><p class="muted">칸을 누르면 <b class="lv-txt lv-none">없음</b> → <b class="lv-txt lv-view">보기</b> → <b class="lv-txt lv-edit">편집</b> 순서로 바뀌어요. 마우스로 누른 채 끌면 같은 값으로 한 번에 칠해져요(아이패드·폰은 톡 눌러야만 바뀌고, 스크롤로는 안 바뀌어요). 저장 전에 한 번 더 확인해요. 「역할로 채우기」로 한 줄을 채운 뒤 필요한 칸만 바꾸세요. <span class="pm-pc">맨 위 메뉴 이름을 누르면 그 열 전체가 바뀌어요.</span> 관리자는 항상 전부 편집이에요. 재고·콜 DB·오버타임은 팀에 따라 처음 값이 다르고, 여기서 켜면 다른 팀 사람에게도 보여요.</p>
-        <input type="search" class="pm-q" placeholder="이름·팀 검색" aria-label="이름·팀 검색" value="${esc(q)}"></div>
-        <div class="pm-wrap"><table class="pm-table"><thead><tr><th scope="col" class="pm-who">사람</th>${keys.map(k => `<th scope="col"><button type="button" class="pm-col" data-k="${k}" title="이 열 전체 바꾸기">${esc(short[k])}</button></th>`).join('')}</tr></thead>
+      if (!box.querySelector('.pm-q')) { // 검색칸은 한 번만 만든다: 입력 중에 다시 만들면 아이폰 키보드와 한글 조합이 끊긴다
+        box.innerHTML = `<div class="pm-top"><p class="muted">칸을 누르면 <b class="lv-txt lv-none">없음</b> → <b class="lv-txt lv-view">보기</b> → <b class="lv-txt lv-edit">편집</b> 순서로 바뀌어요. 마우스로 누른 채 끌면 같은 값으로 한 번에 칠해져요(아이패드·폰은 톡 눌러야만 바뀌고, 스크롤로는 안 바뀌어요). 저장 전에 한 번 더 확인해요. 「역할로 채우기」로 한 줄을 채운 뒤 필요한 칸만 바꾸세요. <span class="pm-pc">맨 위 메뉴 이름을 누르면 그 열 전체가 바뀌어요.</span> 관리자는 항상 전부 편집이에요. 재고·콜 DB·오버타임은 팀에 따라 처음 값이 다르고, 여기서 켜면 다른 팀 사람에게도 보여요.</p>
+        <input type="search" class="pm-q" placeholder="이름·팀 검색" aria-label="이름·팀 검색"></div><div class="pm-list"></div>`;
+        const qi = box.querySelector('.pm-q'); qi.oninput = () => { q = qi.value.trim(); paintAll(); };
+      }
+      box.querySelector('.pm-list').innerHTML = `<div class="pm-wrap"><table class="pm-table"><thead><tr><th scope="col" class="pm-who">사람</th>${keys.map(k => `<th scope="col"><button type="button" class="pm-col" data-k="${k}" title="이 열 전체 바꾸기">${esc(short[k])}</button></th>`).join('')}</tr></thead>
         <tbody>${adminRow()}${order.map(t => `<tr class="pm-team"><th colspan="${keys.length + 1}">${esc(t)} <small>${groups[t].length}명</small></th></tr>${groups[t].map(n => `<tr><th scope="row" class="pm-who"><div><b>${esc(disp(n))}</b>${disp(n) !== n ? `<small>${esc(n)}</small>` : ''}</div><select class="pm-role" data-n="${esc(n)}" aria-label="${esc(disp(n))} 역할로 채우기"><option value="">역할로 채우기…</option>${Object.keys(ROLE_PRESETS).map(r => `<option>${esc(r)}</option>`).join('')}</select></th>${keys.map(k => `<td data-l="${esc(short[k])}">${cell(n, k)}</td>`).join('')}</tr>`).join('')}`).join('')}</tbody></table></div>
         <div class="pm-bar${nd ? ' on' : ''}" role="status">${barHtml(nd)}</div>`;
-      const qi = box.querySelector('.pm-q'); qi.oninput = () => { q = qi.value.trim(); const at = qi.selectionStart; paintAll(); const n2 = box.querySelector('.pm-q'); n2.focus({ preventScroll: true }); n2.setSelectionRange(at, at); };
     };
     const setCell = (n, k, v) => { if (!draft[n] || draft[n][k] === v || ADMIN_ONLY.includes(k)) return; draft[n][k] = v; const b = box.querySelector(`.pm-c[data-n="${CSS.escape(n)}"][data-k="${k}"]`); if (b) b.outerHTML = cell(n, k); };
     const bar = () => { const nd = dirty(), b = box.querySelector('.pm-bar'); b.classList.toggle('on', !!nd); b.innerHTML = barHtml(nd); };
