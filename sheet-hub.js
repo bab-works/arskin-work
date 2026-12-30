@@ -167,7 +167,7 @@
   function putLater(kind, g, r, c, v, label) {
     const s = S[kind], tab = s.tab, k = r + ',' + c, was = g.v[r][c]; s.pend = s.pend || {}; s.pend[k] = v; g.v[r][c] = v; delete g._b; delete g._dm; delete g._lm;
     return later(kind, async () => { try { const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was, label }); if (s.pend[k] === v) delete s.pend[k];
-        if (j.conflict) { toast(j.msg); applySaved(s, tab, { v: patchV(s.grid[tab], r, c, j.was) }); paint(kind); } else { applySaved(s, tab, j); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); } }
+        if (j.conflict) { toast(j.msg); applySaved(s, tab, { v: patchV(s.grid[tab], r, c, j.was) }); paint(kind); } else { applySaved(s, tab, j); if (j.note) toast(j.note); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); } }
       catch (er) { if (s.pend[k] === v) delete s.pend[k]; g.v[r][c] = was; delete g._b; paint(kind); throw er; } });
   }
   async function fill(kind, g, cells, color, label, quiet) {
@@ -205,7 +205,7 @@
     s.pend = s.pend || {}; s.pend[k] = v; g.v[r][c] = v; showV(td, v); td.classList.add('xs-saving');
     try {
       const j = await call({ kind, op: 'set', tab, r: r + 1, c: c + 1, v, was, label: cellLabel(g, r, c) }); delete s.pend[k];
-      if (j.conflict) { toast(j.msg); g.v = patchV(g, r, c, j.was); } else { applySaved(s, tab, j); if (j.f && !g.f.includes(k)) { g.f.push(k); td.classList.replace('xs-e', 'xs-f'); } if (j.healed) { s.grid = { [tab]: s.grid[tab] }; load(kind, tab, true); } if (!quiet) toast(`${lb} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
+      if (j.conflict) { toast(j.msg); g.v = patchV(g, r, c, j.was); } else { applySaved(s, tab, j); if (j.f && !g.f.includes(k)) { g.f.push(k); td.classList.replace('xs-e', 'xs-f'); } if (j.healed) { s.grid = { [tab]: s.grid[tab] }; load(kind, tab, true); } if (j.note) toast(j.note); else if (!quiet) toast(`${lb} 저장했어요`); if (kind === 'offsheet') window.dispatchEvent(new Event('offchange')); }
     } catch (er) { delete s.pend[k]; g.v[r][c] = was; toast(er.message); }
     td.classList.remove('xs-saving'); const w = td.closest('.xs-wrap');
     if (w && S[kind].grid[tab] === g) { showV(td, g.v[r][c]); w.querySelectorAll('td.xs-f').forEach(f => { const x = g.v[f.dataset.r]?.[f.dataset.c] ?? ''; if (f.textContent !== x) showV(f, x); }); }

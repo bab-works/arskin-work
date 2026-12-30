@@ -1821,8 +1821,8 @@
   }
   // 연월차: 공통 시트 leaves 탭
   const LEAVE_KINDS = ['연차', '오전 반차', '오후 반차', '오프'];
-  addEventListener('offchange', () => { state.offDirty = true; });
-  async function loadLeaves() { try { state.leaves = (await api.get({ action: 'leaves' })).leaves || []; normalizeLeaves(); renderShared(); if (state.view === 'team') renderTeam(); } catch {} }
+  let offT = 0; addEventListener('offchange', () => { state.offDirty = true; clearTimeout(offT); offT = setTimeout(loadLeaves, 600); }); // 사람별 카드·월별 표(state.leaves)도 같이. 여러 칸을 이어 고치면 한 번만
+  async function loadLeaves() { const seq = state.lvSeq = (state.lvSeq || 0) + 1; try { const j = await api.get({ action: 'leaves' }); if (seq !== state.lvSeq) return; state.leaves = j.leaves || []; normalizeLeaves(); renderShared(); if (state.view === 'team') renderTeam(); if (state.view === 'hospital') renderHospital(); } catch {} }
   const canRegisterLeave = () => !!state.dir.me && canEdit('hospital') && !state.revOnly && (state.hospFeed ? state.hospFeed.selfRegistration === true : state.selfLeave === true);
   const canCancelLeave = l => !!l?.id && canRegisterLeave() && (state.hospFeed?.leaves.some(x => x.id === l.id) || (!state.hospFeed && l.who === state.dir.me));
   const leaveTargets = () => state.hospFeed?.registerTargets || [];
@@ -2040,7 +2040,7 @@
     if (q.includes('rows')) load(); else if (q.includes('shared')) loadShared();
     if (q.includes('dir')) loadDirector(); if (q.includes('leave')) { loadLeaves(); if (state.view === 'hospital') loadHospitalLeaves(); } if (q.includes('notice')) loadNotices(); if (q.includes('tags')) loadTags(); loadNotifs(); };
   window.rtOn?.(p => { const a = p.a || '';
-    rtQ.add(/^director/.test(a) ? 'dir' : /^(leave|offboard|holiday)/.test(a) ? 'leave' : a === 'notice' ? 'notice' : /^(tag|cards)/.test(a) ? 'tags' : (a === 'upsert' || a === 'delete') && p.w === state.person ? 'rows' : 'shared');
+    rtQ.add(/^director/.test(a) ? 'dir' : /^(leave|offboard|holiday|xsheet:offsheet)/.test(a) ? 'leave' : a === 'notice' ? 'notice' : /^(tag|cards)/.test(a) ? 'tags' : (a === 'upsert' || a === 'delete') && p.w === state.person ? 'rows' : 'shared');
     clearTimeout(rtT); rtT = setTimeout(rtFlush, 600); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && rtQ.size) rtFlush(); });
 

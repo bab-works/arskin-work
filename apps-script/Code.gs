@@ -129,7 +129,7 @@ function rtNotify_(e, out) {
   if (out.getContent().slice(0, 9) === '{"error":') return;
   UrlFetchApp.fetch(url.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { apikey: key },
-    payload: JSON.stringify({ messages: [{ topic: 'arskin', event: 'change', payload: { a: a, w: String(b.who || '').slice(0, 20), cid: String(b.cid || '').slice(0, 12) } }] }) });
+    payload: JSON.stringify({ messages: [{ topic: 'arskin', event: 'change', payload: { a: a === 'xsheet' ? 'xsheet:' + String(b.kind || '') : a, w: String(b.who || '').slice(0, 20), cid: String(b.cid || '').slice(0, 12) } }] }) });
 }
 // ---------- Supabase 읽기 사본(일간보고·공용 캘린더) ----------
 // 원본은 시트. 저장할 때 바뀐 행을 모아 요청 끝에 한 번에 보내고(sbFlush_), 10분마다 최근 3개월을 시트 내용으로 다시 맞춘다(sbResync).
@@ -1387,8 +1387,8 @@ function leaveList_() {
   var seen = {}; own.forEach(function (l) { seen[l.who + '|' + l.date] = 1; });
   var off = []; try { off = offLeaves_(); } catch (e) {}
   off.forEach(function (l) {
-    var meta = linked.filter(function (m) { return m.date === l.date && leaveWho_(m.who) === leaveWho_(l.who) && m.kind === l.kind; }).pop();
-    if (meta) { l.memo = meta.memo || l.memo; l.by = meta.by; }
+    var meta = linked.filter(function (m) { return m.date === l.date && leaveWho_(m.who) === leaveWho_(l.who) && offSameKind_(m.kind, l.kind); }).pop();
+    if (meta) { l.kind = meta.kind; l.memo = meta.memo || l.memo; l.by = meta.by; }
   });
   return own.concat(off.filter(function (l) { return !seen[l.who + '|' + l.date]; })); // 같은 날 직접 등록한 게 있으면 그걸 우선
 }
@@ -1415,6 +1415,8 @@ function offCalendarKind_(val) { return /^(off|오프|휴무)$/i.test(String(val
 // 오프표(연차) ↔ 연월차 캘린더 쌍방 연동. 오프표의 「연차」·「Half/반차」 칸은 캘린더에 보이고, 캘린더에서 등록·취소하면 오프표 칸에도 쓰고 지운다. 오프표가 누적 원본
 var OFF_LEAVE_RE = /연차|월차|반차|^half$/i;
 function offKind_(val) { val = String(val || '').trim(); return /연차|월차/.test(val) ? '연차' : /^half$|반차/i.test(val) ? (/오후/.test(val) ? '오후 반차' : /오전/.test(val) ? '오전 반차' : '반차') : ''; }
+// 캘린더 종류 k 와 오프표 칸 종류 off 가 같은 일정인지. 오프표 「Half」(= 반차)는 오전·오후 구분이 없어 둘 다와 같다
+function offSameKind_(k, off) { return k === off || (off === '반차' && /반차/.test(k)) || (k === '반차' && /반차/.test(off)); }
 // 오프표 한 탭의 월 블록 칸을 하나씩 넘겨준다: fn({ date, rr, c, name, val }) — rr·c 는 0부터
 function offScan_(v, ty, fn) {
   var lr = v.length, lc = lr ? v[0].length : 0;
@@ -1467,7 +1469,7 @@ function offWrite_(who, date, kind, me, ssOpt) {
   var names = namesOf_(who); offScan_(v, +date.slice(0, 4), function (x) { if (!hit && x.date === date && (names.indexOf(x.name) >= 0 || names.indexOf(leaveWho_(x.name)) >= 0)) hit = x; }); // 본명·별칭 모두
   if (!hit) return 'norow';
   var target = kind ? (kind === '오프' ? 'OFF' : /반차/.test(kind) ? kind : '연차') : '';
-  if (kind ? offCalendarKind_(hit.val) === kind || (kind === '반차' && /반차/.test(offKind_(hit.val))) : !hit.val) return 'same';
+  if (kind ? offSameKind_(kind, offCalendarKind_(hit.val)) : !hit.val) return 'same';
   if (kind && hit.val) return 'busy:' + hit.val;
   if (!kind && !offCalendarKind_(hit.val)) return 'busy:' + hit.val;
   var cell = sh.getRange(hit.rr + 1, hit.c + 1); if (cell.getFormula()) return 'busy:수식';
@@ -1481,6 +1483,26 @@ function offWrite_(who, date, kind, me, ssOpt) {
 function offUsed_(v, names, date) {
   var n = 0; offScan_(v, +date.slice(0, 4), function (x) { if (x.date.slice(0, 7) === date.slice(0, 7) && (names.indexOf(x.name) >= 0 || names.indexOf(leaveWho_(x.name)) >= 0)) { var k = offKind_(x.val); n += k === '연차' ? 1 : k ? 0.5 : 0; } });
   return n;
+}
+// 오프표 날짜 칸을 고치면, 그 칸과 같은 일정인데 연결이 안 된 캘린더 기록(H열 빈 칸)을 연결한다 → 그 뒤로는 오프표만 따른다
+// shortcut: 화면에서 한 칸씩 고칠 때(op set)만. Ctrl+D·구글 시트 직접 수정은 관리자 「맞추기」 뒤부터 연결됨
+function offLink_(v, ty, r, c, was) {
+  var hit = null, k = offCalendarKind_(was); if (!k) return;
+  offScan_(v, ty, function (x) { if (x.rr === r - 1 && x.c === c - 1) hit = x; }); if (!hit) return;
+  var sh = leaveSheet_(), n = sh.getLastRow() - 1; if (n < 1) return;
+  sh.getRange(2, 1, n, 8).getDisplayValues().forEach(function (q, i) {
+    if (q[0] && q[7] !== 'off' && q[1] === hit.date && leaveWho_(q[2]) === leaveWho_(hit.name) && offSameKind_(q[3], k)) sh.getRange(i + 2, 8).setValue('off');
+  });
+}
+// 연차 탭의 「사용」 숫자를 날짜 칸 합계와 다르게 고쳤으면 알려 준다(캘린더는 날짜 칸을 센다). 같거나 사용 칸이 아니면 ''
+function offUsedNote_(ss, y4, lv, r, c) {
+  for (var mo = 1; mo <= 12; mo++) for (var nc = 0, up = lv[r - 2] || []; nc < c - 1; nc++) {
+    var name = String(up[nc] || '').trim(), at = name && offTallyCell_(lv, [name], mo); if (!at || at[0] !== r - 1 || at[1] !== c - 1) continue;
+    var sh = ss.getSheetByName(y4); if (!sh) return '';
+    var n = offUsed_(sh.getRange(1, 1, Math.min(sh.getLastRow(), 800), Math.min(sh.getLastColumn(), 80)).getDisplayValues(), namesOf_(leaveWho_(name)).concat(name), y4 + '-' + ('0' + mo).slice(-2) + '-01');
+    return n === (+lv[r - 1][c - 1] || 0) ? '' : name + '님 ' + mo + '월 날짜 칸은 ' + n + '일이에요. 캘린더는 날짜 칸을 따르니 ' + y4 + ' 탭의 ' + mo + '월 칸을 고쳐 주세요';
+  }
+  return '';
 }
 // 순수 계산: 연차 탭 값 lv 에서 쓸 [r, c](0부터). 왼쪽 「연차」 표만(첫 「이름」 머리 ~ 둘째 「이름」 앞)
 function offTallyCell_(lv, names, mo) {
@@ -1811,7 +1833,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-30.offmanager'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-30.offsync'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -3167,12 +3189,15 @@ function xsheet_(b, me, audit) {
         else cell.setValue(/^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v.trim()) : /^[=+\-@]|^\d+\s*[\/.\-]\s*\d+/.test(v) ? "'" + v : v);
         SpreadsheetApp.flush();
         if (kind === 'offsheet') try { CacheService.getScriptCache().remove('offLeaves'); } catch (e) {}
+        if (kind === 'offsheet' && offCalendarKind_(was) && /^20\d\d$/.test(sh.getName())) try { offLink_(sh.getRange(1, 1, Math.min(sh.getLastRow(), 800), Math.min(sh.getLastColumn(), 80)).getDisplayValues(), +sh.getName(), r, c, was); } catch (e) { console.warn('캘린더 기록 연결 실패: ' + e.message); }
         if (c <= 3) try { var hr = sh.getRange(1, 1, Math.min(sh.getLastRow(), 800), Math.min(sh.getLastColumn(), 80)); if ((healed = xsHealSums_(sh, hr.getDisplayValues(), hr.getFormulas()))) CacheService.getScriptCache().remove(xsStyleKey_(sh)); } catch (e) {} // 새 이름 줄 → 합계 수식
         try { xsLogSheet_().appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), kind, sh.getName(), cell.getA1Notation(), String(b.label || '').slice(0, 80), was, cell.getDisplayValue(), me]); } catch (e) {}
       }
     } finally { lk.releaseLock(); }
     var lr = Math.min(sh.getLastRow(), 800), lc = Math.min(sh.getLastColumn(), 80);
-    return { ok: true, healed: healed, f: isF, v: sh.getRange(1, 1, lr, lc).getDisplayValues() }; // 값만(합계 수식 다시 계산된 값 포함). 색·합친 칸·너비는 그대로라 다시 읽지 않음
+    var nv = sh.getRange(1, 1, lr, lc).getDisplayValues(), ot = kind === 'offsheet' && was !== v && sh.getName().match(/^(20\d\d)(연차)?$/), nt = '';
+    try { if (ot && ot[2]) nt = offUsedNote_(ss, ot[1], nv, r, c); } catch (e) {}
+    return { ok: true, healed: healed, f: isF, note: nt, v: nv }; // 값만(합계 수식 다시 계산된 값 포함). 색·합친 칸·너비는 그대로라 다시 읽지 않음
   }
   throw new Error('알 수 없는 요청');
 }

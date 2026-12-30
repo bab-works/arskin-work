@@ -157,3 +157,26 @@ test('이월 연차: 저장·검증, 이월을 안 보낸 화면은 기존 값 �
  const r=c.staffSave_([{name:'차가영',carry:'',carryFrom:''},{name:'직원B',carry:'-2',carryFrom:'2026-04-07'}]);
  assert.deepEqual(Array.from(r,x=>x.carry),['','']);
 });
+
+test('오프표 「Half」와 오전·오후 반차는 같은 일정, 오전과 오후끼리는 다르다',()=>{
+ const c=load();
+ assert.ok(c.offSameKind_('오후 반차','반차'));assert.ok(c.offSameKind_('반차','오전 반차'));assert.ok(!c.offSameKind_('오전 반차','오후 반차'));assert.ok(!c.offSameKind_('연차','반차'));
+ c.leaveSheet_=()=>({getLastRow:()=>2,getRange:()=>({getDisplayValues:()=>[['L1','2026-12-10','직원A','오후 반차','메모','직원A','','off']]})});
+ c.offLeaves_=()=>[{id:'X1',date:'2026-12-10',who:'직원A',kind:'반차',src:'off',memo:'오프표'}];
+ const l=c.leaveList_();assert.equal(l.length,1);assert.equal(l[0].kind,'오후 반차');assert.equal(l[0].memo,'메모');
+});
+const DAYS=['2026.12월','',...Array.from({length:31},(_,i)=>String(i+1))];
+test('오프표 칸을 고치면 연결 안 된 캘린더 기록이 연결돼 옛 일정이 남지 않는다',()=>{
+ const c=load(),rows=[['L1','2026-12-09','직원A','오후 반차','','직원A','',''],['L2','2026-12-10','직원A','오후 반차','','직원A','',''],['L3','2026-12-09','직원B','오후 반차','','직원B','','']];
+ c.leaveSheet_=()=>({getLastRow:()=>rows.length+1,getRange:(r,col)=>({getDisplayValues:()=>rows,setValue:v=>{rows[r-2][col-1]=v}})});
+ const row=Array(33).fill('');row[0]='별칭A'; // 9일 칸(열 11)을 Half → 빈칸으로 고친 뒤
+ c.offLink_([DAYS,row],2026,2,11,'Half');assert.deepEqual(rows.map(r=>r[7]),['off','','']);
+ c.offLeaves_=()=>[];assert.deepEqual(Array.from(c.leaveList_(),l=>l.id),['L2','L3']);
+});
+test('연차 탭 사용 숫자가 날짜 칸 합계와 다르면 알려 준다',()=>{
+ const c=load();c.namesOf_=n=>[n];const row=Array(33).fill('');row[0]='직원A';row[4]='연차';row[6]='Half';
+ const ss={getSheetByName:()=>({getLastRow:()=>2,getLastColumn:()=>33,getRange:()=>({getDisplayValues:()=>[DAYS,row]})})};
+ const lv=n=>[['','이름','11월','12월'],['1','직원A','1','1'],['','','',n]];
+ assert.match(c.offUsedNote_(ss,'2026',lv('1'),3,4),/12월 날짜 칸은 1.5일/);assert.equal(c.offUsedNote_(ss,'2026',lv('1.5'),3,4),'');
+ assert.equal(c.offUsedNote_(ss,'2026',lv('1'),2,4),''); // 발생 칸은 대상이 아님
+});
