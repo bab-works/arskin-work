@@ -21,7 +21,7 @@ const TODAY = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), dir = 
     const p = await c.newPage(), errs = []; p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message));
     const shot = async s => { if (dir) { await p.waitForTimeout(400); await p.screenshot({ path: `${dir}/${width}-${s}.png` }); } };
     await p.goto('http://127.0.0.1:4783/', { waitUntil: 'networkidle' }); await p.evaluate(() => document.querySelector('[data-view=daily]').click()); await p.waitForSelector('#sec-변동업무');
-    assert.equal((await p.locator('.bell-n').textContent()).trim(), '2');
+    assert.equal((await p.locator('#bellBtn .bell-n').textContent()).trim(), '2');
     const toast = p.locator('#appToast', { hasText: '체험단 2건' }); await toast.locator('button').click();
     await p.locator('.bp-trial li').nth(1).waitFor(); await shot('open');
     const bx = await Promise.all((await p.locator('.bp-trial button').all()).map(x => x.boundingBox()));
@@ -30,7 +30,7 @@ const TODAY = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), dir = 
     await p.locator('.bp-trial li', { hasText: '가상고객A' }).locator('[data-ok]').click();
     await p.waitForFunction(() => { const t = document.querySelector('#sec-변동업무 .prio-high + *')?.textContent || ''; return t.includes('가상고객A') && t.indexOf('가상고객A') < t.indexOf('기존 선순위'); });
     await p.locator('.bp-trial [data-keep]').click(); await p.locator('.bp-trial').waitFor({ state: 'detached' });
-    assert(await p.locator('.bell-n').isHidden()); assert.deepStrictEqual([calls, errs], [[false, true], []]);
+    assert(await p.locator('#bellBtn .bell-n').isHidden()); assert.deepStrictEqual([calls, errs], [[false, true], []]);
     await p.mouse.click(width / 2, height - 5); await p.evaluate(() => document.querySelector('#sec-변동업무').scrollIntoView({ block: 'center' })); await shot('done');
     console.log('ok', width); await c.close();
   }));
