@@ -89,7 +89,7 @@ function doGet_(e) {
       return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), ro: roFor_(me), staff: staffList_(), perms: adm ? permsView_() : undefined, permsV: adm ? PERMS_V : undefined, permsRo: adm ? roAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveVisible_(memberFor_(p.code)), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), offboard: leaveAdmin_(me), selfLeave: !isAudit_(p.code) && leaveCanEdit_(me), leavePerms: leavePermManager_(me) && !adm ? leavePerms_(me) : undefined, inventory: inventoryAccess_(me), nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
   }
   if (p.action === 'blogTags') { try { return json({ tags: blogTags_(p.url) }); } catch (err) { return json({ error: err.message }); } }
-  if (p.action === 'notifs') { try { var nMe = memberFor_(p.code), nl = notifList_(nMe); nl.leaveWait = leaveWaitCount_(nMe); return json(nl); } catch (err) { return json({ error: err.message }); } }
+  if (p.action === 'notifs') { try { callWatchOn_(); var nMe = memberFor_(p.code), nl = notifList_(nMe); nl.leaveWait = leaveWaitCount_(nMe); return json(nl); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'tags') { try { return json({ tags: tagList_() }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'nudgeAcks') { try { return json({ acks: nudgeAcks_(memberFor_(p.code), p.since) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'nudges') { try { return json({ nudges: memberFor_(p.code) === DIRECTOR ? nudgeList_(p.since) : [] }); } catch (err) { return json({ error: err.message }); } }
@@ -127,9 +127,12 @@ function rtNotify_(e, out) {
   var b = JSON.parse(e.postData.contents || '{}'), a = String(b.action || '');
   if (!a || RT_SKIP_[a] || RT_READ_OP_.test(String(b.op || ''))) return;
   if (out.getContent().slice(0, 9) === '{"error":') return;
-  UrlFetchApp.fetch(url.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { apikey: key },
-    payload: JSON.stringify({ messages: [{ topic: 'arskin', event: 'change', payload: { a: a === 'xsheet' ? 'xsheet:' + String(b.kind || '') : a, w: String(b.who || '').slice(0, 20), cid: String(b.cid || '').slice(0, 12) } }] }) });
+  rtSend_({ a: a === 'xsheet' ? 'xsheet:' + String(b.kind || '') : a, w: String(b.who || '').slice(0, 20), cid: String(b.cid || '').slice(0, 12) });
+}
+function rtSend_(payload) {
+  UrlFetchApp.fetch(RT_.url.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { apikey: RT_.key },
+    payload: JSON.stringify({ messages: [{ topic: 'arskin', event: 'change', payload: payload }] }) });
 }
 // ---------- Supabase 읽기 사본(일간보고·공용 캘린더) ----------
 // 원본은 시트. 저장할 때 바뀐 행을 모아 요청 끝에 한 번에 보내고(sbFlush_), 10분마다 최근 3개월을 시트 내용으로 다시 맞춘다(sbResync).
@@ -1833,7 +1836,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-30.offsync'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-30.callalert'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -2801,6 +2804,46 @@ function callRead_() {
   var out = { leads: leads, camps: camps, edit: CALL_EDIT, at: new Date().toISOString() };
   try { cache.put('callDb', JSON.stringify(out), 120); } catch (e) {}
   return out;
+}
+// 신규 DB → 데스크 종 알림. 광고 시트는 외부에서 채워져 저장 신호가 없으므로 5분마다 확인한다.
+// 알린 DB는 공통 시트 callSeen 탭에 해시로만 남긴다(연락처를 옮겨 적지 않음). 처음 보는 시트의 기존 DB는 알리지 않고 기록만 한다
+var CALL_DESK = ['장혜린', '이미영', '문다솜', '차가영'];
+function callWatchOn_() { // 알림을 확인하는 화면이 처음 열릴 때 한 번만 트리거 설치. 실패해도 알림 조회는 그대로
+  var P = PropertiesService.getScriptProperties(); if (P.getProperty('CALL_WATCH') === '1') return;
+  try {
+    P.setProperty('CALL_WATCH', '1'); // 동시에 열린 다른 화면이 또 만들지 않게 먼저 표시
+    ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'callWatch') ScriptApp.deleteTrigger(t); });
+    ScriptApp.newTrigger('callWatch').timeBased().everyMinutes(5).create();
+  } catch (e) { P.deleteProperty('CALL_WATCH'); console.error('callWatchOn', e); }
+}
+function callSeenSheet_() {
+  var ss = SpreadsheetApp.openById(sheetIdFor('공통')), sh = ss.getSheetByName('callSeen');
+  if (!sh) { sh = ss.insertSheet('callSeen'); sh.getRange('A:A').setNumberFormat('@'); sh.appendRow(['알린 DB(자동 기록 · 지우지 마세요)']); sh.hideSheet(); }
+  return sh;
+}
+function callKey_(l, tel) { return 'k:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, l.src + '|' + tel + '|' + l.at)).slice(0, 22); } // 탭·행 번호는 옮겨질 수 있어 넣지 않음
+function callWatch() {
+  CacheService.getScriptCache().remove('callDb');
+  var d = callRead_(), sh = callSeenSheet_(), n = sh.getLastRow(), had = {}, known = {}, add = [], fresh = [];
+  if (n) sh.getRange(1, 1, n, 1).getDisplayValues().forEach(function (r) { had[r[0]] = 1; });
+  d.camps.forEach(function (c) { var k = 'src:' + c.src; if (known[c.src] === undefined) { known[c.src] = !!had[k]; if (!had[k]) add.push(k); } });
+  d.leads.forEach(function (l) {
+    var tel = l.phone.replace(/\D/g, ''); if (tel.length < 8) return; // 아직 적는 중인 줄은 다음에
+    var k = callKey_(l, tel); if (had[k]) return;
+    had[k] = 1; add.push(k); if (known[l.src]) fresh.push(l);
+  });
+  if (fresh.length) callNotify_(fresh); // 기록보다 먼저: 중간에 실패하면 빠뜨리지 않고 다시 알린다
+  if (add.length) {
+    var over = n + add.length - sh.getMaxRows(); if (over > 0) sh.insertRowsAfter(sh.getMaxRows(), over);
+    sh.getRange(n + 1, 1, add.length, 1).setValues(add.map(function (k) { return [k]; }));
+  }
+  return fresh.length;
+}
+function callNotify_(leads) { // 데스크 화면에 뜨므로 고객 이름·연락처는 넣지 않는다
+  var by = {}, now = new Date().toISOString(), sh = notifSheet_(); leads.forEach(function (l) { by[l.camp] = (by[l.camp] || 0) + 1; });
+  var text = '신규 DB ' + leads.length + '건 · ' + Object.keys(by).map(function (c) { return c + ' ' + by[c] + '건'; }).join(', ');
+  memberNames_().filter(function (n) { return inList_(CALL_DESK, n); }).forEach(function (n, k) { sh.appendRow(['C' + Date.now().toString(36) + k, now, n, '광고 콜 DB', text, '', '', todayKst_(), 'calls']); });
+  try { rtSend_({ a: 'callsNew' }); } catch (e) { console.error('callNotify', e); } // 열린 화면이 바로 확인하게
 }
 function calls_(b, me, audit) {
   if (denyFor_(me).indexOf('calls') >= 0 && me !== ADMIN) throw new Error('광고 콜 DB 권한이 없습니다');

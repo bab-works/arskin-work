@@ -2039,7 +2039,7 @@
   const rtFlush = () => { if (document.hidden) return; const q = [...rtQ]; rtQ.clear();
     if (q.includes('rows')) load(); else if (q.includes('shared')) loadShared();
     if (q.includes('dir')) loadDirector(); if (q.includes('leave')) { loadLeaves(); if (state.view === 'hospital') loadHospitalLeaves(); } if (q.includes('notice')) loadNotices(); if (q.includes('tags')) loadTags(); loadNotifs(); };
-  window.rtOn?.(p => { const a = p.a || '';
+  window.rtOn?.(p => { const a = p.a || ''; if (a === 'callsNew') return loadNotifs(); // 신규 DB: 창을 내려 둬도 바로 PC 알림
     rtQ.add(/^director/.test(a) ? 'dir' : /^(leave|offboard|holiday|xsheet:offsheet)/.test(a) ? 'leave' : a === 'notice' ? 'notice' : /^(tag|cards)/.test(a) ? 'tags' : (a === 'upsert' || a === 'delete') && p.w === state.person ? 'rows' : 'shared');
     clearTimeout(rtT); rtT = setTimeout(rtFlush, 600); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && rtQ.size) rtFlush(); });
@@ -3453,7 +3453,7 @@
   async function loadNotifs() {
     if (state.revOnly || !state.dir.me) return paintBell();
     try {
-      const j = await api.get({ action: 'notifs' }), seen = new Set(state.notifs.items.map(x => x.id)), news = (j.items || []).filter(x => !x.read && !seen.has(x.id)), fresh = news.filter(x => x.kind !== 'done');
+      const j = await api.get({ action: 'notifs' }), seen = new Set(state.notifs.items.map(x => x.id)), news = (j.items || []).filter(x => !x.read && !seen.has(x.id)), fresh = news.filter(x => x.kind !== 'done' && x.kind !== 'calls'), cnew = news.filter(x => x.kind === 'calls');
       const dones = (j.items || []).filter(x => !x.read && x.kind === 'done'); // 동료 업무 완료 소식: 오른쪽 위에 잠깐 → 읽음
       if (dones.length && !document.hidden) { // 창을 내렸을 땐 읽음 처리하지 않고, 돌아왔을 때 보여 준다
         dones.slice(0, 5).forEach((x, i) => setTimeout(() => peekDone(x), i * 1900)); api.post({ action: 'notifRead', ids: dones.map(x => x.id) }).catch(() => {}); dones.forEach(x => { x.read = 'shown'; }); }
@@ -3461,10 +3461,17 @@
       const tw = trialWait(), tnew = fresh.filter(x => x.kind === 'trial');
       if (tnew.length) { toast(`🔔 체험단 ${tw.length}건이 승인을 기다려요`, { label: '보기', ms: 8000, run: () => document.querySelector('.bell-pop') || openBellPop() }); pcNotify(`체험단 승인 대기 · ${tnew.map(x => x.text.replace(/^체험단\)\s*/, '')).join(', ')}`, 'trial-' + tnew[0].id); }
       else if (loadNotifs.ready && fresh.length) { fresh.filter(x => x.kind === 'req').slice(0, 3).forEach(x => pcNotify(`${reqLabel(x.from).replace(/님$/, '')}님이 업무를 요청했어요 · ${x.text}`, 'req-' + x.id)); toast(fresh[0].kind === 'leave' ? `🔔 ${fresh[0].text}` : `🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }
+      if (cnew.length) { const msg = cnew[0].text + (cnew.length > 1 ? ` 외 알림 ${cnew.length - 1}개` : ''); toast(`🔔 ${msg}`, { label: '보기', ms: 8000, run: () => openCalls(cnew.map(x => x.id)) }); pcNotify(msg, 'calls-' + cnew[0].id); }
       loadNotifs.ready = true;
     } catch {}
   }
-  setInterval(() => { if (!document.hidden || ++loadNotifs.hiddenTick % 4 === 0) loadNotifs(); }, 30000); loadNotifs.hiddenTick = 0; // 보일 땐 30초, 숨긴 탭은 2분마다(서버 동시 실행 여유) addEventListener('focus', () => loadNotifs()); document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNotifs(); }); // 창을 내려도 확인(PC 알림)
+  setInterval(() => { if (!document.hidden || ++loadNotifs.hiddenTick % 4 === 0) loadNotifs(); }, 30000); loadNotifs.hiddenTick = 0; // 보일 땐 30초, 숨긴 탭은 2분마다(서버 동시 실행 여유)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNotifs(); }); // 창을 내려도 확인(PC 알림)
+  async function openCalls(ids) { // 신규 DB 알림 → 광고 콜 DB 화면. 알림은 읽음 처리
+    document.querySelector('.bell-pop')?.remove(); $('bellBtn').setAttribute('aria-expanded', 'false');
+    if (can('calls')) setView('calls'); else toast('광고 콜 DB 메뉴 권한이 없어요. 관리자에게 요청해 주세요');
+    try { const j = await api.post({ action: 'notifRead', ids }); state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); } catch {}
+  }
   function peekDone(x) { // 오른쪽 위에 1초 남짓 떴다가 사라지는 완료 소식
     const n = el(`<div class="done-peek" role="status"><b><span aria-hidden="true">✓</span> ${esc(x.from === AUTO_FROM ? '자동화 작업' : reqLabel(x.from).replace(/님$/, '') + '님')} 완료</b><span>${esc(x.text.replace(CAT_RE, ''))}</span></div>`);
     document.body.append(n); requestAnimationFrame(() => n.classList.add('in')); setTimeout(() => { n.classList.remove('in'); setTimeout(() => n.remove(), 300); }, 1600);
@@ -3519,6 +3526,7 @@
     pop.querySelector('.bp-share input').onchange = e => { try { localStorage.notifyDone = e.target.checked ? '1' : '0'; } catch {} toast(e.target.checked ? '업무를 완료하면 동료에게 알려요' : '완료 알림을 껐어요'); };
     pop.querySelector('.bp-all')?.addEventListener('click', async () => { try { const j = await api.post({ action: 'notifRead', all: true }); state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); paintBellPop(); } catch (e) { toast(e.message); } });
     pop.querySelector('.bp-list').onclick = async e => { const li = e.target.closest('li[data-id]'); if (!li || tab !== 'in') return; const x = state.notifs.items.find(y => y.id === li.dataset.id);
+      if (x?.kind === 'calls') return openCalls([x.id]);
       if (x && !x.read) { try { const j = await api.post({ action: 'notifRead', ids: [x.id] }); state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); } catch {} }
       pop.remove(); if (x?.kind === 'leave') return setView('hospital'); const mine = C.PEOPLE.find(p => p.name === state.dir.me); // 내 보고서 오늘로
       if (mine?.director) { openDirSheet(); } else if (mine) { state.person = mine.name; state.dayAnchor = ''; state.sel = null; state.rows = []; setView('daily'); load(); }
