@@ -3,19 +3,20 @@
 const assert = require('node:assert/strict'), { chromium } = require('playwright'), out = process.argv[2];
 const STAFF = [{ name: '테스트 마케터', team: '마케팅' }, { name: '테스트 간호', team: '간호' }];
 const PERMS = { '테스트 마케터': ['stock', 'overtime', 'offsheet', 'offsheet:dl', 'overtime:dl'], '테스트 간호': ['calls', 'offsheet', 'offsheet:dl', 'overtime:dl'] };
-async function open(b, boot, vp) {
+async function open(b, boot, vp, stale) {
   const c = await b.newContext({ viewport: vp, serviceWorkers: 'block', deviceScaleFactor: 2 }), reqs = [], errors = [];
-  await c.addInitScript(() => { localStorage.accessCode = 'fixture'; });
-  await c.route('**/*', r => {
+  await c.addInitScript(d => { localStorage.accessCode = 'fixture'; if (d) localStorage['c:boot'] = d; }, stale && JSON.stringify(stale));
+  await c.route('**/*', async r => {
     const u = new URL(r.request().url()); if (/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) return r.continue(); if (u.hostname !== 'script.google.com') return r.abort();
     const q = r.request().method() === 'POST' ? JSON.parse(r.request().postData()) : Object.fromEntries(u.searchParams); reqs.push(q);
     let j = { rows: [], tasks: [], items: [], leaves: [], tags: [], events: [], notices: [], signups: [], accounts: [], members: [], nudges: [], acks: [], holidays: [], sheets: [], leads: [] };
     if (q.action === 'boot') Object.assign(j, { staff: STAFF, deny: [], ro: [], ...boot });
+    if (q.action === 'boot' && stale) await new Promise(f => setTimeout(f, 3000));
     if (q.action === 'permsSave') j = { perms: q.perms, permsRo: q.ro, permsV: 2 };
     if (q.action === 'stock') Object.assign(j, { month: '2026-12', mins: {} });
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j), headers: { 'Access-Control-Allow-Origin': '*' } });
   });
-  const p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); await p.goto('http://127.0.0.1:4783', { waitUntil: 'networkidle' });
+  const p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); await p.goto('http://127.0.0.1:4783', { waitUntil: stale ? 'load' : 'networkidle' });
   return { c, p, reqs, errors };
 }
 (async () => {
@@ -41,6 +42,15 @@ async function open(b, boot, vp) {
     const s = reqs.find(q => q.action === 'permsSave'); assert.equal(s.v, 2);
     assert.ok(!s.perms['테스트 마케터'].includes('stock') && s.ro['테스트 마케터'].includes('stock')); assert.ok(s.perms['테스트 간호'].includes('calls')); // 다른 사람은 그대로
     assert.deepEqual(errors, []); await c.close();
+  }
+  { // 지난번 권한이 저장돼 있으면 새 값이 올 때까지 표를 열지 않고, 오면 새 값으로 그린다. 직원 화면도 새로고침하면 켜 준 메뉴가 보인다
+    const admin = { me: '전성환', admin: true, marketer: true, permsRo: {}, members: STAFF.map(x => x.name), staff: STAFF, deny: [], ro: [] }, vp = { width: 1440, height: 1000 };
+    let t = await open(b, { ...admin, perms: { ...PERMS, '테스트 마케터': [] }, permsV: 2 }, vp, { ...admin, perms: PERMS });
+    await t.p.locator('#sidebar .gear').click(); await t.p.locator('#settingsHub').getByText('메뉴 권한', { exact: true }).first().click();
+    await t.p.getByText('최신 권한을 불러오는 중이에요').waitFor(); assert.equal(await t.p.locator('.pm-c').count(), 0);
+    assert.match(await t.p.locator('.pm-c[data-n="테스트 마케터"][data-k=stock]').getAttribute('aria-label'), /편집/); assert.deepEqual(t.errors, []); await t.c.close();
+    t = await open(b, { me: '테스트 마케터', admin: false, deny: [] }, vp, { me: '테스트 마케터', admin: false, staff: STAFF, deny: ['stock'], ro: [] });
+    assert.equal(await t.p.locator('.nav [data-view=stock]').isVisible(), false); await t.p.locator('.nav [data-view=stock]').waitFor({ timeout: 8000 }); await t.c.close();
   }
   await b.close(); console.log('PASS');
 })().catch(e => { console.error(e); process.exit(1); });

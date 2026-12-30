@@ -1575,7 +1575,7 @@
   function leaveDirSheet() { state.person = state.prevPerson || C.DEFAULT_PERSON; state.rows = []; state.sel = null; state.sharedAnchor = null; load(); }
 
   async function pullRefresh() { // 당겨서 새로고침: 지금 화면 데이터를 서버에서 새로 받음(캐시는 그대로 먼저 보이고 뒤에서 교체)
-    const v = state.view, H = window, jobs = [api.get({ action: 'boot' }).then(j => { boot.at = Date.now(); applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); }), loadNotifs()];
+    const v = state.view, H = window, jobs = [api.get({ action: 'boot' }).then(j => { boot.at = Date.now(); applyBoot(j); cacheBoot(j); }), loadNotifs()];
     if (v === 'daily') jobs.push(load());
     else if (v === 'calendar') jobs.push(H.ContentHub?.refresh());
     else if (v === 'revenue') jobs.push(H.RevenueHub?.refresh());
@@ -2160,6 +2160,7 @@
     };
   }
   function permMatrix(box) {
+    if (!state.permsV) { box.innerHTML = '<p class="muted" role="status">최신 권한을 불러오는 중이에요…</p>'; return; }
     const keys = PERMS.map(([k]) => k), short = { calendar: '콘텐츠', daily: '일간보고서', director: '원장님', team: '마케팅 공용', 'team:check': '업무 체크', hospital: '연월차', revenue: '매출표', trial: '체험단', calls: '콜 DB', stock: '재고', overtime: '오버타임', 'overtime:dl': '오버타임 엑셀', offsheet: '오프표', 'offsheet:dl': '오프표 엑셀' };
     const draft = {}; (state.members || []).forEach(n => { draft[n] = Object.fromEntries(keys.map(k => [k, lvOf(n, k)])); });
     const orig = JSON.parse(JSON.stringify(draft)); let q = '', paint = null;
@@ -2291,14 +2292,14 @@
     d.querySelector('.op-list').onclick = e => { const b = e.target.closest('[data-n]'); if (b) { d.close(); orgEdit(ppl.find(p => p.name === b.dataset.n)); } };
   }
   function orgEdit(p) {
-    const canPerm = state.admin && (state.members || []).includes(p.name), oldHospital = lvOf(p.name, 'hospital'), was = Object.fromEntries(PERMS.map(([k]) => [k, lvOf(p.name, k)])); // 메뉴 권한은 접속 계정이 있는 사람만
+    const canPerm = state.admin && !!state.permsV && (state.members || []).includes(p.name), oldHospital = lvOf(p.name, 'hospital'), was = Object.fromEntries(PERMS.map(([k]) => [k, lvOf(p.name, k)])); // 메뉴 권한은 접속 계정이 있는 사람만
     const d = el(`<dialog class="code-dlg org-dlg" aria-labelledby="orgT"><form method="dialog"><h2 id="orgT">${esc(p.name)}</h2><p>조직도·연월차 명단·로그인 계정 이름에 함께 반영돼요. 구글 계정 이름과는 따로예요.</p>
       <label>본명<input name="name" maxlength="20" value="${esc(p.name)}" required></label>
       <label>별칭<input name="alias" maxlength="20" value="${esc(p.alias || '')}" placeholder="비우면 본명으로 보여요"></label>
       <label>부서${deptSel(p.team || '')}</label>
       <label>직책<input name="pos" maxlength="20" value="${esc(p.pos || '')}" list="orgPos" placeholder="예: 팀장"><datalist id="orgPos">${POSITIONS.map(x => `<option value="${x}">`).join('')}</datalist></label>
       <div class="org-two"><label>입사일<input type="date" name="hired" value="${esc(p.hired || '')}"></label><label>생일<input type="date" name="birth" value="${esc(p.birth || '')}"></label></div>
-      ${canPerm ? `<fieldset class="org-perm"><legend>메뉴 권한 <small>없음 · 보기 · 편집</small></legend>${PERMS.map(([k, l]) => `<div class="op-row"><span>${l.replace('└ ', '')}</span>${lvSeg(p.name, k)}</div>`).join('')}</fieldset>` : state.admin && p.name === state.dir.me ? '<fieldset class="org-perm"><legend>메뉴 권한</legend><p class="muted">관리자 계정이라 모든 메뉴가 항상 편집이에요.</p></fieldset>' : ''}
+      ${canPerm ? `<fieldset class="org-perm"><legend>메뉴 권한 <small>없음 · 보기 · 편집</small></legend>${PERMS.map(([k, l]) => `<div class="op-row"><span>${l.replace('└ ', '')}</span>${lvSeg(p.name, k)}</div>`).join('')}</fieldset>` : state.admin && !state.permsV ? '<p class="muted">메뉴 권한은 최신 값을 불러온 뒤에 바꿀 수 있어요. 잠시 후 다시 열어 주세요.</p>' : state.admin && p.name === state.dir.me ? '<fieldset class="org-perm"><legend>메뉴 권한</legend><p class="muted">관리자 계정이라 모든 메뉴가 항상 편집이에요.</p></fieldset>' : ''}
       <div class="tr-acts"><button type="button" class="al-x">취소</button><button class="primary">저장</button></div></form></dialog>`);
     if (!p.team) d.querySelector('select[name=team]').insertAdjacentHTML('afterbegin', '<option value="" selected>미지정</option>');
     document.body.append(d); d.showModal(); d.onclose = () => d.remove(); d.querySelector('.al-x').onclick = () => d.close();
@@ -2343,10 +2344,13 @@
     return out;
   }
   const cacheSet = (k, v) => { try { localStorage['c:' + k] = JSON.stringify(v); } catch {} };
+  const cacheBoot = j => cacheSet('boot', { ...j, prefs: undefined, permsV: undefined }); // permsV 가 없으면 지난번 값 → 권한 표는 새 값이 올 때까지 열지 않는다(옛 표를 저장해 덮어쓰는 일 방지)
   function applyBoot(j) {
+    const permsWas = state.permsV;
     setHolidays(j.holidays); state.tags = Object.fromEntries((j.tags || []).map(t => [t.tag, t])); state.deletedTags = j.deletedTags || []; state.leaves = j.leaves || [];
     document.querySelectorAll('[data-team="check"]').forEach(b => { b.hidden = j.me === DIRECTOR_WHO; });
     state.dir = { tasks: j.tasks || [], me: j.me || '', ok: true }; state.nudge = j.nudgeText || (j.marketer === false ? false : null); state.customCards = j.cards || {}; state.sv = j.sv || ''; state.revOnly = !!j.revenueOnly; document.documentElement.classList.toggle('rev-only', state.revOnly); state.perms = j.perms || {}; state.permsV = j.permsV; state.permsRo = j.permsRo || state.permsRo || {}; state.staff = j.staff || []; state.marketer = !!j.marketer; state.members = (j.members?.length ? j.members : null) || C.PEOPLE.filter(p => p.name !== C.DEFAULT_PERSON || !j.admin).map(p => p.name).filter(n => n !== j.me); if (!state.members.includes(DIRECTOR_WHO) && j.admin) state.members.push(DIRECTOR_WHO); applyIdentity(j);
+    if (state.permsV && !permsWas) { const b = document.querySelector('#settingsHub .pm-box'); if (b) permMatrix(b); }
   }
   // 접속한 사람의 권한. 일반 유저 모드면 ModeKit.as 가 일반 마케터 권한으로 바꿔 준 값을 쓰므로, 화면은 state.admin·can()·canEdit() 만 보면 된다
   function applyIdentity(raw) {
@@ -2355,11 +2359,11 @@
     applyPerms(); applyMemo(); if (can('stock')) window.StockHub?.refresh(); document.querySelector('.gear').hidden = !state.admin && !state.leavePerms; if (state.admin) window.Signups?.watch(); document.documentElement.classList.toggle('is-admin', state.admin); window.dispatchEvent(new Event('adminchange')); // 설정·관리자 공지는 관리자(미스타전)만
   }
   // 권한·휴일 등은 창으로 돌아올 때(5분마다 최대 1번) 다시 받아 새로고침 없이 반영
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); })).catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || Date.now() - (boot.at || 0) < 3e5) return; boot.at = Date.now(); api.get({ action: 'boot' }).then(j => whenIdle('boot', () => { applyBoot(j); cacheBoot(j); })).catch(() => {}); });
   async function boot() { // 휴일·태그·연차·원장님 숙제·내 이름을 한 번에
     const fresh = document.documentElement.classList.contains('entering'), c = fresh ? null : cacheGet('boot'); if (c) applyBoot(c); else document.documentElement.classList.add('booting'); // 권한을 받기 전엔 메뉴를 숨겨 두어 보였다 사라지는 깜빡임을 막는다
     setTimeout(() => document.documentElement.classList.remove('booting', 'entering'), 20000);
-    try { const j = await api.get({ action: 'boot' }, c ? 8000 : 20000); boot.at = Date.now(); applyBoot(j); cacheSet('boot', { ...j, prefs: undefined }); if ('prefs' in j && syncPrefs(j.prefs)) return; }
+    try { const j = await api.get({ action: 'boot' }, 20000); boot.at = Date.now(); applyBoot(j); cacheBoot(j); if ('prefs' in j && syncPrefs(j.prefs)) return; }
     catch { if (!c) await api.get({ action: 'holidays' }).then(j => setHolidays(j.holidays)).catch(() => {}); loadDirector(); loadTags(); loadLeaves(); } // 옛 서버
     document.documentElement.classList.remove('booting', 'entering'); // 로그인 직후: 데이터가 준비될 때까지 로고 화면에서 대기
     paintDirBadge(); if (!loadDirector.checked) { loadDirector.checked = true; bossCheck(); } loadNotifs(); if (!loadMyDay.started) { loadMyDay.started = true; loadMyDay(); }
