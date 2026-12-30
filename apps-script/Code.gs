@@ -236,6 +236,7 @@ function doPost_(e) {
   if (body.action === 'cardsSave') { try { return json({ cards: cardsSave_(memberFor_(body.code), body.who, body.cards) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'nudgeTextSave') { try { return json({ nudgeText: nudgeTextSave_(memberFor_(body.code), body) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'trialSync') { try { return json(trialSync_(body.date)); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'trialApprove') { try { return json(trialApprove_(memberFor_(body.code), body)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'generate') { try { return json(generateDay_(body.who, body.date, body.force === true)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'staffSave') { try { var sMe = memberFor_(body.code); if (denyFor_(sMe).indexOf('hospital') >= 0 && sMe !== ADMIN) throw new Error('연월차 캘린더 권한이 없습니다'); if (!inList_(OFFBOARDERS, sMe) && sMe !== ADMIN) throw new Error('직원 명단은 관리자·원장님·실장·팀장만 바꿀 수 있습니다'); return json({ staff: staffSave_(body.staff) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'permsSave') { try { if (memberFor_(body.code) !== ADMIN) throw new Error('권한은 관리자(미스타전)만 바꿀 수 있습니다'); permsSave_(body.perms, body.ro); return json({ perms: permsView_(), permsRo: roAll_() }); } catch (err) { return json({ error: err.message }); } }
@@ -1807,7 +1808,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-29.igdedupe'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-30.trialapprove'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -1828,7 +1829,7 @@ function canEdit_(me, key) { return me === ADMIN || (denyFor_(me).indexOf(key) <
 var REEL_KEYS_ = ['calendar', 'director', 'daily'];
 var WRITE_KEYS_ = { contentPlanDelete: ['calendar'], contentPlanAddMany: ['calendar'], contentPlanSave: ['calendar'], contentPlanAdd: ['calendar'],
   directorSave: ['director'], directorDelete: ['director'], reelsStep: REEL_KEYS_, reelsAdd: REEL_KEYS_, planRename: REEL_KEYS_, reelsDelete: REEL_KEYS_,
-  reelsTitle: REEL_KEYS_, reelsType: REEL_KEYS_, reelsReject: REEL_KEYS_, reelsShot: REEL_KEYS_, trialSync: ['daily'], trashRestore: ['daily', 'director', 'calendar'],
+  reelsTitle: REEL_KEYS_, reelsType: REEL_KEYS_, reelsReject: REEL_KEYS_, reelsShot: REEL_KEYS_, trialSync: ['daily'], trialApprove: ['daily'], trashRestore: ['daily', 'director', 'calendar'],
   tagSave: ['daily'], tagDelete: ['daily'], tagRestore: ['daily'], nudgeTextSave: ['daily'] };
 function writeKeys_(b, me) {
   var a = b.action;
@@ -1939,12 +1940,43 @@ function trialSync_(d) {
       var p2 = function (n) { return ('0' + n).slice(-2); };
       rows.push({ id: newId_(d, 950 + k), date: d, section: '타임라인', col: '', status: '', text: r.text, start: p2(h) + ':' + p2(mi), end: p2(h + 1) + ':' + p2(mi), created: d, completed: '', origin: 'tl-' + r.id, order: '' });
     });
-    if (!rows.length) return { added: [] };
+    if (!rows.length) { trialNotify_(d, items, cur); return { added: [] }; }
     var sh = monthSheet(TRIAL_OWNER, d, true), now = new Date().toISOString();
     var tv = rows.map(function (o) { return [o.id, o.date, o.section, o.col, o.status, o.text, o.start, o.end, now, o.created, '', o.origin, '']; });
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, NCOL).setValues(tv); tv.forEach(function (v) { sbUp_(TRIAL_OWNER, v); });
+    trialNotify_(d, items, cur.concat(rows));
     return { added: rows };
   } finally { lock.releaseLock(); }
+}
+// 자동으로 들어온 체험단 업무마다 승인 알림 1개('연결 업무' 칸 = 업무 원본id). 이미 선순위거나 끝난 업무, 알림을 만든 업무는 건너뜀
+function trialNotify_(d, items, rows) {
+  var mine = items.map(function (x) { return x.origin; });
+  var wait = rows.filter(function (r) { return r.section === '변동업무' && mine.indexOf(r.origin) >= 0 && r.col !== '선순위' && r.status !== 'done' && r.status !== '⭕'; });
+  if (!wait.length) return;
+  var sh = notifSheet_(), n = sh.getLastRow(), had = n > 1 ? sh.getRange(2, 7, n - 1, 1).getDisplayValues().map(function (r) { return r[0]; }) : [], now = new Date().toISOString();
+  wait.filter(function (r) { return had.indexOf(r.origin) < 0; }).forEach(function (r, k) { sh.appendRow(['T' + Date.now().toString(36) + k, now, TRIAL_OWNER, '체험단', r.text, '', r.origin, d, 'trial']); });
+}
+// 알림에서 승인: 가장 최근 날짜의 그 업무(이월된 사본 포함)를 변동업무 선순위 맨 위로. keep 이면 자리는 그대로 두고 알림만 정리. 읽은 시각 = 처리한 시각
+function trialApprove_(me, b) {
+  if (!me) throw new Error('unauthorized');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = notifSheet_(), n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 9).getDisplayValues() : [], i = -1;
+    v.forEach(function (r, k) { if (r[0] === String(b.id) && r[2] === me && r[8] === 'trial') i = k; });
+    if (i < 0) throw new Error('알림을 찾지 못했어요');
+    var moved = false;
+    if (!v[i][5] && b.keep !== true) {
+      var today = todayKst_(), rows = listRows(me, v[i][7], today > v[i][7] ? today : v[i][7]).filter(function (r) { return r.section === '변동업무'; });
+      var hit = rows.filter(function (r) { return r.origin === v[i][6]; }).sort(function (x, y) { return x.date < y.date ? 1 : -1; })[0];
+      if (hit && hit.status !== 'done' && hit.status !== '⭕') {
+        var min = Math.min.apply(null, rows.filter(function (r) { return r.date === hit.date && r.col === '선순위' && Number(r.order); }).map(function (r) { return Number(r.order); }).concat(1));
+        hit.col = '선순위'; hit.order = String(min - 1 || -1); // 화면은 순서 0 을 '없음'으로 본다
+        upsertRow(me, hit); moved = true;
+      }
+    }
+    if (!v[i][5]) sh.getRange(i + 2, 6).setValue(new Date().toISOString());
+  } finally { lock.releaseLock(); }
+  var out = notifList_(me); out.moved = moved; return out;
 }
 
 /* ---------- 개인 메모장 ----------
@@ -2197,8 +2229,8 @@ function notifList_(me) {
 function notifRead_(me, b) {
   if (!me) throw new Error('unauthorized');
   var ids = (b.ids || []).map(String), all = b.all === true, sh = notifSheet_(), n = sh.getLastRow(); if (n < 2) return notifList_(me);
-  var v = sh.getRange(2, 1, n - 1, 6).getDisplayValues(), now = new Date().toISOString();
-  v.forEach(function (r, i) { if (r[2] === me && !r[5] && (all || ids.indexOf(r[0]) >= 0)) sh.getRange(i + 2, 6).setValue(now); });
+  var v = sh.getRange(2, 1, n - 1, 9).getDisplayValues(), now = new Date().toISOString();
+  v.forEach(function (r, i) { if (r[2] === me && !r[5] && r[8] !== 'trial' && (all || ids.indexOf(r[0]) >= 0)) sh.getRange(i + 2, 6).setValue(now); });
   return notifList_(me);
 }
 

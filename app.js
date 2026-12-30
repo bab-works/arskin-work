@@ -2433,7 +2433,7 @@
     loadCalendar();
     // 체험단·리얼모델 예약 → 오늘 변동업무(진행 중). 밤 00:05 자동 생성이 못 돌았을 때를 위해 하루 한 번 확인
     if (asked === C.DEFAULT_PERSON && state.dir.me === C.DEFAULT_PERSON && afterLoad.trial !== today) { afterLoad.trial = today;
-      api.post({ action: 'trialSync', date: today }).then(j => { if (j.added?.length && asked === state.person) { state.rows.push(...j.added); render(); const nt = j.added.filter(r => r.section === '타임라인').length; toast(`체험단 예약 ${j.added.length - nt}건을 변동업무에${nt ? `, ${nt}건을 타임라인에` : ''} 넣었습니다`); } }).catch(() => {}); }
+      api.post({ action: 'trialSync', date: today }).then(j => { if (j.added?.length && asked === state.person) { state.rows.push(...j.added); render(); const nt = j.added.filter(r => r.section === '타임라인').length; toast(`체험단 예약 ${j.added.length - nt}건을 변동업무에${nt ? `, ${nt}건을 타임라인에` : ''} 넣었습니다`); } loadNotifs(); }).catch(() => {}); }
   }
   /* ---------- 원장님 숙제 (마케터 → 원장님) ---------- */
   const DIR_ST = { pending: '대기', approved: '승인', rejected: '거절', done: '완료' };
@@ -3428,6 +3428,7 @@
   const reqPeople = () => C.PEOPLE.map(p => ({ name: p.name, label: p.director ? '원장님' : (p.label || p.name) }));
   const AUTO_FROM = '자동수집'; // Code.gs autoNotify_ 가 쓰는 보낸 사람
   const reqLabel = n => n === AUTO_FROM ? '자동화' : reqPeople().find(p => p.name === n)?.label || n;
+  const trialWait = () => state.notifs.items.filter(x => x.kind === 'trial' && !x.read); // 승인 기다리는 체험단 업무
   const ago = s => { const m = Math.round((Date.now() - new Date(s)) / 6e4); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${new Date(s).getMonth() + 1}/${new Date(s).getDate()}`; };
   function paintBell() {
     const b = $('bellBtn'), n = state.notifs.items.filter(x => !x.read && x.kind !== 'done').length; b.hidden = state.revOnly || !state.dir.me; $('meBtn').hidden = b.hidden;
@@ -3441,7 +3442,9 @@
       if (dones.length && !document.hidden) { // 창을 내렸을 땐 읽음 처리하지 않고, 돌아왔을 때 보여 준다
         dones.slice(0, 5).forEach((x, i) => setTimeout(() => peekDone(x), i * 1900)); api.post({ action: 'notifRead', ids: dones.map(x => x.id) }).catch(() => {}); dones.forEach(x => { x.read = 'shown'; }); }
       state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); if (document.querySelector('.bell-pop')) whenIdle('bellpop', paintBellPop);
-      if (loadNotifs.ready && fresh.length) { fresh.filter(x => x.kind === 'req').slice(0, 3).forEach(x => pcNotify(`${reqLabel(x.from).replace(/님$/, '')}님이 업무를 요청했어요 · ${x.text}`, 'req-' + x.id)); toast(fresh[0].kind === 'leave' ? `🔔 ${fresh[0].text}` : `🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }
+      const tw = trialWait(), tnew = fresh.filter(x => x.kind === 'trial');
+      if (tnew.length) { toast(`🔔 체험단 ${tw.length}건이 승인을 기다려요`, { label: '보기', ms: 8000, run: () => document.querySelector('.bell-pop') || openBellPop() }); pcNotify(`체험단 승인 대기 · ${tnew.map(x => x.text.replace(/^체험단\)\s*/, '')).join(', ')}`, 'trial-' + tnew[0].id); }
+      else if (loadNotifs.ready && fresh.length) { fresh.filter(x => x.kind === 'req').slice(0, 3).forEach(x => pcNotify(`${reqLabel(x.from).replace(/님$/, '')}님이 업무를 요청했어요 · ${x.text}`, 'req-' + x.id)); toast(fresh[0].kind === 'leave' ? `🔔 ${fresh[0].text}` : `🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }
       loadNotifs.ready = true;
     } catch {}
   }
@@ -3468,9 +3471,10 @@
   function paintBellPop() {
     const pop = document.querySelector('.bell-pop'); if (!pop) return;
     const keep = pop.querySelector('textarea')?.value || '', picked = new Set([...pop.querySelectorAll('.bp-to [aria-pressed=true]')].map(b => b.dataset.n));
-    const others = reqPeople().filter(p => p.name !== state.dir.me), unread = state.notifs.items.filter(x => !x.read && x.kind !== 'done').length, tab = state.bellTab;
-    const list = tab === 'in' ? state.notifs.items.filter(x => x.kind !== 'done') : tab === 'done' ? state.notifs.items.filter(x => x.kind === 'done') : state.notifs.sent;
+    const others = reqPeople().filter(p => p.name !== state.dir.me), wait = trialWait(), unread = state.notifs.items.filter(x => !x.read && x.kind !== 'done').length - wait.length, tab = state.bellTab;
+    const list = tab === 'in' ? state.notifs.items.filter(x => x.kind !== 'done' && !wait.includes(x)) : tab === 'done' ? state.notifs.items.filter(x => x.kind === 'done') : state.notifs.sent;
     pop.innerHTML = `<div class="bp-head"><b>알림 · 업무 요청</b>${unread ? `<button type="button" class="bp-all">모두 읽음</button>` : ''}</div>
+      ${wait.length ? `<section class="bp-trial" aria-label="체험단 승인 대기"><h3>체험단 승인 대기 <i>${wait.length}</i></h3><ul>${wait.map(x => `<li data-id="${esc(x.id)}"><p>${esc(x.text)}</p><div><button type="button" data-keep>그대로 두기</button><button type="button" class="primary" data-ok>승인</button></div></li>`).join('')}</ul><small>승인하면 변동업무 선순위 맨 위로 올라가요</small></section>` : ''}
       <label class="bp-share"><span><span aria-hidden="true">✓</span> 업무를 완료하면 동료에게 알리기</span><input type="checkbox" role="switch"${doneShare() ? ' checked' : ''}><i aria-hidden="true"></i></label>
       <form class="bp-new"><div class="bp-to" role="group" aria-label="받는 사람">${others.map(p => `<button type="button" data-n="${esc(p.name)}" aria-pressed="${picked.has(p.name)}">@${esc(p.label)}</button>`).join('')}</div>
         <div class="bp-text"><textarea rows="2" maxlength="300" placeholder="@써니 블로그 원고 검수 부탁해요 (받는 사람을 누르거나 @이름)" aria-label="요청 내용"></textarea><div class="bp-suggest" hidden></div></div>
@@ -3490,6 +3494,11 @@
       const btn = pop.querySelector('.bp-send .primary'); btn.disabled = true;
       try { await api.post({ action: 'notify', to, text, fromLabel: reqLabel(state.dir.me) }); toast(`${to.map(n => reqLabel(n).replace(/님$/, '') + '님').join(', ')}께 요청했어요 · 업무 배치 예정에 들어갔어요`); ta.value = ''; pop.querySelectorAll('.bp-to button').forEach(b => b.setAttribute('aria-pressed', 'false')); state.bellTab = 'out'; await loadNotifs(); if (to.includes(state.person)) load(); }
       catch (err) { toast('요청 실패: ' + err.message); } btn.disabled = false; };
+    pop.querySelector('.bp-trial ul')?.addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return;
+      const li = b.closest('li'), keep = 'keep' in b.dataset; li.querySelectorAll('button').forEach(x => { x.disabled = true; }); const t = toast.busy(keep ? '알림을 정리하는 중' : '선순위로 옮기는 중');
+      try { const j = await api.post({ action: 'trialApprove', id: li.dataset.id, keep }); state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); paintBellPop();
+        t.done(keep ? '후순위에 그대로 뒀어요' : j.moved ? '변동업무 선순위 맨 위에 넣었어요' : '이미 끝났거나 지운 업무라 알림만 정리했어요'); if (j.moved && state.person === state.dir.me) load(); }
+      catch (err) { t.fail('승인 실패: ' + err.message); li.querySelectorAll('button').forEach(x => { x.disabled = false; }); } });
     pop.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { state.bellTab = b.dataset.t; paintBellPop(); });
     pop.querySelector('.bp-share input').onchange = e => { try { localStorage.notifyDone = e.target.checked ? '1' : '0'; } catch {} toast(e.target.checked ? '업무를 완료하면 동료에게 알려요' : '완료 알림을 껐어요'); };
     pop.querySelector('.bp-all')?.addEventListener('click', async () => { try { const j = await api.post({ action: 'notifRead', all: true }); state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); paintBellPop(); } catch (e) { toast(e.message); } });
@@ -3497,7 +3506,7 @@
       if (x && !x.read) { try { const j = await api.post({ action: 'notifRead', ids: [x.id] }); state.notifs = { items: j.items || [], sent: j.sent || [] }; paintBell(); } catch {} }
       pop.remove(); if (x?.kind === 'leave') return setView('hospital'); const mine = C.PEOPLE.find(p => p.name === state.dir.me); // 내 보고서 오늘로
       if (mine?.director) { openDirSheet(); } else if (mine) { state.person = mine.name; state.dayAnchor = ''; state.sel = null; state.rows = []; setView('daily'); load(); }
-      setTimeout(() => document.querySelector(`#sec-배치예정, #sec-dlist`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 900); };
+      setTimeout(() => document.querySelector(x?.kind === 'trial' ? '#sec-변동업무' : `#sec-배치예정, #sec-dlist`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 900); };
   }
   // 새 버전 알림: 10분마다(그리고 창으로 돌아올 때) 배포된 index.html 의 버전을 확인해, 지금 열린 화면보다 새것이면 새로고침 안내
   const myVer = (document.querySelector('script[src*="app.js?v="]')?.getAttribute('src') || '').split('v=')[1] || '';
