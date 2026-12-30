@@ -15,13 +15,16 @@ async function open(role,width){
    if(p.action==='leaveAdd'&&p.kind!=='오프'&&!mgr){j.requested=true;q.unshift({id:'Q3',at,who:me,date:p.date,kind:p.kind,memo:p.memo,state:'대기',reason:''})}
    const x=q.find(y=>y.id===p.id);if(x){x.state=p.action==='leaveWithdraw'?'신청 취소':p.ok?'승인':'반려';x.reason=p.reason||'';if(p.ok)leaves.push({id:'LN',who:x.who,date:x.date,kind:x.kind})}}
   if(p.action==='boot')Object.assign(j,{me,admin:false,marketer:false,offboard:mgr,selfLeave:true,staff,deny:[],ro:[],cards:{},inventory:{}});
+  if(p.action==='notifs')j.leaveWait=mgr?q.filter(x=>x.state==='대기').length:0;
   if(p.action==='hospitalLeaves')j={selfRegistration:true,managerCancellation:mgr,registerTargets:mgr?staff.map(s=>s.name):[],roster:staff.map(s=>s.name),rosterMonth:TODAY.slice(0,7),needsApproval:!mgr,approver:mgr,requests:q,leaves};
   r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(j),headers:{'Access-Control-Allow-Origin':'*'}})});
  const p=await c.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));await p.goto('http://127.0.0.1:4783/',{waitUntil:'networkidle'});
+ await p.waitForTimeout(300);const badge=()=>p.evaluate(()=>['#sidebar [data-view=hospital] .leave-badge','#menuBtn .bell-n'].map(s=>{const e=document.querySelector(s);return e.hidden||e.classList.contains('hidden')?'':e.textContent}).join());
+ assert.equal(await badge(),mgr?'2,2':',');if(out&&mgr){await p.screenshot({path:`${out}/badge-home-${width}.png`});if(width<900){await p.locator('#menuBtn').click();await p.waitForTimeout(500);await p.screenshot({path:`${out}/badge-drawer-${width}.png`});await p.locator('.drawer-close').click();await p.waitForTimeout(400)}}
  await p.evaluate(()=>document.querySelector('#sidebar [data-view=hospital]').click());await p.locator('.lq').waitFor();await p.waitForTimeout(400);
  const fit=async()=>{assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'가로 넘침');
   const bad=await p.evaluate(()=>{const r=[...document.querySelectorAll('.lq button')].map(e=>e.getBoundingClientRect());return r.some((a,i)=>a.height<40||r.some((b,k)=>k>i&&Math.min(a.right,b.right)>Math.max(a.left,b.left)&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)))});assert.ok(!bad,'버튼 겹침·크기')};
- return{b,p,sent,errs,fit,shot:n=>out&&p.screenshot({path:`${out}/${n}-${width}.png`})};
+ return{b,p,sent,errs,fit,badge,shot:n=>out&&p.screenshot({path:`${out}/${n}-${width}.png`})};
 }
 (async()=>{for(const w of [1440,390]){
  let t=await open('mgr',w),p=t.p,box=p.locator('.lq');await t.fit();await t.shot('mgr');
@@ -29,7 +32,7 @@ async function open(role,width){
  await box.locator('li',{hasText:'테스트 간호'}).first().locator('.lq-ok').click();await p.locator('.ask-dlg [data-v="1"]').click();
  await p.locator('.ac-list li',{hasText:'테스트 간호'}).waitFor();
  await box.locator('.lq-no').click();await p.locator('[name=reason]').fill('인원 부족');await t.shot('reject');await p.locator('dialog .primary').click();
- await box.getByText('승인을 기다리는 신청이 없어요').waitFor();
+ await box.getByText('승인을 기다리는 신청이 없어요').waitFor();assert.equal(await t.badge(),',');
  assert.deepEqual(t.sent.map(({action,id,ok,reason})=>({action,id,ok,reason})),[{action:'leaveDecide',id:'Q1',ok:true,reason:undefined},{action:'leaveDecide',id:'Q2',ok:false,reason:'인원 부족'}]);
  assert.match(await p.locator('.ac-add').textContent(),/연월차·오프 등록/);assert.deepEqual(t.errs,[]);await t.b.close();
  t=await open('staff',w);p=t.p;box=p.locator('.lq');await t.fit();
