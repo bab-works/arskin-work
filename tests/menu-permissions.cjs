@@ -25,13 +25,17 @@ async function open(b, boot, vp) {
     assert.equal(await p.locator('.nav [data-view=stock]').isVisible(), seen); assert.deepEqual(errors, []);
     if (seen && out) await p.screenshot({ path: out + '/marketer-stock.png' }); await c.close();
   }
-  for (const [name, vp] of [['pc', { width: 1440, height: 1000 }], ['phone', { width: 390, height: 844 }]]) {
+  for (const [name, vp] of [['pc', { width: 1440, height: 1000 }], ['tablet', { width: 820, height: 1100 }], ['phone', { width: 390, height: 844 }]]) {
     const { c, p, reqs, errors } = await open(b, { me: '전성환', admin: true, marketer: true, perms: PERMS, permsRo: {}, permsV: 2, members: STAFF.map(x => x.name) }, vp);
     if (vp.width < 900) await p.locator('#menuBtn').click();
     await p.locator('#sidebar .gear').click(); const nav = p.locator('#settingsHub').getByText('메뉴 권한', { exact: true }).first(); await nav.click();
     const cell = p.locator('.pm-c[data-n="테스트 마케터"][data-k=stock]'); await cell.waitFor();
     assert.match(await cell.getAttribute('aria-label'), /없음/); assert.equal(await p.locator('.pm-c[data-k^=offsheet]').count(), 0);
     await cell.scrollIntoViewIfNeeded(); await cell.click(); assert.match(await cell.getAttribute('aria-label'), /보기/);
+    if (vp.width < 900) { // 좁은 화면: 표 안쪽 스크롤도, 가로로 넘치는 것도 없어야 한다
+      const w = await p.locator('.pm-wrap').evaluate(e => ({ x: e.scrollWidth - e.clientWidth, y: e.scrollHeight - e.clientHeight, page: document.documentElement.scrollWidth - innerWidth })); assert.ok(w.x <= 0 && w.y <= 0 && w.page <= 0, JSON.stringify(w));
+      const bar = await p.locator('.pm-save').boundingBox(), nav = await p.locator('.bottomnav').boundingBox(); assert.ok(!nav || bar.y + bar.height <= nav.y, '저장 버튼이 아래 메뉴에 가림');
+    }
     if (out) await p.screenshot({ path: `${out}/table-${name}.png` });
     await p.locator('.pm-save').click(); await p.getByRole('dialog').getByRole('button', { name: '저장', exact: true }).click(); await p.waitForTimeout(300);
     const s = reqs.find(q => q.action === 'permsSave'); assert.equal(s.v, 2);

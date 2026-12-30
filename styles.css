@@ -2330,6 +2330,19 @@ thead .pm-who{z-index:3}
 .lv-seg button[aria-pressed=true][data-v=view]{background:#1b64da;color:#fff}.lv-seg button[aria-pressed=true][data-v=edit]{background:#0a7a4a;color:#fff}
 .org-dlg .org-perm{display:block}
 .pm-c span{white-space:nowrap}.pm-c{width:68px;padding:0 4px}
+/* 휴대폰·세로 태블릿: 표 안쪽 가로·세로 스크롤을 없애고 사람마다 카드로(화면은 위아래로만 움직임) */
+@media (max-width:900px){
+  .pm-wrap{overflow:visible;max-height:none;border:0;border-radius:0;background:none}
+  .pm-table,.pm-table tbody{display:block}.pm-table thead,.pm-pc{display:none}
+  .pm-table tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px 8px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .pm-table tr.pm-team{display:block;padding:0;border:0}.pm-team th{display:block;position:static;border-radius:8px;margin-top:10px}
+  .pm-who{grid-column:1/-1;position:static;padding:0;border:0;min-width:0}
+  .pm-role{min-height:40px;font-size:16px;margin-top:8px;padding:0 8px}
+  .pm-table tbody td{display:flex;flex-direction:column;gap:4px;padding:0;border:0;min-width:0}
+  .pm-table td::before{content:attr(data-l);font-size:12px;color:var(--text-2);white-space:nowrap}
+  .pm-c,.pm-fix{width:100%;height:40px}
+  .pm-bar{bottom:calc(92px + env(safe-area-inset-bottom));z-index:5}.pm-bar button{min-height:40px} /* 아래 메뉴에 저장 버튼이 가리지 않게 */
+}
 /* 오버타임 관리자 분석 */
 .ot-stats{margin-top:12px}.ot-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}.ot-h h2{margin:0 0 2px}.ot-h p{margin:0;font-size:12.5px}
 .ot-wage{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}.ot-wage input{width:120px;height:34px;border:1px solid #e5e8eb;border-radius:9px;padding:0 10px;font:inherit;text-align:right}.ot-wage input:focus{outline:none;border-color:#3182f6}
