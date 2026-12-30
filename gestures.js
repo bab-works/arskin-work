@@ -94,10 +94,13 @@
   document.addEventListener('focusin', e => { if (mobile() && e.composedPath().some(typable)) setTimeout(kbCheck, 350); });
   document.addEventListener('focusout', e => {
     if (!e.composedPath().some(typable)) return;
-    setTimeout(() => { if (!typable(activeInput())) root.classList.remove('kb-open'); }, 0);
+    setTimeout(() => { if (!typable(activeInput())) root.classList.remove('kb-open'); if (vv) vvFix(); }, 0);
   });
   addEventListener('resize', () => { if (!mobile()) root.classList.remove('kb-open'); });
   vv?.addEventListener('resize', kbCheck);
+  // iOS 26: 키보드나 선택 창이 닫힌 뒤에도 visualViewport.offsetTop 이 0으로 돌아오지 않아 위·아래 고정 버튼이 화면 가운데로 떠 보인다. 남은 값만큼 되돌린다(정상이면 0이라 아무 일도 없음)
+  const vvFix = () => { const y = mobile() && vv.scale < 1.01 && !root.classList.contains('kb-open') ? Math.round(vv.offsetTop) : 0; root.classList.toggle('vv-off', y > 0); root.style.setProperty('--vvy', y + 'px'); };
+  ['resize', 'scroll'].forEach(t => vv?.addEventListener(t, vvFix)); if (vv) addEventListener('scroll', vvFix, { passive: true });
 
   // ── 아이패드·아이폰 더블탭 확대 막기: iPadOS Safari는 touch-action:manipulation 이 있어도 빠른 두 번째 탭에 확대하는 경우가 있다.
   // 두 번째 탭의 기본 동작(확대)만 막고 클릭은 그대로 보낸다. 입력칸(단어 선택)·사진 보기(두 번 눌러 확대)·두 손가락 확대는 그대로
