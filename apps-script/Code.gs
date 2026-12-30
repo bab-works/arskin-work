@@ -86,7 +86,7 @@ function doGet_(e) {
   if (p.action === 'jandiTest') { return json(jandiSend_('✅ 아르스킨 대시보드 잔디 연결 시험', (memberFor_(p.code) || '') + '님이 연결을 시험했습니다.')); }
   if (p.action === 'boot') { // 첫 화면에 필요한 작은 데이터들을 한 번에 (요청 수를 줄여 빠르게)
     try { var me = memberFor_(p.code), adm = me === ADMIN; if (!isAudit_(p.code)) try { xsPermMigrate_(); } catch (e) {} // 오버타임·오프표 권한을 권한표로(처음 한 번)
-      return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), ro: roFor_(me), staff: staffList_(), perms: adm ? permsView_() : undefined, permsRo: adm ? roAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveVisible_(memberFor_(p.code)), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), offboard: leaveAdmin_(me), selfLeave: !isAudit_(p.code) && leaveCanEdit_(me), leavePerms: leavePermManager_(me) && !adm ? leavePerms_(me) : undefined, inventory: inventoryAccess_(me), nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
+      return json({ sv: SERVER_VERSION, me: me, admin: adm, deny: adm ? [] : denyFor_(me), ro: roFor_(me), staff: staffList_(), perms: adm ? permsView_() : undefined, permsV: adm ? PERMS_V : undefined, permsRo: adm ? roAll_() : undefined, members: adm ? memberNames_() : undefined, holidays: holidays_(false), tags: tagList_(), deletedTags: tagTrashList_(), leaves: leaveVisible_(memberFor_(p.code)), tasks: directorList_(), cards: cardsAll_(), prefs: prefsGet_(me), marketer: isMarketer_(me), offboard: leaveAdmin_(me), selfLeave: !isAudit_(p.code) && leaveCanEdit_(me), leavePerms: leavePermManager_(me) && !adm ? leavePerms_(me) : undefined, inventory: inventoryAccess_(me), nudgeText: isMarketer_(me) ? nudgeText_(me) : null }); } catch (err) { return json({ error: err.message }); }
   }
   if (p.action === 'blogTags') { try { return json({ tags: blogTags_(p.url) }); } catch (err) { return json({ error: err.message }); } }
   if (p.action === 'notifs') { try { return json(notifList_(memberFor_(p.code))); } catch (err) { return json({ error: err.message }); } }
@@ -238,8 +238,8 @@ function doPost_(e) {
   if (body.action === 'trialSync') { try { return json(trialSync_(body.date)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'trialApprove') { try { return json(trialApprove_(memberFor_(body.code), body)); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'generate') { try { return json(generateDay_(body.who, body.date, body.force === true)); } catch (err) { return json({ error: err.message }); } }
-  if (body.action === 'staffSave') { try { var sMe = memberFor_(body.code); if (denyFor_(sMe).indexOf('hospital') >= 0 && sMe !== ADMIN) throw new Error('연월차 캘린더 권한이 없습니다'); if (!inList_(OFFBOARDERS, sMe) && sMe !== ADMIN) throw new Error('직원 명단은 관리자·원장님·실장·팀장만 바꿀 수 있습니다'); return json({ staff: staffSave_(body.staff) }); } catch (err) { return json({ error: err.message }); } }
-  if (body.action === 'permsSave') { try { if (memberFor_(body.code) !== ADMIN) throw new Error('권한은 관리자(미스타전)만 바꿀 수 있습니다'); permsSave_(body.perms, body.ro); return json({ perms: permsView_(), permsRo: roAll_() }); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'staffSave') { try { var sMe = memberFor_(body.code); if (denyFor_(sMe).indexOf('hospital') >= 0 && sMe !== ADMIN) throw new Error('연월차 캘린더 권한이 없습니다'); if (!inList_(OFFBOARDERS, sMe) && sMe !== ADMIN) throw new Error('직원 명단은 관리자·원장님·실장·팀장만 바꿀 수 있습니다'); var sv = staffSave_(body.staff); denyFor_.staff = null; CANON_ = null; return json({ staff: sv, perms: sMe === ADMIN ? permsView_() : undefined, permsV: sMe === ADMIN ? PERMS_V : undefined, permsRo: sMe === ADMIN ? roAll_() : undefined }); } catch (err) { return json({ error: err.message }); } }
+  if (body.action === 'permsSave') { try { if (memberFor_(body.code) !== ADMIN) throw new Error('권한은 관리자(미스타전)만 바꿀 수 있습니다'); permsSave_(body.perms, body.ro, body.v); return json({ permsV: PERMS_V, perms: permsView_(), permsRo: roAll_() }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'calendarPermissionSave') { try { return json({ leavePerms: leavePermsSave_(body.changes, memberFor_(body.code)) }); } catch (err) { return json({ error: err.message }); } }
   if (body.action === 'holidayAdd' || body.action === 'holidayDelete') { try { if (memberFor_(body.code) !== ADMIN) throw new Error('휴일은 관리자(미스타전)만 바꿀 수 있습니다'); return json({ holidays: holidayEdit_(body) }); } catch (err) { return json({ error: err.message }); } }
   var who = body.who;
@@ -1082,7 +1082,7 @@ function inventoryNewMonthLocked_() {
   return copy.getId();
 }
 /* ---------- 간호·피부 재고 · 부족 알림: 이번 달 재고조사표(INVENTORY_CUR)를 읽기만 한다. 부족 기준은 스크립트 속성 STOCK_MIN {키: 수량}
-   보기 = 간호·피부 직원(연월차 명단 부서) + 이름에 간호·피부가 든 공용 계정 + 원장님 + 관리자. 기준 수정 = 간호 팀장(STOCK_LEAD, 관리자가 지정) + 관리자 ---------- */
+   보기 기본값(메뉴 권한 표에서 따로 켜면 다른 사람도) = 간호·피부 직원(연월차 명단 부서) + 이름에 간호·피부가 든 공용 계정 + 원장님 + 관리자. 기준 수정 = 간호 팀장(STOCK_LEAD, 관리자가 지정) + 관리자 ---------- */
 function stockEligible_(me) {
   if (!me) return false; if (me === ADMIN || me === DIRECTOR || inList_(OFFBOARDERS, me) || /간호|피부/.test(me)) return true; // 관리자급(퇴사 처리 권한자)도 조회
   return (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === canon_(me) && /간호|피부/.test(x.team); });
@@ -1121,7 +1121,7 @@ function stockCanLog_(me) { return !!me && me !== DIRECTOR && (/간호|피부/.t
 // 부족 = 현재고 ≤ 기준 수량, 품절 = 현재고 ≤ 0 (기준이 없어도 알림)
 function stockShort_(d, mins) { return d.items.filter(function (x) { var mn = mins[x.key]; return x.stock !== null && (x.stock <= 0 || (typeof mn === 'number' && x.stock <= mn)); }); }
 function stock_(b, me, audit) {
-  if (!stockEligible_(me) || denyFor_(me).indexOf('stock') >= 0 && me !== ADMIN) throw new Error('재고 화면 권한이 없습니다');
+  if (!me || denyFor_(me).indexOf('stock') >= 0 && me !== ADMIN) throw new Error('재고 화면 권한이 없습니다');
   var op = b.op || 'list', P = PropertiesService.getScriptProperties(), lead = stockLead_(), canEdit = !audit && (me === ADMIN || (!!lead && me === lead));
   var pack = function (d) { var mins = stockMins_(); return { items: d.items, month: d.month, url: d.url, at: d.at, mins: mins, short: stockShort_(d, mins).length, lead: lead, canEdit: canEdit, canLog: !audit && stockCanLog_(me), admin: me === ADMIN && !audit, cands: me === ADMIN ? staffList_().filter(function (x) { return /간호|피부/.test(x.team); }).map(function (x) { return x.name; }) : undefined }; };
   if (op === 'list') return pack(stockRead_(!!b.fresh));
@@ -1808,7 +1808,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2026-12-30.trialall'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2026-12-30.menuperm'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -1816,8 +1816,20 @@ var OPTIN_KEYS = ['overtime:dl', 'offsheet:dl']; // 엑셀 내려받기·히스�
 // 사람별 숨김 메뉴: 설정에 저장된 값이 있으면 그대로, 없으면 매출 전용 계정은 매출표만
 // 광고 콜 DB(고객 연락처): 마케터·고객케어팀(상담·코디)·원장님·관리자만. 그중에서도 메뉴 권한으로 끌 수 있음
 function onAll_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PERMS_ON') || 'null') || { '원장님': OPTIN_KEYS, '차가영': OPTIN_KEYS, '골져스차': OPTIN_KEYS }; } catch (e) { return {}; } }
-function optinDeny_(me) { if (me === ADMIN) return []; var on = onAll_()[me] || onAll_()[canon_(me)] || []; return OPTIN_KEYS.filter(function (k) { return on.indexOf(k) < 0; }); }
-function denyFor_(me) { var d = denyBase_(me).filter(function (k) { return OPTIN_KEYS.indexOf(k) < 0; }).concat(optinDeny_(me)); if (d.indexOf('stock') < 0 && me !== ADMIN && !stockEligible_(me)) d = d.concat(['stock']); if (d.indexOf('calls') < 0 && me !== ADMIN && me !== DIRECTOR && !isMarketer_(me) && !(denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === canon_(me) && /상담|코디/.test(x.team); })) d = d.concat(['calls']); if (d.indexOf('overtime') < 0 && me !== ADMIN && isMarketingTeam_(me)) d = d.concat(['overtime']); if (me !== ADMIN) OFF_ONLY_ADMIN_.forEach(function (k) { if (d.indexOf(k) < 0) d.push(k); }); return d; }
+function onFor_(me) { var a = onAll_(); return a[me] || a[canon_(me)] || []; }
+function optinDeny_(me) { if (me === ADMIN) return []; var on = onFor_(me); return OPTIN_KEYS.filter(function (k) { return on.indexOf(k) < 0; }); }
+// 팀에 따라 기본값이 정해지는 메뉴: 기본으로 막힌 사람도 관리자가 권한 표에서 켜면(PERMS_ON) 열린다
+var TEAM_KEYS_ = ['stock', 'calls', 'overtime'];
+function teamDefault_(me, k) {
+  if (k === 'stock') return stockEligible_(me);
+  if (k === 'overtime') return !isMarketingTeam_(me);
+  return me === DIRECTOR || isMarketer_(me) || (denyFor_.staff = denyFor_.staff || staffList_()).some(function (x) { return x.name === canon_(me) && /상담|코디/.test(x.team); });
+}
+function denyFor_(me) {
+  var d = denyBase_(me).filter(function (k) { return OPTIN_KEYS.indexOf(k) < 0; }).concat(optinDeny_(me)); if (me === ADMIN) return d;
+  var on = onFor_(me); TEAM_KEYS_.forEach(function (k) { if (d.indexOf(k) < 0 && on.indexOf(k) < 0 && !teamDefault_(me, k)) d.push(k); });
+  OFF_ONLY_ADMIN_.forEach(function (k) { if (d.indexOf(k) < 0) d.push(k); }); return d;
+}
 var OFF_ONLY_ADMIN_ = ['offsheet', 'offsheet:dl']; // 오프표·연차표는 관리자(미스타전)만 보기(2026-12-11). 연월차 캘린더↔오프표 연동은 서버에서 그대로 돎
 function denyBase_(me) { var all = permsAll_(); if (Object.prototype.hasOwnProperty.call(all, me)) return all[me].slice(); return REVENUE_ONLY.indexOf(me) >= 0 ? PERM_KEYS.filter(function (k) { return k !== 'revenue'; }) : []; }
 function revenueOnly_(me) { var d = denyFor_(me); return PERM_KEYS.every(function (k) { return k === 'revenue' || d.indexOf(k) >= 0; }); }
@@ -1844,17 +1856,28 @@ function writeAllowed_(b, me) {
   var k = writeKeys_(b, me); if (k === null) return true; if (k === 'admin') return false;
   return k.some(function (x) { return canEdit_(me, x); });
 }
-function permsView_() { var all = permsAll_(), out = {}; memberNames_().forEach(function (n) { out[n] = (all[n] || denyBase_(n)).filter(function (k) { return OPTIN_KEYS.indexOf(k) < 0; }).concat(optinDeny_(n)); }); return out; }
+// 권한 표에는 실제로 적용되는 값을 보여 준다(팀 기본값으로 막힌 메뉴도 「없음」)
+var PERMS_V = 2; // 위 형식의 표를 받은 화면만 팀 기본값을 넘는 권한을 켤 수 있다. 예전 화면의 표는 막힌 메뉴도 「편집」으로 보여, 그대로 저장하면 전 직원에게 열린다
+function permsView_() { var out = {}; memberNames_().forEach(function (n) { out[n] = denyFor_(n); }); return out; }
+// 이름이 바뀌거나(to) 계정이 지워질 때 보기 전용·따로 켠 메뉴도 같이 옮기거나 지운다
+function permsMove_(was, to) {
+  var P = PropertiesService.getScriptProperties();
+  [['PERMS_RO', roAll_()], ['PERMS_ON', onAll_()]].forEach(function (x) { var m = x[1]; if (!Object.prototype.hasOwnProperty.call(m, was)) return; if (to) m[to] = m[was]; delete m[was]; P.setProperty(x[0], JSON.stringify(m)); });
+}
 function permsAll_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PERMS') || '{}'); } catch (e) { return {}; } }
 function memberNames_() {
   var map = {}; try { map = JSON.parse(PropertiesService.getScriptProperties().getProperty('ACCESS_CODES') || '{}'); } catch (e) {}
   var seen = {}; return Object.keys(map).map(function (k) { return String(map[k]); }).filter(function (n) { if (n === ADMIN || seen[n]) return false; seen[n] = 1; return true; }).concat(Object.keys(map).some(function (k) { return String(map[k]) === DIRECTOR; }) ? [] : [DIRECTOR]).filter(function (n, i, a) { return a.indexOf(n) === i; }); // 코드는 내보내지 않고 이름만, 원장님은 항상 포함
 }
-function permsSave_(perms, ro) {
+function permsSave_(perms, ro, v) {
   var names = memberNames_(), out = {}, outRo = {}, P = PropertiesService.getScriptProperties(), oldRo = roAll_(), on = onAll_();
   names.forEach(function (n) {
     var d = ((perms || {})[n] || []).filter(function (k) { return PERM_KEYS.indexOf(k) >= 0; });
-    if ((perms || {})[n]) on[n] = OPTIN_KEYS.filter(function (k) { return d.indexOf(k) < 0; }); // 켜 둔(보기·편집) 엑셀·히스토리
+    if ((perms || {})[n]) {
+      var had = on[n] || [], extra = TEAM_KEYS_.filter(function (k) { return d.indexOf(k) < 0 && (v === PERMS_V ? !teamDefault_(n, k) : had.indexOf(k) >= 0); }); // 팀 기본값은 막힘인데 따로 켠 메뉴
+      on[n] = OPTIN_KEYS.filter(function (k) { return d.indexOf(k) < 0; }).concat(extra); // 켜 둔(보기·편집) 엑셀·히스토리
+      if (v === PERMS_V) d = d.filter(function (k) { return TEAM_KEYS_.indexOf(k) < 0 || teamDefault_(n, k); }); // 팀 기본값으로 막힌 것은 따로 적지 않는다(팀을 옮기면 새 팀 기본값을 따름)
+    }
     out[n] = d.filter(function (k) { return OPTIN_KEYS.indexOf(k) < 0; }); // 모든 사람을 명시 저장(빈 배열 = 전부 허용)
     var r = ro ? (ro[n] || []) : (oldRo[n] || []); // ro 를 안 보내면(예전 화면) 보기 전용은 그대로 둔다
     outRo[n] = r.filter(function (k) { return PERM_KEYS.indexOf(k) >= 0 && out[n].indexOf(k) < 0 && !(OPTIN_KEYS.indexOf(k) >= 0 && (on[n] || []).indexOf(k) < 0); }); // 엑셀·히스토리: 보기 = 내려받기·기록, 편집 = 양식 올리기까지
@@ -1901,6 +1924,7 @@ function renameMember_(was, name) {
   Object.keys(codes).forEach(function (c) { if (String(codes[c]) === was) { codes[c] = name; hit = true; } });
   Object.keys(ga).forEach(function (e) { if (ga[e] && ga[e].name === was) { ga[e].name = name; hit = true; } });
   if (Object.prototype.hasOwnProperty.call(perms, was)) { perms[name] = perms[was]; delete perms[was]; hit = true; }
+  permsMove_(was, name);
   if (hit) { P.setProperty('ACCESS_CODES', JSON.stringify(codes)); P.setProperty('GACCOUNTS', JSON.stringify(ga)); P.setProperty('PERMS', JSON.stringify(perms)); }
   var ps = prefsSheet_(), n = ps.getLastRow(); if (n > 1) { var v = ps.getRange(2, 1, n - 1, 1).getValues(); var ch = false; v.forEach(function (r) { if (String(r[0]) === was) { r[0] = name; ch = true; } }); if (ch) ps.getRange(2, 1, n - 1, 1).setValues(v); }
   MEMBER_MEMO_ = {};
@@ -2648,7 +2672,7 @@ function accounts_(b, me, audit) {
       var ga = gAccounts_(), gaDel = false;
       Object.keys(ga).forEach(function (e) { if (ga[e] && String(ga[e].name) === rem) { delete ga[e]; gaDel = true; } }); // 구글 로그인 연결
       if (gaDel) P.setProperty('GACCOUNTS', JSON.stringify(ga));
-      var pall = permsAll_(); if (Object.prototype.hasOwnProperty.call(pall, rem)) { delete pall[rem]; P.setProperty('PERMS', JSON.stringify(pall)); }
+      var pall = permsAll_(); if (Object.prototype.hasOwnProperty.call(pall, rem)) { delete pall[rem]; P.setProperty('PERMS', JSON.stringify(pall)); } permsMove_(rem);
     }
     P.setProperty('ACCESS_CODES', JSON.stringify(map));
   } finally { lk.releaseLock(); }
@@ -2657,7 +2681,8 @@ function accounts_(b, me, audit) {
     if (!sl.some(function (y) { return y.name === name; })) { sl.push({ name: name, team: isMarketer_(name) ? '마케팅' : '', color: '', alias: '', hired: '', birth: '' }); staffSave_(sl); }
   }
   if (b.op === 'removePerson') staffSave_(staffList_().filter(function (y) { return String(y.name) !== rem; })); // 연월차 명단에서도 빼기(staffSave_ 가 자체 잠금을 잡아 잠금 밖에서, 지난 기록은 남음)
-  return { accounts: list(), perms: permsAll_(), staff: staffList_() };
+  denyFor_.staff = null; CANON_ = null; // 방금 바뀐 명단으로 다시 계산
+  return { permsV: PERMS_V, accounts: list(), perms: permsView_(), staff: staffList_() };
 }
 
 /* 체험단 일정 모으기: 시트·탭마다 머리글에서 날짜·이름·시술 칸을 찾아 방문 일정으로 (공용 캘린더·체험단 캘린더·카드 목록이 같이 씀) */
@@ -2881,7 +2906,7 @@ function offboard_(b, me, audit) {
     Object.keys(map).forEach(function (c) { if (String(map[c]) === name) delete map[c]; }); P.setProperty('ACCESS_CODES', JSON.stringify(map));
     var bl = gBlocked_(); Object.keys(ga).forEach(function (e) { if (ga[e].name === name) { if (bl.indexOf(e) < 0) bl.push(e); delete ga[e]; } });
     P.setProperty('GACCOUNTS', JSON.stringify(ga)); P.setProperty('GBLOCKED', JSON.stringify(bl));
-    var all = permsAll_(); delete all[name]; P.setProperty('PERMS', JSON.stringify(all));
+    var all = permsAll_(); delete all[name]; P.setProperty('PERMS', JSON.stringify(all)); permsMove_(name);
   } finally { lk.releaseLock(); }
   if (b.dropStaff !== false) { staff = staff.filter(function (y) { return y.name !== name; }); staffSave_(staff); } // 연월차 명단에서도 빼기(지난 연월차 기록은 남음)
   return view();

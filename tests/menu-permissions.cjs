@@ -1,0 +1,42 @@
+// 메뉴 권한 표와 사이드바: 켠 메뉴는 보이고, 오프표는 잠겨 있고, 저장할 때 표 형식(v)을 같이 보낸다.
+// 실행: 저장소 폴더에서 python3 -m http.server 4783 & node tests/menu-permissions.cjs [스크린샷 폴더]   (모의 데이터, 외부 요청은 모두 가로챔)
+const assert = require('node:assert/strict'), { chromium } = require('playwright'), out = process.argv[2];
+const STAFF = [{ name: '테스트 마케터', team: '마케팅' }, { name: '테스트 간호', team: '간호' }];
+const PERMS = { '테스트 마케터': ['stock', 'overtime', 'offsheet', 'offsheet:dl', 'overtime:dl'], '테스트 간호': ['calls', 'offsheet', 'offsheet:dl', 'overtime:dl'] };
+async function open(b, boot, vp) {
+  const c = await b.newContext({ viewport: vp, serviceWorkers: 'block', deviceScaleFactor: 2 }), reqs = [], errors = [];
+  await c.addInitScript(() => { localStorage.accessCode = 'fixture'; });
+  await c.route('**/*', r => {
+    const u = new URL(r.request().url()); if (/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) return r.continue(); if (u.hostname !== 'script.google.com') return r.abort();
+    const q = r.request().method() === 'POST' ? JSON.parse(r.request().postData()) : Object.fromEntries(u.searchParams); reqs.push(q);
+    let j = { rows: [], tasks: [], items: [], leaves: [], tags: [], events: [], notices: [], signups: [], accounts: [], members: [], nudges: [], acks: [], holidays: [], sheets: [], leads: [] };
+    if (q.action === 'boot') Object.assign(j, { staff: STAFF, deny: [], ro: [], ...boot });
+    if (q.action === 'permsSave') j = { perms: q.perms, permsRo: q.ro, permsV: 2 };
+    if (q.action === 'stock') Object.assign(j, { month: '2026-12', mins: {} });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j), headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  const p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); await p.goto('http://127.0.0.1:4783', { waitUntil: 'networkidle' });
+  return { c, p, reqs, errors };
+}
+(async () => {
+  const b = await chromium.launch();
+  for (const [deny, seen] of [[[], true], [['stock'], false]]) { // 마케터 계정: 서버가 재고를 열어 주면 사이드바에 보인다
+    const { c, p, errors } = await open(b, { me: '테스트 마케터', admin: false, marketer: true, deny }, { width: 1440, height: 1000 });
+    assert.equal(await p.locator('.nav [data-view=stock]').isVisible(), seen); assert.deepEqual(errors, []);
+    if (seen && out) await p.screenshot({ path: out + '/marketer-stock.png' }); await c.close();
+  }
+  for (const [name, vp] of [['pc', { width: 1440, height: 1000 }], ['phone', { width: 390, height: 844 }]]) {
+    const { c, p, reqs, errors } = await open(b, { me: '전성환', admin: true, marketer: true, perms: PERMS, permsRo: {}, permsV: 2, members: STAFF.map(x => x.name) }, vp);
+    if (vp.width < 900) await p.locator('#menuBtn').click();
+    await p.locator('#sidebar .gear').click(); const nav = p.locator('#settingsHub').getByText('메뉴 권한', { exact: true }).first(); await nav.click();
+    const cell = p.locator('.pm-c[data-n="테스트 마케터"][data-k=stock]'); await cell.waitFor();
+    assert.match(await cell.getAttribute('aria-label'), /없음/); assert.equal(await p.locator('.pm-c[data-k^=offsheet]').count(), 0);
+    await cell.scrollIntoViewIfNeeded(); await cell.click(); assert.match(await cell.getAttribute('aria-label'), /보기/);
+    if (out) await p.screenshot({ path: `${out}/table-${name}.png` });
+    await p.locator('.pm-save').click(); await p.getByRole('dialog').getByRole('button', { name: '저장', exact: true }).click(); await p.waitForTimeout(300);
+    const s = reqs.find(q => q.action === 'permsSave'); assert.equal(s.v, 2);
+    assert.ok(!s.perms['테스트 마케터'].includes('stock') && s.ro['테스트 마케터'].includes('stock')); assert.ok(s.perms['테스트 간호'].includes('calls')); // 다른 사람은 그대로
+    assert.deepEqual(errors, []); await c.close();
+  }
+  await b.close(); console.log('PASS');
+})().catch(e => { console.error(e); process.exit(1); });
