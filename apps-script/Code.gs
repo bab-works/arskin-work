@@ -1836,7 +1836,7 @@ function tagTrash_(action, tag, me) {
 // shortcut: 메뉴 표시만 막는다(화면 숨김). 매출은 별도 비밀번호, 남의 보고서 쓰기는 서버가 이미 막음. 데이터 자체 차단이 필요해지면 각 action 에서 permsAll_() 확인 추가
 // 월간 매출표만 보는 계정(ACCESS_CODES 에 이 이름으로 코드를 넣으면 됨). 매출 비밀번호·업로드 토큰은 따로 필요
 var REVENUE_ONLY = ['눈밑지수술한사람']; // 골져스차 = 차가영 실장님 계정(2026-12-05 확인) → 매출표 전용 아님
-var SERVER_VERSION = '2027-01-07.qa1'; // 배포 확인용: 설정 화면 맨 아래에 표시
+var SERVER_VERSION = '2027-01-08.leadsync1'; // 배포 확인용: 설정 화면 맨 아래에 표시
 var PERM_KEYS = ['calendar', 'daily', 'director', 'team', 'team:check', 'hospital', 'revenue', 'trial', 'calls', 'stock', 'overtime', 'overtime:dl', 'offsheet', 'offsheet:dl'];
 // 원내 공지('notice')는 일부러 이 목록에 없다: 전 직원이 늘 읽는 메뉴라 권한으로 숨기지 않는다(쓰기는 NOTICE_WRITERS 가 따로 막음).
 // 여기에 'notice' 를 넣으면 새 계정 기본값(아래 staffSave 계열)이 공지까지 막아 버리니 넣지 말 것.
@@ -2777,15 +2777,71 @@ var CALL_DEFAULT = [
 var CALL_EDIT = { db: ['proc', 's1', 'm1', 's2', 'm2', 'resv', 'conv'], lc: ['m1'] };
 function callSources_() { try { var v = PropertiesService.getScriptProperties().getProperty('CALL_SHEETS'); if (v) return JSON.parse(v); } catch (e) {} return CALL_DEFAULT; }
 function callCols_(head) {
-  var map = { no: /^no$|lead_id/i, at: /문의일시|접수일시/, name: /^이름$/, phone: /연락처/, when: /희망\s*시기|연락희망/, check: /^확인$/, proc: /희망\s*시술|^상품$/, s1: /1차\s*상태/, m1: /1차\s*비고/, s2: /2차\s*상태/, m2: /2차\s*비고/, resv: /예약\s*일정/, conv: /^전환$/, stage: /진행\s*상태/, step: /^단계$/, ask: /문의내용/, lcState: /^상태$/, via: /유입지면/ }, col = {};
+  var map = { no: /^no$|lead_id/i, at: /문의일시|접수일시/, name: /^이름$/, phone: /연락처/, when: /희망\s*시기|연락희망/, check: /^확인$/, proc: /희망\s*시술|^상품$/, s1: /1차\s*상태/, m1: /1차\s*비고/, s2: /2차\s*상태/, m2: /2차\s*비고/, resv: /예약\s*일정/, conv: /^전환$/, stage: /진행\s*상태/, step: /^단계$/, ask: /문의내용/, lcState: /^상태$/, via: /유입지면/, lid: /^접수\s*id$/i, ev: /^이벤트$/ }, col = {};
   head.forEach(function (h, i) { h = String(h).trim(); Object.keys(map).forEach(function (k) { if (!col[k] && h && map[k].test(h)) col[k] = i + 1; }); });
   return col;
+}
+/* 메타 리드폼 원본 탭(N월_…) → 같은 달 "DB 관리" 탭(접수 id 칸이 있는 탭만).
+   접수 id 가 없는 줄만 마지막으로 쓴 줄 아래에 덧붙이고, 이미 있는 줄과 손으로 적은 칸은 건드리지 않는다 */
+function callSync_(ss) {
+  var all = ss.getSheets(), jobs = all.filter(function (t) { return !t.isSheetHidden() && /^\d{1,2}월\s*DB\s*관리/.test(t.getName()); });
+  if (!jobs.length) return 0;
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return 0; // 다른 저장과 겹치면 다음 확인 때
+  var total = 0;
+  try {
+    jobs.forEach(function (sh) {
+      var m = sh.getName().match(/^(\d{1,2}월)\s*DB\s*관리\s*[·\-:]?\s*(.*)$/);
+      var events = m[2].split('·').map(function (e) { return e.replace(/[\d\s]+$/, '').trim(); }).filter(String);
+      var raws = all.filter(function (t) { return t.getName().indexOf(m[1] + '_') === 0; });
+      var lr = sh.getLastRow(), lc = Math.min(sh.getLastColumn(), 30); if (!events.length || !raws.length || !lr) return;
+      var v = sh.getRange(1, 1, lr, lc).getDisplayValues(), h = -1, col;
+      for (var i = 0; i < Math.min(v.length, 20); i++) { var c = callCols_(v[i]); if (c.lid && c.phone) { h = i; col = c; break; } }
+      if (h < 0) return;
+      var have = {}, last = h; // 체크박스(전환)·수식 칸은 빈 줄에도 값이 있어 '쓴 줄' 판단에서 뺀다
+      for (var r = h + 1; r < v.length; r++) {
+        if (['lid', 'ev', 'at', 'name', 'phone', 'when', 'proc', 's1', 'm1', 's2', 'm2', 'resv'].some(function (k) { return col[k] && String(v[r][col[k] - 1]).trim(); })) last = r;
+        var id = String(v[r][col.lid - 1]).trim(); if (id) have[id] = 1;
+      }
+      var add = [];
+      raws.forEach(function (raw) {
+        var d = raw.getDataRange().getValues(), head = (d[0] || []).map(function (x) { return String(x).trim(); });
+        var iId = head.indexOf('id'), iAt = head.indexOf('created_time'), iName = head.indexOf('full_name'), iTel = head.indexOf('phone_number'), iForm = head.indexOf('form_name'), iWhen = -1;
+        head.forEach(function (x, k) { if (iWhen < 0 && /희망/.test(x)) iWhen = k; });
+        if (iId < 0 || iName < 0 || iTel < 0) return;
+        d.slice(1).forEach(function (row) {
+          var id = String(row[iId]).trim(); if (!id || have[id]) return;
+          var form = (iForm < 0 ? '' : String(row[iForm])) + ' ' + raw.getName(), ev = events.filter(function (e) { return form.indexOf(e) >= 0; })[0];
+          if (!ev) return;
+          have[id] = 1;
+          add.push({ lid: id, ev: ev, at: callAt_(row[iAt]), name: String(row[iName]).trim(), phone: callTel_(row[iTel]), when: iWhen < 0 ? '' : String(row[iWhen]).replace(/_/g, ' ').trim() });
+        });
+      });
+      if (!add.length) return;
+      add.sort(function (a, b) { return a.at.localeCompare(b.at); });
+      var start = last + 2, over = start + add.length - 1 - sh.getMaxRows(); if (over > 0) sh.insertRowsAfter(sh.getMaxRows(), over);
+      ['ev', 'at', 'name', 'phone', 'when', 'lid'].forEach(function (k) { // 접수 id 는 마지막에: 중간에 실패한 줄이 '이미 옮긴 줄'로 남지 않게
+        if (col[k]) sh.getRange(start, col[k], add.length, 1).setNumberFormat('@').setValues(add.map(function (x) { return [x[k]]; }));
+      });
+      total += add.length;
+    });
+    if (total) SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  return total;
+}
+function callAt_(v) {
+  var d = v instanceof Date ? v : new Date(String(v || ''));
+  return isNaN(d.getTime()) ? String(v || '') : Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+}
+function callTel_(v) {
+  var s = String(v || '').replace(/^\s*p:/, '').trim(), n = s.replace(/[^\d+]/g, '').replace(/^\+82(?:0)?/, '0');
+  return /^01\d{8,9}$/.test(n) ? n.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3') : s;
 }
 function callRead_() {
   var cache = CacheService.getScriptCache(), hit = cache.get('callDb'); if (hit) return JSON.parse(hit);
   var leads = [], camps = [];
   callSources_().forEach(function (src) {
     var ss; try { ss = SpreadsheetApp.openById(src.id); } catch (e) { return; }
+    if (src.kind === 'db') try { callSync_(ss); } catch (e) { console.error('callSync', e); } // 옮기기에 실패해도 목록은 보여준다
     var tabs = ss.getSheets().filter(function (t) { return !t.isSheetHidden() && (src.kind !== 'db' || /DB\s*관리/.test(t.getName())); });
     tabs.forEach(function (sh) {
       var lr = sh.getLastRow(), lc = Math.min(sh.getLastColumn(), 30); if (lr < 2 || !lc) return;
@@ -2799,7 +2855,7 @@ function callRead_() {
       var g = function (r, k) { return col[k] ? String(r[col[k] - 1] || '').trim() : ''; };
       for (var r = h + 1; r < rows.length; r++) {
         var row = rows[r]; if (!g(row, 'name') && !g(row, 'phone')) continue;
-        leads.push({ src: src.id, kind: src.kind, tab: sh.getName(), camp: camp, r: r + 1, no: g(row, 'no'), at: g(row, 'at'), name: g(row, 'name'), phone: g(row, 'phone'), when: g(row, 'when'), check: g(row, 'check'), proc: g(row, 'proc'),
+        leads.push({ src: src.id, kind: src.kind, tab: sh.getName(), camp: camp, r: r + 1, no: g(row, 'no'), lid: g(row, 'lid'), ev: g(row, 'ev'), at: g(row, 'at'), name: g(row, 'name'), phone: g(row, 'phone'), when: g(row, 'when'), check: g(row, 'check'), proc: g(row, 'proc'),
           s1: g(row, 's1'), m1: g(row, 'm1'), s2: g(row, 's2'), m2: g(row, 'm2'), resv: g(row, 'resv'), conv: /^(true|1|o|y)$/i.test(g(row, 'conv')), stage: g(row, 'stage'), step: g(row, 'step'), ask: g(row, 'ask'), lcState: g(row, 'lcState'), via: g(row, 'via'), cols: col });
       }
     });
@@ -2848,6 +2904,14 @@ function callNotify_(leads) { // 데스크 화면에 뜨므로 고객 이름·�
   memberNames_().filter(function (n) { return inList_(CALL_DESK, n); }).forEach(function (n, k) { sh.appendRow(['C' + Date.now().toString(36) + k, now, n, '광고 콜 DB', text, '', '', todayKst_(), 'calls']); });
   try { rtSend_({ a: 'callsNew' }); } catch (e) { console.error('callNotify', e); } // 열린 화면이 바로 확인하게
 }
+function callRow_(sh, r, lid) {
+  var head = sh.getRange(1, 1, Math.min(sh.getLastRow(), 20), Math.min(sh.getLastColumn(), 30)).getDisplayValues(), c = 0;
+  for (var i = 0; i < head.length && !c; i++) c = callCols_(head[i]).lid || 0;
+  if (!c || sh.getRange(r, c).getDisplayValue().trim() === lid) return r;
+  var ids = sh.getRange(1, c, sh.getLastRow(), 1).getDisplayValues();
+  for (var j = 0; j < ids.length; j++) if (ids[j][0].trim() === lid) return j + 1;
+  throw new Error('시트에서 이 고객 줄을 찾지 못했어요. 새로고침해 주세요');
+}
 function calls_(b, me, audit) {
   if (denyFor_(me).indexOf('calls') >= 0 && me !== ADMIN) throw new Error('광고 콜 DB 권한이 없습니다');
   var op = b.op || 'list';
@@ -2858,6 +2922,7 @@ function calls_(b, me, audit) {
     var sh = SpreadsheetApp.openById(src.id).getSheetByName(b.tab); if (!sh) throw new Error('탭을 찾을 수 없어요');
     var r = Math.floor(+b.r), c = Math.floor(+b.c), key = String(b.k || ''); if (!(r >= 2 && c >= 1 && c <= sh.getMaxColumns())) throw new Error('잘못된 칸입니다');
     if ((CALL_EDIT[src.kind] || []).indexOf(key) < 0) throw new Error('자동으로 채워지는 칸이라 고칠 수 없어요');
+    if (b.lid) r = callRow_(sh, r, String(b.lid)); // 시트에서 줄이 옮겨졌어도 같은 접수 id 줄에 저장
     var cell = sh.getRange(r, c); if (cell.getFormula()) throw new Error('자동 계산 칸이라 시트에서만 고칠 수 있어요');
     var v = b.v; if (key === 'conv') v = !!v; else v = String(v == null ? '' : v).slice(0, 1000);
     if (key === 'resv' && v) { var m = String(v).match(/^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?$/); if (m) v = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)); }

@@ -36,7 +36,7 @@
   function paint() {
     if (!host) return; const d = S.d; if (!d) { host.innerHTML = window.SKEL(6); return; }
     const camps = [...new Set(d.leads.map(l => l.camp))], sc = scope(), q = S.q.trim().toLowerCase();
-    const hit = l => !q || [l.name, l.phone, l.proc, l.m1, l.m2, l.camp].join(' ').toLowerCase().includes(q.replace(/-/g, '')) || l.phone.replace(/-/g, '').includes(q.replace(/-/g, ''));
+    const hit = l => !q || [l.name, l.phone, l.ev, l.proc, l.m1, l.m2, l.camp].join(' ').toLowerCase().includes(q.replace(/-/g, '')) || l.phone.replace(/-/g, '').includes(q.replace(/-/g, ''));
     const f = FILTERS.find(x => x[0] === S.st) || FILTERS[0], rows = sc.filter(l => hit(l) && f[2](l)).sort((a, b) => (atOf(b)?.d || '').localeCompare(atOf(a)?.d || '') || (+b.no || 0) - (+a.no || 0));
     host.innerHTML = `<header class="lv-head"><div><h1>광고 콜 DB</h1><p>광고로 들어온 상담 신청이에요. 이름을 눌러 통화 결과를 적으면 원래 시트에 바로 저장돼요.</p></div><button type="button" class="tc-refresh cd-reload">새로고침</button></header>
       <div class="sc-who tr-agencies" role="tablist" aria-label="캠페인"><button type="button" role="tab" data-camp="" aria-pressed="${!S.camp}" aria-selected="${!S.camp}">전체 <small>${d.leads.length}</small></button>${camps.map(c => `<button type="button" role="tab" data-camp="${esc(c)}" aria-pressed="${S.camp === c}" aria-selected="${S.camp === c}">${esc(c)} <small>${d.leads.filter(l => l.camp === c).length}</small></button>`).join('')}</div>
@@ -57,7 +57,7 @@
   function item(l) {
     const k = keyOf(l), lb = label(l), op = S.open === k, a = atOf(l), wait = stepOf(l).n === 0 && !stepOf(l).off && a && (Date.now() - new Date(a.d + 'T00:00:00+09:00')) > 2 * 864e5;
     return `<li class="cd-item${op ? ' open' : ''}" data-k="${esc(k)}"><button type="button" class="cd-head" data-k="${esc(k)}" aria-expanded="${op}">
-      <span class="cd-main"><b>${esc(l.name || '(이름 없음)')}</b><span class="cd-meta">${esc([l.at, l.when, l.proc].filter(Boolean).join(' · '))}</span></span>
+      <span class="cd-main"><b>${esc(l.name || '(이름 없음)')}</b><span class="cd-meta">${esc([l.at, l.ev, l.when, l.proc].filter(Boolean).join(' · '))}</span></span>
       <span class="cd-side">${wait ? '<em class="tc-st off" title="문의 후 2일 넘게 연락 전">지연</em>' : ''}<em class="tc-st ${tone(lb)}">${esc(lb)}</em></span></button>
       ${op ? editor(l) : ''}</li>`;
   }
@@ -78,7 +78,7 @@
     const l = scope().find(x => keyOf(x) === li.dataset.k); if (!l) return; const note = li.querySelector('.cd-saved');
     const save = async (k, v) => {
       note.textContent = '저장 중…';
-      try { const j = await call({ op: 'cell', src: l.src, tab: l.tab, r: l.r, c: l.cols[k], k, v }); const row = j.row || [], g = key => l.cols[key] ? String(row[l.cols[key] - 1] ?? '') : l[key];
+      try { const j = await call({ op: 'cell', src: l.src, tab: l.tab, r: l.r, lid: l.lid, c: l.cols[k], k, v }); const row = j.row || [], g = key => l.cols[key] ? String(row[l.cols[key] - 1] ?? '') : l[key];
         if (row.length) ['s1', 'm1', 's2', 'm2', 'resv', 'stage', 'step'].forEach(x => { l[x] = g(x).trim(); }); else if (k !== 'conv') { l[k] = v; l.step = ''; } l.conv = /^(true|1)$/i.test(g('conv')) || (k === 'conv' ? !!v : l.conv);
         note.textContent = '시트에 저장했어요'; const hd = li.querySelector('.cd-side .tc-st:last-child'); if (hd) { const lb = label(l); hd.textContent = lb; hd.className = 'tc-st ' + tone(lb); }
         li.querySelectorAll('.cd-chip').forEach(b => b.setAttribute('aria-pressed', l[b.dataset.f] === b.dataset.v)); host.querySelector('.cd-ana').innerHTML = analysis(scope()); }
