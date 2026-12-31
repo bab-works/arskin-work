@@ -16,19 +16,40 @@
   async function open() {
     host = $('memoHub');
     if (!data) { host.innerHTML = window.SKEL(5); try { data = (await call({ op: 'load' })).data; } catch (e) { host.innerHTML = `<div class="mm-loading">메모를 불러오지 못했어요 <small>${esc(e.message)}</small> <button type="button" class="more">다시 시도</button></div>`; host.querySelector('.more').onclick = () => { data = null; open(); }; return; }
-      const last = data.notes.find(n => n.id === ls('memoCur')) || [...data.notes].sort((a, b) => b.updated < a.updated ? -1 : 1)[0]; cur = last || null; }
+      const last = data.notes.find(n => n.id === ls('memoCur')) || [...data.notes].sort((a, b) => b.updated < a.updated ? -1 : 1)[0]; cur = last || null; pend.splice(0).forEach(apply); }
     if (folder && folder !== 'trash' && !fOf(folder)) folder = '';
     paint();
   }
   // 저장: 입력 1초 뒤 자동. 다른 메모로 가거나 화면을 떠날 때 즉시
   function queue() { dirty = true; setStatus('저장 중…'); clearTimeout(saveT); saveT = setTimeout(flush, 1000); }
+  const only = () => document.body.classList.contains('memo-only'); // #memo: 단축키로 여는 메모 전용 창
+  // 여러 창(대시보드 + 메모 전용 창)이 낡은 내용으로 덮어쓰지 않게, 저장한 내용을 서로 알림
+  const bc = window.BroadcastChannel && new BroadcastChannel('memo'), pend = [];
+  let saving = Promise.resolve(), busy = 0;
+  function apply(m) {
+    if (!data) return pend.push(m);
+    if (m.data) { const old = data.notes; data = { ...m.data, notes: m.data.notes.map(x => { const n = old.find(o => o.id === x.id); return !n ? x : (n === cur && (dirty || busy)) || (n.updated || '') > x.updated ? n : Object.assign(n, x); }) }; if (cur && (dirty || busy) && !data.notes.includes(cur)) data.notes.push(cur); }
+    else { const n = data.notes.find(x => x.id === m.note.id);
+      if (!n) data.notes.push(m.note); else if ((n.updated || '') < m.note.updated && !((dirty || busy) && n === cur)) Object.assign(n, m.note); else return; }
+    if (!host?.isConnected || !host.querySelector('.mm')) return;
+    paintFolders(); paintList();
+    if (!cur || dirty || busy) return;
+    const n = data.notes.find(x => x.id === cur.id), shown = ed?.isConnected && window.MemoMD.fromHtml(ed);
+    const t = host.querySelector('.mm-title')?.value;
+    if (!n || n !== cur || shown !== n.text || t !== n.title) { cur = n || null; ed = null; paintMain(); }
+  }
+  if (bc) bc.onmessage = async e => {
+    if (e.data !== 'takeover') return apply(e.data);
+    if (only() && await leave()) window.close(); // 단축키를 다시 누르면 예전 메모 창은 저장 후 닫힘
+  };
+  async function leave() { await flush(); await saving.catch(() => {}); if (ed?.querySelector('[data-up]')) { toast('사진을 올리는 중이에요. 끝나면 닫아 주세요'); return false; } return !dirty; }
   async function flush() {
     clearTimeout(saveT); if (!dirty || !cur) return; dirty = false;
     if (ed && ed.isConnected && ed.dataset.id === cur.id) cur.text = window.MemoMD.fromHtml(ed); // 편집 화면을 마크다운으로 저장
-    try { await saveNote(cur); setStatus('저장됨'); paintList(); }
-    catch (e) { dirty = true; setStatus('저장 실패'); toast('메모 저장 실패: ' + e.message); }
+    busy++; try { await (saving = saveNote(cur)); setStatus('저장됨'); paintList(); }
+    catch (e) { dirty = true; setStatus('저장 실패'); toast('메모 저장 실패: ' + e.message); } finally { busy--; }
   }
-  const saveNote = n => call({ op: 'save', note: { id: n.id, title: n.title, folder: n.folder, text: n.text } }).then(r => { n.updated = r.note.updated; n.created = r.note.created; });
+  const saveNote = n => call({ op: 'save', note: { id: n.id, title: n.title, folder: n.folder, text: n.text } }).then(r => { n.updated = r.note.updated; n.created = r.note.created; bc?.postMessage({ note: r.note }); });
   const setStatus = s => { status = s; const el = host?.querySelector('.mm-status'); if (el) el.textContent = s; };
   addEventListener('beforeunload', e => { if (dirty) { flush(); e.preventDefault(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
@@ -78,7 +99,7 @@
       el.ondragstart = e => { e.dataTransfer.setData('text/memo', id); e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); }; el.ondragend = () => el.classList.remove('dragging');
     });
   }
-  async function trashOp(op, id) { try { data = (await call({ op, id })).data; if (op === 'restore') toast('메모를 복원했어요'); paintFolders(); paintList(); } catch (e) { toast(e.message); } }
+  async function trashOp(op, id) { try { data = (await call({ op, id })).data; bc?.postMessage({ data }); if (op === 'restore') toast('메모를 복원했어요'); paintFolders(); paintList(); } catch (e) { toast(e.message); } }
   async function select(n) { await flush(); cur = n; ls('memoCur', n?.id || ''); paintList(); paintMain(); if (innerWidth < 760 && host.querySelector('.mm.open')) toggleSide(); }
   function newNote() { flush(); const n = { id: newId('n'), title: '', folder: folder && folder !== 'trash' ? folder : '', text: '', updated: new Date().toISOString() }; data.notes.push(n); cur = n; ls('memoCur', n.id); if (folder === 'trash') folder = ''; paintFolders(); paintList(); paintMain(); host.querySelector('.mm-title')?.focus(); }
 
@@ -218,31 +239,31 @@
   }
   async function saveFolders(list) { // 지운 폴더의 메모는 서버와 같은 규칙으로 '폴더 없음'
     const prev = data.folders; data.folders = list; paintFolders();
-    try { data.folders = (await call({ op: 'folders', folders: list })).data.folders; data.notes.forEach(n => { if (n.folder && !fOf(n.folder)) n.folder = ''; }); }
+    try { const d = (await call({ op: 'folders', folders: list })).data; data.folders = d.folders; data.notes.forEach(n => { if (n.folder && !fOf(n.folder)) n.folder = ''; }); bc?.postMessage({ data: d }); }
     catch (e) { data.folders = prev; toast('폴더 저장 실패: ' + e.message); } paintFolders(); paintList(); paintMain(); }
 
   // 떠 있는 창: 위 막대를 끌어 옮기고 오른쪽 아래 모서리로 크기 조절. 위치·크기는 이 브라우저에 기억
   const win = () => $('memoFloat');
   const fit = () => { const w = win(), x = Math.min(Math.max(8 - w.offsetWidth + 120, parseFloat(w.style.left) || 8), innerWidth - 120), y = Math.min(Math.max(8, parseFloat(w.style.top) || 8), innerHeight - 48); w.style.left = x + 'px'; w.style.top = y + 'px'; };
   function place() {
-    const w = win(); if (innerWidth < 760) { w.removeAttribute('style'); return; }
+    const w = win(); if (innerWidth < 760 || only()) { w.removeAttribute('style'); return; }
     let g = null; try { g = JSON.parse(ls('memoWin') || 'null'); } catch {}
     const W = Math.min(g?.w || 780, innerWidth - 16), H = Math.min(g?.h || Math.min(640, innerHeight - 48), innerHeight - 16);
     Object.assign(w.style, { width: W + 'px', height: H + 'px', left: (g ? g.x : innerWidth - W - 24) + 'px', top: (g ? g.y : innerHeight - H - 24) + 'px' }); fit();
   }
   const remember = () => { const w = win(); if (innerWidth < 760 || !w.style.left) return; ls('memoWin', JSON.stringify({ x: Math.round(parseFloat(w.style.left)), y: Math.round(parseFloat(w.style.top)), w: w.offsetWidth, h: w.offsetHeight })); }; // 열고 닫는 애니메이션(transform) 영향 없이
   function setOpen(on) {
-    const w = win(); if (on === !w.hidden) return;
+    const w = win(); if (on === !w.hidden || !on && only()) return;
     document.querySelectorAll('[data-view="memo"]').forEach(b => { b.classList.toggle('float-on', on); b.setAttribute('aria-expanded', on); });
     if (!on) { flush(); w.classList.remove('show'); setTimeout(() => { if (!w.classList.contains('show')) w.hidden = true; }, 180); return; }
     w.hidden = false; place(); requestAnimationFrame(() => w.classList.add('show')); open();
   }
   (() => {
     const w = win(), bar = w.querySelector('.mm-fbar');
-    w.querySelector('.mm-close').onclick = () => setOpen(false);
+    w.querySelector('.mm-close').onclick = async () => { if (!only()) return setOpen(false); if (await leave()) window.close(); };
     edgeResize(w, 440, 320, remember);
     bar.onpointerdown = e => {
-      if (e.target.closest('button') || innerWidth < 760) return; e.preventDefault();
+      if (e.target.closest('button') || innerWidth < 760 || only()) return; e.preventDefault();
       const r = { left: parseFloat(w.style.left), top: parseFloat(w.style.top), width: w.offsetWidth }, dx = e.clientX - r.left, dy = e.clientY - r.top; bar.setPointerCapture(e.pointerId); w.classList.add('dragging');
       bar.onpointermove = m => { w.style.left = Math.min(Math.max(8 - r.width + 120, m.clientX - dx), innerWidth - 120) + 'px'; w.style.top = Math.min(Math.max(8, m.clientY - dy), innerHeight - 48) + 'px'; };
       bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = bar.onpointerup = bar.onpointercancel = null; w.classList.remove('dragging'); remember(); };
@@ -307,5 +328,6 @@
     edgeResize(v, 320, 240);
     new ResizeObserver(() => { if (v.isConnected && z <= fit + .01) fitNow(); }).observe(v);
   }
+  if (only()) bc?.postMessage('takeover');
   window.MemoHub = { open, leave: flush, toggle: () => setOpen(win().hidden), close: () => setOpen(false) };
 })();

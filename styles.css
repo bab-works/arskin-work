@@ -2620,3 +2620,6 @@ thead .pm-who{z-index:3}
 html.vv-off :is(.bottomnav,.menu-btn,.floating,.pm-bar.on),html.vv-off main.main::before{translate:0 var(--vvy)}
 /* 손가락으로 누르는 작은 글자 버튼 */
 @media (pointer:coarse){.cl-more,.nudge-edit,.rv-import>summary,.pm-help>summary{min-height:36px}}
+/* #memo: 메모 전용 창(윈도우 단축키) — 메모 창이 창 전체를 덮는다. 알림 토스트·사진 보기는 위에 */
+body.memo-only #memoFloat{inset:0;width:auto;height:auto;min-width:0;min-height:0;max-width:none;max-height:none;border-radius:0;transform:none;z-index:145}
+body.memo-only :is(.toast,.iv){z-index:146}body.memo-only .mm-float .rz{display:none}body.memo-only .mm-fbar{cursor:default}
