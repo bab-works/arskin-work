@@ -260,12 +260,13 @@
 
   /* ---------- report ---------- */
   function sec(title, ...nodes) { const s = el(`<section class="sec"><h3>${esc(title)}</h3></section>`); nodes.forEach(n => s.append(n)); return s; }
-  function foldable(s, key, count) { // 카드 제목 줄을 접기·펼치기 버튼으로(공통 업무와 같은 모양). 접은 상태는 이 기기에 기억
-    const h = s.querySelector('h3'), b = el(`<button type="button" class="sec-toggle">${esc(h.textContent)}${count ? ` <small class="sec-count">${count}</small>` : ''}<span class="chev" aria-hidden="true"></span></button>`);
+  function foldable(s, key, count, start = false) { // 카드 제목 줄을 접기·펼치기 버튼으로(공통 업무와 같은 모양). 접은 상태는 이 기기에 기억
+    const h = s.querySelector('h3'), keep = [...h.querySelectorAll('button')], n = h.querySelector('.sec-count'); count ||= n?.textContent; n?.remove(); keep.forEach(x => x.remove());
+    const b = el(`<button type="button" class="sec-toggle">${esc(h.textContent.trim())}${count ? ` <small class="sec-count">${count}</small>` : ''}<span class="chev" aria-hidden="true"></span></button>`);
     const set = shut => { s.classList.toggle('folded', shut); b.setAttribute('aria-expanded', !shut); b.lastChild.textContent = shut ? '펼치기' : '접기'; };
-    let shut = false; try { shut = localStorage[key] === '1'; } catch {}
+    let shut = start; try { shut = localStorage[key] ? localStorage[key] === '1' : start; } catch {}
     b.onclick = () => { shut = !shut; try { localStorage[key] = shut ? '1' : '0'; } catch {} set(shut); };
-    set(shut); h.replaceChildren(b);
+    set(shut); h.replaceChildren(b, ...keep);
   }
   function textarea(cls, value, onSave, ph) {
     const t = el(`<textarea class="${cls}" aria-label="${esc(ph || '내용')}" placeholder="${esc(ph || '')}"></textarea>`); t.value = value;
@@ -859,6 +860,8 @@
     try { state.customCards = (await api.post({ action: 'cardsSave', who: DIR_HIDE, cards: (h.size ? [...h] : ['none']).map(id => ({ id })) })).cards || {}; renderReport(); } // 'none' = 모두 보이기
     catch (e) { toast('저장하지 못했어요: ' + e.message); }
   }
+  // 휴대폰에서는 참고용 카드를 접은 채 시작(펼친 상태는 기기에 기억)
+  const isPhone = () => !!window.CalKit?.narrow(), MOBILE_FOLD = ['memo', 'dprog', 'dfu', 'dhwref', 'dmemo'];
   function cardColumns(cards, def = CARD_DEFAULT) {
     const hid = new Set(pref('cardHidden', [])), lay = pref('cardLayout', def), colors = pref('cardColors', {}), placed = new Set([...lay.L, ...lay.R]);
     const L = [...lay.L], Rr = [...lay.R]; Object.keys(cards).forEach(k => { if (!placed.has(k)) (/memo|pub|dhw/.test(k) ? Rr : L).push(k); });
@@ -866,6 +869,7 @@
     [['L', L], ['R', Rr]].forEach(([c, keys]) => keys.forEach(k => { const n = cards[k]; if (!n || isDirector() && isBoss() && dirHidden().has(k)) return; n.dataset.card = k; if (hid.has(k)) { if (!state.cardEdit) return; n.classList.add('card-off'); }
       const col = colors[k]; if (col) { n.style.borderColor = col.border || ''; n.style.background = col.fill || ''; n.classList.add('tinted'); }
       if (state.cardEdit) cardEditControls(n, k, colors[k] || {});
+      if (isPhone() && !state.cardEdit && !state.printAll && MOBILE_FOLD.includes(k)) foldable(n, 'mfold:' + k, '', true);
       wrap.querySelector(`[data-c="${c}"]`).append(n); }));
     if (state.cardEdit && !readOnly()) { const b = el('<button type="button" class="card-new">+ 새 카드 만들기</button>'); b.onclick = newCard; wrap.querySelector('[data-c="L"]').append(b); }
     return wrap;
@@ -972,7 +976,7 @@
       const left = rowsFor(d, s.key).filter(r => !isDone(r)).length;
       const b = el(`<button type="button">${esc(s.L)}<b>${left}</b></button>`);
       b.setAttribute('aria-label', `${s.L} 남은 업무 ${left}건으로 이동`);
-      b.onclick = () => $('sec-' + s.key)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      b.onclick = () => $('sec-' + s.key)?.querySelector('.sec-toggle[aria-expanded=false]')?.click() || $('sec-' + s.key)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       nav.append(b);
     });
     if (state.calendar) { const b = el('<button type="button">이번 주 발행</button>'); b.onclick = () => { $('sec-pub')?.querySelector('.sec-toggle[aria-expanded=false]')?.click(); $('sec-pub')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; nav.append(b); }

@@ -14,6 +14,7 @@ with sync_playwright() as pw:
             body=json.dumps({'updated': '', 'instagram': {'configured': True, 'accounts': []}, 'hongzz': [], 'plan': [], 'arskin': rows})))
         page = ctx.new_page(); page.set_default_timeout(8000); page.goto('http://127.0.0.1:4783/', wait_until='networkidle')
         page.evaluate("document.querySelector('#sidebar [data-view=calendar]').click()")
+        if w < 600: page.locator("#contentHub [data-mweek]").click()  # 휴대폰은 주간 목록이 기본
         day = page.locator(f'#contentHub .ck-its[data-ck-date="{TODAY}"]'); items = day.locator('.ck-it:visible'); more = day.locator('.ck-more')
         more.wait_for(); assert items.count() == 4; before = day.bounding_box()['height']
         more.click(); assert items.count() == 11 and more.inner_text() == '접기' and day.bounding_box()['height'] > before + 80
