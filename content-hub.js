@@ -31,7 +31,8 @@ var CH = {
   tistory:{name:'티스토리(ideas51659)', short:'티스토리', m:'티스토리', type:'blog'}
 };
 var ORDER = Object.keys(CH);
-var posts = [], filter = 'all', view = 'cal', cur, selId = null;
+var posts = [], filter = 'all', view = 'cal', cur, selId = null, mday = null, mweek = true, fullTitle = false;
+try { fullTitle = localStorage.calFullTitle === '1'; } catch (e) {}
 var $ = function(id){ return root.getElementById(id); };
 var num = function(s){ var n = parseInt(String(s||'').replace(/[^\d]/g,''),10); return isNaN(n) ? null : n; };
 var fmt = function(n){ return n == null ? '—' : n.toLocaleString('ko-KR'); };
@@ -71,11 +72,11 @@ function inMonth(list, y, m){ return list.filter(function(p){ return p.date.getF
 function renderChips(){
   var mine = inMonth(posts, cur.y, cur.m);
   var cnt = function(f){ return mine.filter(function(p){ return f(p); }).length; };
-  var defs = [['all','전체',null,cnt(function(){return true;})],['ig','인스타그램',null,cnt(function(p){return CH[p.ch].type==='ig';})],['blog','블로그',null,cnt(function(p){return CH[p.ch].type==='blog';})]]
-    .concat(ORDER.map(function(c){ return [c, CH[c].short, c, cnt(function(p){return p.ch===c;})]; }));
-  $('chips').innerHTML = defs.map(function(d){
-    return '<button class="chip" data-f="'+d[0]+'" aria-pressed="'+(filter===d[0])+'">'+(d[2]?'<i class="dot" style="background:var(--c-'+d[2]+')"></i>':'')+esc(d[1])+' <b>'+d[3]+'</b></button>';
-  }).join('');
+  var media = filter==='all' ? 'all' : CH[filter] ? CH[filter].type : filter;
+  var chip = function(f, label, dot, n, on){ return '<button class="chip" data-f="'+f+'" aria-pressed="'+on+'">'+(dot?'<i class="dot" style="background:var(--c-'+dot+')"></i>':'')+esc(label)+' <b>'+n+'</b></button>'; };
+  $('chips').innerHTML = '<div class="chip-row" role="group" aria-label="매체">'+[['all','전체'],['ig','인스타그램'],['blog','블로그']].map(function(d){ return chip(d[0], d[1], '', cnt(function(p){ return d[0]==='all' || CH[p.ch].type===d[0]; }), media===d[0]); }).join('')
+    + (view==='cal' ? '<button class="chip" data-full aria-pressed="'+fullTitle+'">제목 전체</button>' : '') + '</div><div class="chip-row" role="group" aria-label="계정">'
+    + ORDER.filter(function(c){ return media==='all' || CH[c].type===media; }).map(function(c){ return chip(filter===c ? media : c, CH[c].short, c, cnt(function(p){return p.ch===c;}), filter===c); }).join('') + '</div>';
 }
 
 // 발행물 검색: 검색어가 있으면 달력 대신 전체 기간(채널 필터 적용) 결과 목록. 최신순
@@ -90,14 +91,40 @@ function renderSearch(q){
   n.textContent = hits.length ? hits.length + '건' + (hits.length > 200 ? ' (최근 200건 표시)' : '') : '';
   box.hidden = false; cal.hidden = true; return true;
 }
+// 마우스를 올리거나 초점을 주면: 썸네일(받아 둔 것이 있을 때) · 채널 · 전체 제목
+function hoverCard(e) {
+  var tip = $('calTip'), it = e.type !== 'mouseout' && e.type !== 'focusout' && e.target.closest('.grid .ck-it');
+  var p = it && matchMedia('(hover:hover)').matches && posts[+it.dataset.ckId]; if (!p) { tip.hidden = true; return; }
+  var thumb = ''; try { thumb = JSON.parse(localStorage['c:ig']).m[p.code][0].thumb || ''; } catch (x) {}
+  it.removeAttribute('title'); it.setAttribute('aria-label', CH[p.ch].name + ' · ' + p.title);
+  tip.innerHTML = (thumb ? '<img alt="" referrerpolicy="no-referrer" src="' + esc(thumb) + '">' : '') + '<small>' + esc(CH[p.ch].name) + '</small><b>' + esc(p.title) + '</b>';
+  var im = tip.querySelector('img'); if (im) im.onerror = function(){ im.remove(); };
+  tip.hidden = false; var r = it.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left)) + 'px';
+  tip.style.top = (r.bottom + 6 + tip.offsetHeight < innerHeight ? r.bottom + 6 : r.top - tip.offsetHeight - 6) + 'px';
+}
 function renderCal(){
+  $('calTip').hidden = true;
   root.querySelector('#calTools .nav').hidden = true;
   if (renderSearch($('calQ').value.trim())) return;
   var month = cur.y+'-'+String(cur.m+1).padStart(2,'0'), byDay = {}, K = window.CalKit;
   visible().forEach(function(p){ var k = K.shift(p.date.getFullYear()+'-'+String(p.date.getMonth()+1).padStart(2,'0')+'-'+String(p.date.getDate()).padStart(2,'0'), 0); (byDay[k] = byDay[k] || []).push(p); });
   var items = function(d){ return (byDay[d] || []).map(function(p){ return { id: p.id, text: p.title, color: 'var(--c-'+p.ch+')', cls: p.id===selId ? 'sel' : '', title: CH[p.ch].name+' · '+p.title }; }); };
-  $('grid').innerHTML = K.head({ month: month, sub: '콘텐츠 캘린더' }) + K.grid({ month: month, items: items, label: (cur.m+1)+'월 발행물' });
-  K.bind($('grid'), { onNav: function(n){ var d = n ? new Date(cur.y,cur.m+n,1) : new Date(); cur = {y:d.getFullYear(),m:d.getMonth()}; render(); }, onItem: function(id){ showPost(+id); }, });
+  var phone = K.narrow(), monthBtn = phone ? '<button type="button" class="ck-today" data-mweek>'+(mweek?'월간':'주간')+'</button>' : '';
+  $('grid').classList.toggle('full', fullTitle);
+  if (phone) { if (!mday || mday.slice(0,7) !== month) mday = K.today().slice(0,7) === month ? K.today() : month+'-01'; }
+  var onNav = function(n){ var d = n ? new Date(cur.y,cur.m+n,1) : new Date(); cur = {y:d.getFullYear(),m:d.getMonth()}; mday = null; render(); };
+  var pick = function(d){ mday = d; cur = {y:+d.slice(0,4), m:+d.slice(5,7)-1}; render(); };
+  if (phone && mweek) {
+    var start = K.sun(mday), week = function(n){ pick(n ? K.shift(mday, n*7) : K.today()); };
+    $('grid').innerHTML = K.head({ month: month, sub: '콘텐츠 캘린더', extra: monthBtn }) + K.strip({ start: start, sel: mday, dots: function(d){ return items(d).map(function(x){ return x.color; }); } }) + K.agenda({ start: mday, n: 1, items: items });
+    K.bind($('grid'), { onNav: week, onItem: function(id){ showPost(+id); } });
+    K.bindStrip($('grid').querySelector('.ck-strip'), { onPick: pick, onSwipe: week });
+  } else {
+  $('grid').innerHTML = K.head({ month: month, sub: '콘텐츠 캘린더', extra: monthBtn }) + K.grid({ month: month, items: items, label: (cur.m+1)+'월 발행물' });
+  K.bind($('grid'), { onNav: onNav, onItem: function(id){ showPost(+id); } });
+  }
+  var mb = $('grid').querySelector('[data-mweek]'); if (mb) mb.addEventListener('click', function(e){ e.stopPropagation(); mweek = !mweek; render(); });
 }
 
 function delta(a,b){
@@ -167,7 +194,7 @@ function renderAna(){
 }
 
 function showPost(id){
-  var p = posts[id]; if (!p) return; selId = id;
+  var p = posts[id]; if (!p) return; selId = id; mday = window.CalKit.shift(p.date.getFullYear()+'-'+String(p.date.getMonth()+1).padStart(2,'0')+'-'+String(p.date.getDate()).padStart(2,'0'), 0);
   var c = CH[p.ch], d = p.date, wd = '일월화수목금토'[d.getDay()];
   var list = visible(), idx = list.indexOf(p);
   var h = '<div class="p-head"><span class="badge"><i class="dot" style="background:var(--c-'+p.ch+')"></i>'+esc(c.name)+'</span>'+
@@ -320,11 +347,13 @@ copyBlog.cache = {};
 function setView(v){ if (!['cal','ana','plan'].includes(v) || $('v-'+v).disabled) return; if (view === 'plan' && (adding || root.querySelector('tr.dirty'))) { toast('수정 중인 영상 기획을 먼저 저장해 주세요.', true); return; } view = v; ['cal','ana','plan'].forEach(function(k){ $('v-'+k).setAttribute('aria-pressed', v===k); $(k+'View').hidden = v!==k; }); $('calTools').hidden = v==='plan'; render(); syncNavigation(); }
 function render(){ if (view==='plan') return renderPlan(); root.querySelector('#calTools .nav').hidden = view==='cal'; $('month').textContent = cur.y+'.'+String(cur.m+1).padStart(2,'0'); renderChips(); if (view==='cal') renderCal(); else renderAna(); }
 
+['mouseover', 'mouseout', 'focusin', 'focusout'].forEach(function(t){ root.addEventListener(t, hoverCard); });
 root.addEventListener('click', function(e){
   var cp = e.target.closest('[data-copy]'); if (cp) { e.preventDefault(); return copyBlog(posts[+cp.dataset.copy], cp); }
   const preview = e.target.closest('[data-preview]'); if (preview) { const code = encodeURIComponent(preview.dataset.preview), frame = window.UiKit.igView('https://www.instagram.com/p/' + code + '/', 'https://www.instagram.com/p/' + code + '/embed/captioned/'); frame.classList.add('embed'); preview.parentElement.replaceWith(frame); return; }
   var t = e.target.closest('[data-id]'); if (t && t.dataset.id!=='') { e.preventDefault(); return showPost(+t.dataset.id); }
   var pf = e.target.closest('[data-pf]'); if (pf) { var k = pf.dataset.pf; if (k === 'all') planSel.clear(); else if (planSel.has(k)) planSel.delete(k); else planSel.add(k); try { localStorage.planSel = JSON.stringify([...planSel]); } catch (er) {} return renderPlan(); }
+  if (e.target.closest('[data-full]')) { fullTitle = !fullTitle; try { localStorage.calFullTitle = fullTitle ? '1' : '0'; } catch (x) {} render(); }
   var f = e.target.closest('[data-f]'); if (f) { filter = f.dataset.f; render(); }
 });
 $('prev').onclick = function(){ var d=new Date(cur.y,cur.m-1,1); cur={y:d.getFullYear(),m:d.getMonth()}; render(); };
@@ -364,7 +393,10 @@ async function refresh(force = false, background = false) {
     if (changed || !posts.length) init(data); keep(data);
     const sync = data.instagram;
     const warn = sync && (!sync.configured || (sync.accounts || []).some(a => !a.ok));
-    $('syncState').textContent = sync && !sync.configured ? 'Instagram 연결 설정 필요 · 시트 기록 표시 중' : warn ? 'Instagram 연결 확인 필요: ' + sync.accounts.filter(a => !a.ok).map(a => a.account).join(', ') + ' · 시트 기록 표시 중' : '방금 동기화 · 60초마다 자동 확인';
+    const bad = warn && sync.configured ? sync.accounts.filter(a => !a.ok).map(a => a.account).join(', ') : ''; // 긴 계정 목록은 눌러서/올려서 보기
+    $('syncState').textContent = sync && !sync.configured ? 'Instagram 연결 설정 필요' : warn ? 'Instagram 연결 확인 ⓘ' : '방금 동기화 · 60초마다 자동 확인';
+    $('syncState').title = warn ? (bad ? '확인 필요: ' + bad + ' · ' : '') + '시트 기록 표시 중' : '';
+    $('syncState').onclick = warn ? () => toast($('syncState').title) : null; $('syncState').tabIndex = warn ? 0 : -1; $('syncState').onkeydown = e => { if (warn && e.key === 'Enter') $('syncState').click(); };
     $('syncState').classList.toggle('warn', !!warn); // 경고는 눈에 띄게
     if (data.blog && !background) { const b = data.blog, igNew = (sync && sync.accounts || []).reduce((n, a) => n + (a.added || 0), 0), ig = !sync || !sync.configured ? '' : sync.busy ? '인스타는 다른 새로고침이 가져오는 중 · ' : warn ? '인스타 일부 계정 연결 확인 필요 · ' : igNew ? `인스타 새 글 ${igNew}개와 최신 수치 반영 · ` : '인스타 최신 수치 반영 · '; toast(ig + (b.busy ? '다른 새로고침이 블로그를 가져오는 중이에요' : b.errors && b.errors.length ? '블로그 일부를 못 가져왔어요: ' + b.errors.join(', ') : b.added ? `블로그 새 글 ${b.added}개를 시트에 가져왔어요` : '블로그 새 글이 없어요'), !!(warn || b.errors && b.errors.length)); }
   } catch (err) {
