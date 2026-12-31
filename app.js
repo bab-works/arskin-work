@@ -3632,4 +3632,7 @@
 
   load();
   setView(location.hash === '#notice' ? 'notice' : 'clinic'); // 잔디 공지 알림 링크(#notice)는 원내 공지로 바로
+  if (location.hash === '#memo') { // 윈도우 단축키(바로 가기)로 여는 메모 전용 창
+    document.body.classList.add('memo-only'); document.title = '메모 · 회의록'; hub('MemoHub').then(h => h?.toggle());
+  }
 })();
