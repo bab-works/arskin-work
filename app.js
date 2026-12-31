@@ -176,6 +176,7 @@
   }
   function addRow(o) {
     if (!(o.text || '').trim()) return null;
+    if (!o._who && o.date === dayRoll.now && state.sel === o.date && o.date < todayKst()) o = { ...o, date: todayKst() }; // 자정 전부터 쓰던 글을 날짜가 바뀐 뒤 넣으면 오늘 보고서로
     const r = { id: newId(o.date), status: '', col: '', text: '', start: '', end: '', ...o };
     (r._who ? state.shared : state.rows).push(r); save([r], r._who);
     record('추가', () => { const k = r._who ? 'shared' : 'rows'; state[k] = state[k].filter(x => x !== r); removeIds([r.date + '|' + r.id], r._who); });
@@ -2043,6 +2044,19 @@
     rtQ.add(/^director/.test(a) ? 'dir' : /^(leave|offboard|holiday|xsheet:offsheet)/.test(a) ? 'leave' : a === 'notice' ? 'notice' : /^(tag|cards)/.test(a) ? 'tags' : (a === 'upsert' || a === 'delete') && p.w === state.person ? 'rows' : 'shared');
     clearTimeout(rtT); rtT = setTimeout(rtFlush, 600); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && rtQ.size) rtFlush(); });
+
+  // 창을 켜 둔 채 날짜가 바뀌면 오늘 보고서로 넘긴다. 그대로 두면 아침에 쓴 업무가 전날 보고서에 저장돼 새로고침 뒤 사라진 것처럼 보인다.
+  // 저장 중·글 쓰는 중·오프라인이면 다음 확인 때 넘긴다. 일부러 지난 날짜를 보고 있으면 그 화면은 그대로 둔다
+  function dayRoll() {
+    const today = todayKst(), was = dayRoll.now, a = document.activeElement;
+    if (today === was || document.hidden || !navigator.onLine || !state.holidays || saveState.busy || (isTyping() && !(a.closest('.add') && !a.value))) return;
+    dayRoll.now = today; if (state.sharedAnchor === was) state.sharedAnchor = null;
+    if (state.dayAnchor || !state.sel) return;
+    if (state.sel === was) { state.sel = null; state.rows = []; toast(`날짜가 바뀌어 오늘(${+today.slice(5, 7)}/${+today.slice(8)}) 보고서로 넘어왔어요`); }
+    load();
+  }
+  dayRoll.now = todayKst();
+  setInterval(dayRoll, 15000); addEventListener('focus', dayRoll); addEventListener('online', dayRoll); document.addEventListener('visibilitychange', dayRoll);
 
   const setHolidays = list => { state.holidays = {}; (list || []).forEach(h => { state.holidays[h.date] = h; }); };
   // 설정: 휴일 관리(관리자=미스타전 코드만 추가·삭제, 나머지는 보기)
