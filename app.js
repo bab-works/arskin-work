@@ -26,7 +26,7 @@
   const isTaskSec = sec => TASK_KEYS.has(sec) || String(sec).startsWith('카드:'); // 기본 업무 칸 + 직접 만든 카드
   const mySections = () => TASK_SECTIONS.filter(s => s.key !== '릴스업무'); // 릴스는 칸 대신 위쪽 릴스 보드로(시트의 릴스업무 행은 완료 업무 기록으로 계속 쓴다)
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
-  const state = { sharedAnchor: null, sharedMode: localStorage.sharedMode === 'month' ? 'month' : 'week', sharedCollapsed: localStorage.sharedCollapsed === '1', shared: [], person: (C.PEOPLE.find(p => p.name === localStorage.person && !p.director) || C.PEOPLE.find(p => p.name === C.DEFAULT_PERSON) || C.PEOPLE[0]).name, rows: [], dates: [], sel: null, view: 'daily', collapse: localStorage.collapse === '1', expanded: new Set(), calendar: null, team: {}, tags: {}, deletedTags: [], leaves: [], leaveMode: '', selected: new Set(), sharedCat: '', sharedTab: (() => { try { return localStorage.sharedTab || '변동'; } catch { return '변동'; } })(), reelPlan: [], dir: { tasks: [], me: '' }, sharedTasksOpen: (() => { try { return localStorage.sharedTasksOpen !== '0'; } catch { return true; } })(), calWho: (() => { try { return localStorage.calWho || ''; } catch { return ''; } })(), doneLast: localStorage.doneSort !== 'keep' };
+  const state = { sharedAnchor: null, sharedMode: localStorage.sharedMode === 'month' ? 'month' : 'week', sharedCollapsed: localStorage.sharedCollapsed ? localStorage.sharedCollapsed === '1' : null, shared: [], person: (C.PEOPLE.find(p => p.name === localStorage.person && !p.director) || C.PEOPLE.find(p => p.name === C.DEFAULT_PERSON) || C.PEOPLE[0]).name, rows: [], dates: [], sel: null, view: 'daily', collapse: localStorage.collapse === '1', expanded: new Set(), calendar: null, team: {}, tags: {}, deletedTags: [], leaves: [], leaveMode: '', selected: new Set(), sharedCat: '', sharedTab: (() => { try { return localStorage.sharedTab || '변동'; } catch { return '변동'; } })(), reelPlan: [], dir: { tasks: [], me: '' }, sharedTasksOpen: (() => { try { return localStorage.sharedTasksOpen !== '0'; } catch { return true; } })(), calWho: (() => { try { return localStorage.calWho || ''; } catch { return ''; } })(), doneLast: localStorage.doneSort !== 'keep' };
 
   /* ---------- utils ---------- */
   const pad = n => String(n).padStart(2, '0');
@@ -851,11 +851,19 @@
     const name = prompt('새 카드 이름 (예: Figo 영상)'); if (!name || !name.trim()) return;
     const id = Date.now().toString(36).slice(-8); saveCards([...customCards(), { id, name: name.trim().slice(0, 30) }], `「${name.trim()}」 카드를 만들었어요`);
   }
+  // 원장님에게 숨길 워크시트 카드(모두에게 같은 값, 직접 만든 카드 제외). 정한 적이 없으면 팀 내부용 카드 셋. 화면만 가리고 권한은 그대로
+  const DIR_HIDE = '원장님숨김';
+  const dirHidden = () => new Set(state.customCards?.[DIR_HIDE]?.map(c => c.id) || ['dprog', 'dfu', 'dhwref']);
+  async function toggleDirHidden(k) {
+    const h = dirHidden(); h.delete('none'); h.has(k) ? h.delete(k) : h.add(k);
+    try { state.customCards = (await api.post({ action: 'cardsSave', who: DIR_HIDE, cards: (h.size ? [...h] : ['none']).map(id => ({ id })) })).cards || {}; renderReport(); } // 'none' = 모두 보이기
+    catch (e) { toast('저장하지 못했어요: ' + e.message); }
+  }
   function cardColumns(cards, def = CARD_DEFAULT) {
     const hid = new Set(pref('cardHidden', [])), lay = pref('cardLayout', def), colors = pref('cardColors', {}), placed = new Set([...lay.L, ...lay.R]);
     const L = [...lay.L], Rr = [...lay.R]; Object.keys(cards).forEach(k => { if (!placed.has(k)) (/memo|pub|dhw/.test(k) ? Rr : L).push(k); });
     const wrap = el(`<div class="card-cols${state.cardEdit ? ' editing' : ''}"><div class="card-col" data-c="L"></div><div class="card-col" data-c="R"></div></div>`);
-    [['L', L], ['R', Rr]].forEach(([c, keys]) => keys.forEach(k => { const n = cards[k]; if (!n) return; n.dataset.card = k; if (hid.has(k)) { if (!state.cardEdit) return; n.classList.add('card-off'); }
+    [['L', L], ['R', Rr]].forEach(([c, keys]) => keys.forEach(k => { const n = cards[k]; if (!n || isDirector() && isBoss() && dirHidden().has(k)) return; n.dataset.card = k; if (hid.has(k)) { if (!state.cardEdit) return; n.classList.add('card-off'); }
       const col = colors[k]; if (col) { n.style.borderColor = col.border || ''; n.style.background = col.fill || ''; n.classList.add('tinted'); }
       if (state.cardEdit) cardEditControls(n, k, colors[k] || {});
       wrap.querySelector(`[data-c="${c}"]`).append(n); }));
@@ -867,6 +875,7 @@
     const h = n.querySelector('h3'); if (!h) return;
     { const hid = new Set(pref('cardHidden', [])), b = el(`<button type="button" class="card-hide" aria-pressed="${hid.has(k)}">${hid.has(k) ? '보이기' : '숨기기'}</button>`);
       b.onclick = () => { hid.has(k) ? hid.delete(k) : hid.add(k); setPref('cardHidden', [...hid]); renderReport(); }; h.append(b); }
+    if (isDirector() && !isBoss() && !readOnly() && !k.startsWith('c:')) { const on = dirHidden().has(k), b = el(`<button type="button" class="card-hide" aria-pressed="${on}">${on ? '원장님에게 보이기' : '원장님에게 숨기기'}</button>`); b.onclick = () => toggleDirHidden(k); h.append(b); }
     const g = el(`<span class="card-grip" title="끌어서 옮기기">${icon('drag', 18)}</span>`); h.prepend(g);
     if (k.startsWith('c:')) { // 직접 만든 카드: 이름 바꾸기·삭제
       const id = k.slice(2), c = customCards().find(x => x.id === id), acts = el('<span class="card-own"><button type="button" data-ren>이름 바꾸기</button><button type="button" class="danger" data-rm>카드 삭제</button></span>');
@@ -1767,7 +1776,7 @@
     const sk = `shared:${owner}:${from}:${to}`, sc = cacheGet(sk), t0 = Date.now(); state.sharedKey = sk;
     if (sc && !state.shared.length) { state.shared = sc.map(r => ({ ...r, _who: owner })); whenIdle('shared', renderShared); }
     try { const result = await api.get({ who: owner, from, to }); if (requested !== (state.sharedAnchor || state.sel) || dir !== isDirector()) return; const rows = result.rows.filter(r => !dir || r.section === '원장님일정'); cacheSet(sk, rows); state.shared = mergeFresh(rows.map(r => ({ ...r, _who: owner })), t0, state.shared); }
-    catch (e) { if (e.message !== 'unauthorized') toast('공통 데이터 불러오기 실패: ' + e.message); return; } // 코드 문제는 코드 입력 창이 따로 뜸
+    catch (e) { if (e.message !== 'unauthorized') toast('공통 데이터 불러오기 실패: ' + e.message); return false; } // 코드 문제는 코드 입력 창이 따로 뜸
     if (!dir) weeklySharedCleanup(); // 지난주까지 끝낸 공통 변동 업무는 주 단위로 정리
     if (dir) api.get({ who: SHARED, from, to }).then(j => { if (!isDirector()) return; state.mktEvents = j.rows.filter(r => r.section === '일정').map(r => ({ ...r, _who: SHARED })); whenIdle('shared', renderShared); whenIdle('tl', refreshTL); }).catch(() => {}); // 원장님 캘린더에 공용 일정도 (다른 색)
     whenIdle('shared', renderShared); whenIdle('tl', refreshTL);
@@ -1833,7 +1842,7 @@
     state.hospError = false; state.hospPending = true;
     if (state.view === 'hospital') renderHospital();
     try {
-      const j = ModeKit.leaveFeed(await api.get({ action: 'hospitalLeaves' }, 25000), state.dir.me, lvWho);
+      const j = ModeKit.leaveFeed(await api.get({ action: 'hospitalLeaves' }, 60000), state.dir.me, lvWho);
       if (!Array.isArray(j.leaves) || typeof j.selfRegistration !== 'boolean' || !Array.isArray(j.registerTargets)) throw new Error('연월차 서버 응답을 확인하지 못했어요');
       if (seq !== state.hospSeq) return;
       if (j.approver) paintLeaveBadge((j.requests || []).filter(q => q.state === '대기').length); // 승인·반려하면 바로 줄어든다
@@ -1878,7 +1887,8 @@
     tasks.hidden = dir;
     const anchor = state.sharedAnchor || state.sel, cs = isDirector() ? sunStart : weekStart, ws = cs(anchor), today = todayKst(); // 원장님(7일): 일~토, 마케팅(평일): 월~금
     const monthly = state.sharedMode === 'month', month = anchor.slice(0, 7);
-    cal.classList.toggle('sc-collapsed', state.sharedCollapsed);
+    const collapsed = state.sharedCollapsed ?? (!dir && innerWidth > 900); // 처음: PC 마케터는 접어서 보고서가 첫 화면에
+    cal.classList.toggle('sc-collapsed', collapsed);
     cal.classList.toggle('sc-month-view', monthly);
     cal.innerHTML = `<div class="sc-header"><div><b>${dir ? '원장님 캘린더' : '마케팅 공용 캘린더'}</b><small>${monthly ? month.replace('-', '년 ') + '월' : ws.slice(5).replace('-', '.') + ' ~ ' + shiftDate(ws, N - 1).slice(5).replace('-', '.')} · ${dir ? '일~토' : '월~금'}</small></div><div class="sc-hd-r">${dir ? '' : `<button type="button" class="sc-alarm${calMuteAll() ? ' off' : ''}" aria-pressed="${!calMuteAll()}" title="마케팅 캘린더 일정 알림(아침 요약·30분 전) 전체 켜기/끄기 · 나에게만 적용">${BELL(calMuteAll(), 14)}알림 ${calMuteAll() ? '꺼짐' : '켜짐'}</button>`}<div class="sc-mode" role="group" aria-label="캘린더 보기"><button data-mode="week" aria-pressed="${!monthly}">주간</button><button data-mode="month" aria-pressed="${monthly}">월간</button></div></div></div>`;
     cal.querySelector('.sc-alarm')?.addEventListener('click', () => { const off = !calMuteAll(); try { localStorage[muteKey('calMuteAll')] = off ? '1' : '0'; } catch {} toast(off ? '마케팅 캘린더 일정 알림을 모두 껐어요 (나에게만)' : '마케팅 캘린더 일정 알림을 켰어요'); renderShared(); });
@@ -1980,8 +1990,8 @@
         if (want !== state.sharedMode) switchCalMode(want);
       };
     };
-    const toggle = el(`<button class="sc-toggle" aria-controls="sharedCalendarBody" aria-expanded="${!state.sharedCollapsed}"><span class="sc-handle" aria-hidden="true"></span><span>${state.sharedCollapsed ? '일정 펼치기 ⌄' : '일정 접기 ⌃'}</span></button>`);
-    toggle.onclick = () => { state.sharedCollapsed = !state.sharedCollapsed; localStorage.sharedCollapsed = state.sharedCollapsed ? '1' : '0'; renderShared(); };
+    const toggle = el(`<button class="sc-toggle" aria-controls="sharedCalendarBody" aria-expanded="${!collapsed}"><span class="sc-handle" aria-hidden="true"></span><span>${collapsed ? '일정 펼치기 ⌄' : '일정 접기 ⌃'}</span></button>`);
+    toggle.onclick = () => { state.sharedCollapsed = !collapsed; localStorage.sharedCollapsed = collapsed ? '1' : '0'; renderShared(); };
     cal.append(body, grip, toggle);
     const open = state.sharedTasksOpen;
     tasks.innerHTML = `<h3><button type="button" class="sec-toggle" aria-expanded="${open}">공통 업무 <small class="sec-count"></small><span class="chev" aria-hidden="true">${open ? '접기' : '펼치기'}</span></button></h3>`;
@@ -2033,7 +2043,7 @@
     form.querySelector('.txt-in').onkeydown = e => { if (e.isComposing) e.stopPropagation(); if (e.key === 'Escape') e.target.value = ''; };
     if (!DONE_TAB) tasks.append(form);
   }
-  setInterval(() => { if (!document.hidden) loadShared(); }, 60000); // 다른 팀원 변경분 반영
+  poll(() => document.hidden || loadShared(), 60000); // 다른 팀원 변경분 반영
   addEventListener('focus', () => loadShared());
   // 실시간 반영(rt-kit.js): 다른 사람·다른 창이 저장하면 바뀐 영역만 곧바로 다시 불러온다. 숨긴 탭은 다시 볼 때 한 번에
   const rtQ = new Set(); let rtT = 0;
@@ -2140,7 +2150,7 @@
   const lvSeg = (n, k) => { if (adminOnly(n, k)) return '<small class="muted">관리자만</small>'; const v = lvOf(n, k); return `<span class="lv-seg" role="group" aria-label="${esc(k)}" data-k="${k}" data-v="${v}">${Object.entries(LV).map(([x, [t]]) => `<button type="button" data-v="${x}" aria-pressed="${x === v}">${t}</button>`).join('')}</span>`; };
   const ROLE_PRESETS = {
     '마케터': { calendar: 'edit', daily: 'edit', director: 'edit', team: 'edit', 'team:check': 'edit', hospital: 'edit', revenue: 'edit', trial: 'edit', calls: 'edit', stock: 'none', overtime: 'none', offsheet: 'view' },
-    '원장님': { calendar: 'view', daily: 'view', director: 'edit', team: 'view', 'team:check': 'none', hospital: 'edit', revenue: 'edit', trial: 'view', calls: 'view', stock: 'view', overtime: 'view', 'overtime:dl': 'view', offsheet: 'view', 'offsheet:dl': 'view' },
+    '원장님': { calendar: 'view', daily: 'view', director: 'edit', team: 'none', 'team:check': 'none', hospital: 'edit', revenue: 'edit', trial: 'view', calls: 'view', stock: 'view', overtime: 'view', 'overtime:dl': 'view', offsheet: 'view', 'offsheet:dl': 'view' },
     '고객케어(상담·코디)': { hospital: 'edit', trial: 'edit', calls: 'edit', offsheet: 'view' },
     '간호·피부': { hospital: 'edit', stock: 'edit', offsheet: 'view' },
     '일반 직원': { hospital: 'edit', offsheet: 'view' },
@@ -3350,16 +3360,16 @@
       if (!state.dir.me) return;
       try {
         const since = localStorage.ackSeen || new Date().toISOString(); if (!localStorage.ackSeen) localStorage.ackSeen = since;
-        const j = await api.get({ action: 'nudgeAcks', since });
+        const j = await api.get({ action: 'nudgeAcks', since }, 60000);
         if (j.acks?.length) { localStorage.ackSeen = j.acks.map(a => a.ack).sort().pop(); bigNotice('원장님이 확인했어요 👀'); }
-      } catch {}
+      } catch { return false; }
       return;
     }
     try { // 1) 재촉 받은 것
       const since = localStorage.nudgeSeen || new Date(Date.now() - 864e5).toISOString();
-      const j = await api.get({ action: 'nudges', since });
+      const j = await api.get({ action: 'nudges', since }, 60000);
       if (j.nudges?.length) { const last = j.nudges[j.nudges.length - 1]; localStorage.nudgeSeen = last.at; nag(`${[...new Set(j.nudges.map(n => disp(n.from)))].join(', ')}님이 재촉했습니다.`, last.at, last.msg); return; }
-    } catch {}
+    } catch { return false; }
     try { // 2) 배치한 날 끝내지 못한 업무 (전날에서 넘어온 미완료) / 오후 6시 이후 오늘 미완료
       const d = todayKst(), rows = (await api.get({ who: DIRECTOR_WHO, from: d, to: d })).rows.filter(r => r.section === '원장님리스트' && !isDone(r));
       const late = rows.filter(r => (r.created || d) < d), hour = +new Date(Date.now() + 9 * 36e5).toISOString().slice(11, 13);
@@ -3367,9 +3377,9 @@
       // 정기 재촉: 13시·15시·18시 (그 시각이 지났는데 아직 안 띄웠으면 한 번만)
       const slot = [18, 15, 13].find(h => hour >= h);
       if (slot && once('nagAt' + slot)) { [13, 15, 18].filter(h => h < slot).forEach(h => once('nagAt' + h)); nag(`정기 재촉 · ${slot}시${rows.length ? ` · 남은 업무 ${rows.length}개` : ''}`); }
-    } catch {}
+    } catch { return false; }
   }
-  setInterval(bossCheck, 60e3); // 창이 열려 있는 동안 1분마다
+  poll(bossCheck, 60e3); // 창이 열려 있는 동안 1분마다(느리면 간격을 늘림)
   function bigPeek(title, text) {
     const dlg = el(`<dialog class="code-dlg peek-dlg"><p class="muted">${esc(title)}</p><h2>${esc(text)}</h2><button type="button" class="primary">닫기</button></dialog>`);
     dlg.querySelector('button').onclick = () => dlg.close(); dlg.onclose = () => dlg.remove(); document.body.append(dlg); dlg.showModal();
@@ -3467,7 +3477,7 @@
   async function loadNotifs() {
     if (state.revOnly || !state.dir.me) return paintBell();
     try {
-      const j = await api.get({ action: 'notifs' }), seen = new Set(state.notifs.items.map(x => x.id)), news = (j.items || []).filter(x => !x.read && !seen.has(x.id)), fresh = news.filter(x => x.kind !== 'done' && x.kind !== 'calls'), cnew = news.filter(x => x.kind === 'calls');
+      const j = await api.get({ action: 'notifs' }, 60000), seen = new Set(state.notifs.items.map(x => x.id)), news = (j.items || []).filter(x => !x.read && !seen.has(x.id)), fresh = news.filter(x => x.kind !== 'done' && x.kind !== 'calls'), cnew = news.filter(x => x.kind === 'calls');
       const dones = (j.items || []).filter(x => !x.read && x.kind === 'done'); // 동료 업무 완료 소식: 오른쪽 위에 잠깐 → 읽음
       if (dones.length && !document.hidden) { // 창을 내렸을 땐 읽음 처리하지 않고, 돌아왔을 때 보여 준다
         dones.slice(0, 5).forEach((x, i) => setTimeout(() => peekDone(x), i * 1900)); api.post({ action: 'notifRead', ids: dones.map(x => x.id) }).catch(() => {}); dones.forEach(x => { x.read = 'shown'; }); }
@@ -3477,9 +3487,9 @@
       else if (loadNotifs.ready && fresh.length) { fresh.filter(x => x.kind === 'req').slice(0, 3).forEach(x => pcNotify(`${reqLabel(x.from).replace(/님$/, '')}님이 업무를 요청했어요 · ${x.text}`, 'req-' + x.id)); toast(fresh[0].kind === 'leave' ? `🔔 ${fresh[0].text}` : `🔔 ${reqLabel(fresh[0].from).replace(/님$/, '')}님이 업무를 요청했어요${fresh.length > 1 ? ` 외 ${fresh.length - 1}건` : ''}`); if (state.view === 'daily' && state.person === state.dir.me) whenIdle('load', load); }
       if (cnew.length) { const msg = cnew[0].text + (cnew.length > 1 ? ` 외 알림 ${cnew.length - 1}개` : ''); toast(`🔔 ${msg}`, { label: '보기', ms: 8000, run: () => openCalls(cnew.map(x => x.id)) }); pcNotify(msg, 'calls-' + cnew[0].id); }
       loadNotifs.ready = true;
-    } catch {}
+    } catch { return false; }
   }
-  setInterval(() => { if (!document.hidden || ++loadNotifs.hiddenTick % 4 === 0) loadNotifs(); }, 30000); loadNotifs.hiddenTick = 0; // 보일 땐 30초, 숨긴 탭은 2분마다(서버 동시 실행 여유)
+  poll(() => !document.hidden || ++loadNotifs.hiddenTick % 3 === 0 ? loadNotifs() : true, 60000); loadNotifs.hiddenTick = 0; // 보일 땐 60초, 숨긴 탭은 3분마다(서버 동시 실행 여유)
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNotifs(); }); // 창을 내려도 확인(PC 알림)
   async function openCalls(ids) { // 신규 DB 알림 → 광고 콜 DB 화면. 알림은 읽음 처리
     document.querySelector('.bell-pop')?.remove(); $('bellBtn').setAttribute('aria-expanded', 'false');

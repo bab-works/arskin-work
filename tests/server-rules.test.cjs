@@ -360,3 +360,10 @@ test('재고 부족 기준 담당: 지정 전에는 간호 부서 팀장, 간호
   store.PERMS_RO = '{"간호A":["stock"]}'; assert.equal(can('간호A'), 'false,false'); store.PERMS_RO = '{}';
   store.STOCK_LEAD = '간호B'; assert.equal(can('간호A'), 'false,true'); assert.equal(can('간호B'), 'true,true'); // 관리자가 지정하면 그 사람
 });
+
+test('원장님에게 숨길 카드: 원장님 본인·편집 권한 없는 계정은 못 바꾼다', () => {
+  const { ctx } = load({ PERMS_RO: JSON.stringify({ 써니: ['director'] }) });
+  assert.throws(() => ctx.cardsSave_('원장님', '원장님숨김', [{ id: 'dfu' }]));
+  assert.throws(() => ctx.cardsSave_('써니', '원장님숨김', [{ id: 'dfu' }]));
+  assert.equal(ctx.cardsSave_('쨍이', '원장님숨김', [{ id: 'dfu' }])['원장님숨김'][0].id, 'dfu');
+});

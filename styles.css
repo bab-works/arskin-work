@@ -229,7 +229,7 @@ table.meet td .tx{display:block;width:100%;min-height:64px;border:none;border-ra
 .sc-ev span{display:block;white-space:pre-wrap}
 .sc-date{flex-wrap:wrap}.sc-month .sc-day{min-height:92px}
 .sc-outside{background:transparent;opacity:.35;border:1px dashed var(--line)}
-.sc-toggle{display:none}.sc-add{min-height:28px}.sc-notes h4{font-size:12px;color:var(--muted)}
+.sc-toggle{display:flex;width:100%;justify-content:center;background:none;padding:10px 0 0;margin-top:8px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);min-height:36px}.sc-collapsed .sc-body,.sc-collapsed .sc-who,.sc-collapsed .sc-mode,.sc-collapsed .sc-grip{display:none}.sc-collapsed .sc-header{margin-bottom:0}.sc-add{min-height:28px}.sc-notes h4{font-size:12px;color:var(--muted)}
 @media(max-width:900px){
  .sharedcal{padding:12px}.sc-header{gap:8px}.sc-header b{font-size:15px}.sc-header small{font-size:12px}
  .sc-week{grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible;gap:3px}.sc-day{padding:5px 3px;border-radius:9px;min-height:85px}
@@ -237,7 +237,7 @@ table.meet td .tx{display:block;width:100%;min-height:64px;border:none;border-ra
  .sc-navigation button{padding:7px 8px;font-size:12px}.sc-date{font-size:12px;gap:3px}.sc-date b{font-size:14px}
  .sc-toggle{display:flex;width:100%;align-items:center;flex-direction:column;gap:4px;background:none;padding:12px 0 2px;margin-top:10px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
  .sc-handle{width:32px;height:4px;border-radius:4px;background:var(--grey200)}
- .sc-collapsed .sc-body{display:none}.sc-collapsed .sc-header{margin-bottom:0}.sc-toggle:focus-visible{outline-offset:0}
+ .sc-toggle:focus-visible{outline-offset:0}
 }
 /* 월간 매출: 숫자 중심 카드, 여백, 절제된 모션 */
 #revenueHub{padding:20px 0;animation:rv-enter .3s ease-out}
@@ -469,7 +469,6 @@ html.printing .drag{display:none}
 .tl-block.tl-shared.done{opacity:.6;text-decoration:line-through}
 @media(max-width:600px){.sc-week:not(.sc-month) .sc-ev-wrap{grid-column:2}}
 .tl-block.tl-shared{left:auto;right:2px;width:58%;z-index:2;box-shadow:-2px 0 0 var(--card)}
-.sc-collapsed .sc-grip{display:none}
 /* G: 공통업무 카테고리 */
 .cat-bar{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
 .cat-bar button{min-height:32px;padding:0 12px;font-size:14px;font-weight:500;border-radius:999px;background:var(--grey100);color:var(--text-2);position:relative}

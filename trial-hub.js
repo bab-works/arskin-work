@@ -94,7 +94,9 @@
   function events() {
     const body = host.querySelector('.tr-body'); if (!body) return;
     if (TE.list) paintEv(); else body.innerHTML = window.SKEL(5);
-    TE.get(6e4).then(() => { if (S.view !== 'table') paintEv(); }).catch(e => { if (!TE.list) body.innerHTML = `<p class="muted">${esc(e.message)}</p>`; });
+    const late = TE.list ? 0 : setTimeout(() => fail('응답이 늦어지고 있어요.'), 75e3); // 처음 받는 중에 오래 걸리면 다시 시도 버튼
+    const fail = msg => { if (TE.list || !body.isConnected) return; body.innerHTML = `<p class="muted">${esc(msg)} <button type="button" class="link-btn">다시 시도</button></p>`; body.querySelector('button').onclick = () => { TE.p = null; events(); }; };
+    TE.get(6e4).then(() => { clearTimeout(late); if (S.view !== 'table') paintEv(); }).catch(e => { clearTimeout(late); fail(e.message); });
   }
   // 일정 보기: 위에 캘린더(월간·주간) → 아래 카드 목록. 둘 다 같은 대행사·검색 필터
   function paintEv() {

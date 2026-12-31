@@ -3,6 +3,8 @@
 (() => {
   const BUSY = /잠시 밀렸/, NET = /Failed to fetch|NetworkError|Load failed/i;
   const wait = n => new Promise(r => setTimeout(r, 1200 * (n + 1) + Math.random() * 600));
+  // 반복 조회: 앞 요청이 끝나야 다음을 보낸다(겹침 없음). 실패하거나 15초 넘게 걸리면 간격을 두 배로(최대 5분), 정상이면 원래 간격
+  window.poll = (fn, ms) => { let gap = ms; const run = async () => { const t = Date.now(); let ok; try { ok = (await Promise.race([fn(), new Promise(r => setTimeout(r, 9e4, false))])) !== false; } catch { ok = false; } gap = ok && Date.now() - t < 15000 ? ms : Math.min(gap * 2, 3e5); setTimeout(run, gap); }; setTimeout(run, ms); };
   window.apiPost = async (body, opt = {}) => {
     for (let n = 0; ; n++) {
       let j;
