@@ -117,7 +117,7 @@ svg text{fill:var(--muted);font-size:12px;font-family:var(--font)}
 .plan input:disabled,.plan select:disabled{color:var(--ink);opacity:1}
 .plan .idea{min-width:220px} .plan .url{min-width:150px}
 .plan .sm{width:92px} .plan .dt{width:140px}
-.plan .save:disabled{visibility:hidden}
+.plan .save:disabled{opacity:.4;cursor:default}
 .plan tr.dirty{background:var(--accent-bg)}
 .plan tr.new{background:var(--accent-bg)}
 .urlcell{display:flex;align-items:center;gap:2px}
@@ -143,7 +143,7 @@ svg text{fill:var(--muted);font-size:12px;font-family:var(--font)}
 .plan-filters select,.plan-filters input{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;background:var(--surface)}
 .plan-filters input{flex:1;min-width:160px}
 .th-sort{background:none;border:0;font:inherit;font-weight:600;color:inherit;cursor:pointer;padding:6px 2px;min-height:36px}
-.th-sort::after{content:" ↕";color:var(--soft)}.th-sort[data-dir=asc]::after{content:" ↑";color:inherit}.th-sort[data-dir=desc]::after{content:" ↓";color:inherit}
+.th-sort::after{content:" ↕";content:" ↕" / "";color:var(--soft)}.th-sort[data-dir=asc]::after{content:" ↑";content:" ↑" / "";color:inherit}.th-sort[data-dir=desc]::after{content:" ↓";content:" ↓" / "";color:inherit}
 .bulk{padding:14px;margin:8px 0;display:flex;flex-direction:column;gap:8px}.bulk textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
 .bulk-defaults,.bulk-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bulk-acts{justify-content:flex-end}.bulk-acts .note{margin-right:auto}
 .bulk select{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit}
@@ -236,7 +236,7 @@ header>.content-actions{margin:0 60px 0 auto;display:flex;align-items:center;gap
     </div>
     <p class="note" id="planNote"></p>
     <div class="card tbl"><table class="plan">
-      <thead><tr><th><button class="th-sort" data-sort="st">상태</button></th><th><button class="th-sort" data-sort="0">타겟팅</button></th><th><button class="th-sort" data-sort="1">방식</button></th><th><button class="th-sort" data-sort="2">숙제영상</button></th><th><button class="th-sort" data-sort="3">촬영</button></th><th><button class="th-sort" data-sort="4">업로드일</button></th><th>레퍼런스</th><th>업로드 영상</th><th></th></tr></thead>
+      <thead><tr><th><button class="th-sort" data-sort="st">상태</button></th><th><button class="th-sort" data-sort="0">타겟팅</button></th><th><button class="th-sort" data-sort="1">방식</button></th><th><button class="th-sort" data-sort="2">영상 아이디어</button></th><th><button class="th-sort" data-sort="3">촬영</button></th><th><button class="th-sort" data-sort="4">업로드일</button></th><th>레퍼런스</th><th>업로드 영상</th><th></th></tr></thead>
       <tbody id="planBody"></tbody>
     </table></div>
   </section>
