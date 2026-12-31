@@ -44,7 +44,7 @@ def fixture(context, db):
 
 
 def open_cal(page, mode):
-    page.add_init_script(f"localStorage.sharedMode='{mode}';localStorage.calWho='';")
+    page.add_init_script(f"localStorage.sharedMode='{mode}';localStorage.calWho='';localStorage.sharedCollapsed='0';")
     page.goto(URL, wait_until='networkidle')
     page.locator('#sidebar [data-view=daily]').first.click()
     page.locator('#sharedcal').wait_for()
